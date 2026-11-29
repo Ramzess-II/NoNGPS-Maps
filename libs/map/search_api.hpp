@@ -18,6 +18,7 @@
 
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <unordered_set>
@@ -36,6 +37,48 @@ class CountryInfoGetter;
 class Storage;
 struct DownloaderSearchParams;
 }  // namespace storage
+
+namespace search
+{
+// The places the user opened from the search list. The search counts such a place nearer: its distance is divided by
+// 1 + min(picks, kMaxPicks) * kPickBoost, at most 3.5 times. A pick older than kPickMaxAgeDays doesn't count; at most
+// kMaxPickedPlaces are kept, the oldest dropped first. The list is a file on the phone, it goes nowhere else.
+// A place is its feature (mwm name and index) and its point: after a map update the index can belong to another
+// feature, whose point differs by more than kSamePlaceM, so the old pick is ignored. A result with no feature is
+// matched by the point alone. Thread safe: picks come from the UI thread, the order is made on a search thread.
+double constexpr kPickBoost = 0.5;
+size_t constexpr kMaxPicks = 5;
+int constexpr kPickMaxAgeDays = 90;
+size_t constexpr kMaxPickedPlaces = 200;
+double constexpr kSamePlaceM = 50.0;
+
+class PickedPlaces
+{
+public:
+  // |path| is the file of the list, empty keeps it in memory only.
+  explicit PickedPlaces(std::string path = {});
+
+  // |result| is a place of a Feature type.
+  void Add(Result const & result, int64_t nowSec);
+  // The divisor of the distance of |result|, 1 for a place not picked.
+  double GetBoost(Result const & result, int64_t nowSec) const;
+  void Clear();
+
+private:
+  struct Entry
+  {
+    std::string m_key;
+    m2::PointD m_center;
+    size_t m_picks = 0;
+    int64_t m_lastSec = 0;
+  };
+  void Save() const;
+
+  mutable std::mutex m_mutex;
+  std::string m_path;
+  std::vector<Entry> m_entries;
+};
+}  // namespace search
 
 class SearchAPI
   : public search::DownloaderSearchCallback::Delegate
@@ -112,7 +155,11 @@ public:
   std::list<search::QuerySaver::SearchRequest> const & GetLastSearchQueries() const { return m_searchQuerySaver.Get(); }
   void SaveSearchQuery(search::QuerySaver::SearchRequest const & query) { m_searchQuerySaver.Add(query); }
   void RemoveSearchQuery(std::string const & query) { m_searchQuerySaver.Remove(query); }
-  void ClearSearchHistory() { m_searchQuerySaver.Clear(); }
+  void ClearSearchHistory()
+  {
+    m_searchQuerySaver.Clear();
+    m_pickedPlaces.Clear();
+  }
 
   void EnableIndexingOfBookmarksDescriptions(bool enable);
 
@@ -166,6 +213,9 @@ private:
   storage::Storage const & m_storage;
   storage::CountryInfoGetter const & m_infoGetter;
   Delegate & m_delegate;
+
+  // Declared before |m_engine|: its search threads read it until the engine joins them.
+  search::PickedPlaces m_pickedPlaces;
 
   search::Engine m_engine;
 
@@ -227,9 +277,11 @@ bool AdjustViewportToSearchResults(Results const & results, m2::AnyRectD & viewp
 // With the |bearingDeg| of a driving car (clockwise from north) a place behind it counts farther: its distance is
 // multiplied by 1 + kBehindFactor * max(0, -cos(a)), a is the angle between the bearing and the way to the place.
 // A place straight behind counts as twice as far, one to the side or ahead as far as it is.
+// A place in |picked| (opened from search before) counts nearer, see kPickBoost; |nowSec| is the time for its ages.
 double constexpr kBehindFactor = 1.0;
 void OrderNearestFirst(m2::PointD const & pivot, bool isCategory, Results & results,
-                       std::optional<double> bearingDeg = {});
+                       std::optional<double> bearingDeg = {}, PickedPlaces const * picked = nullptr,
+                       int64_t nowSec = 0);
 
 // Folds the branches of one brand of a category request into the nearest one. |results| are ordered nearest first
 // (OrderNearestFirst). The first feature result of a brand stays shown and gets the count of the others; they are
@@ -240,7 +292,8 @@ void FoldBranches(Results & results);
 // The order of the Everywhere list: nearest first from the |pivot| when there is one, then the branches folded when
 // the request is a category one. A name search is not folded.
 void ArrangeEverywhere(std::optional<m2::PointD> const & pivot, bool isCategory, Results & results,
-                       std::optional<double> bearingDeg = {});
+                       std::optional<double> bearingDeg = {}, PickedPlaces const * picked = nullptr,
+                       int64_t nowSec = 0);
 
 // At most this many bookmarks go on top of the Everywhere list.
 size_t constexpr kTopBookmarks = 3;

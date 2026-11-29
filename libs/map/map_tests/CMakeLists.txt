@@ -43,6 +43,7 @@ set(SRC
   search_mark_lifecycle_tests.cpp
   search_nearest_first_tests.cpp
   search_fold_tests.cpp
+  search_picked_places_tests.cpp
   search_viewport_tests.cpp
   transliteration_test.cpp
   relation_track_tests.cpp
