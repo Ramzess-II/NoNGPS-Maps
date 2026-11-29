@@ -838,6 +838,9 @@ public class SearchFragment extends Fragment
       return;
 
     mSearchAdapter.setBookmarks(bookmarkIds);
+    if (bookmarkIds.length > 0)
+      hideShimmer();
+    updateResultsPlaceholder();
     updateFrames();
   }
 
