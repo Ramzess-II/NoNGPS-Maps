@@ -547,7 +547,13 @@ extension SearchOnMapViewController: UITableViewDataSource {
     case .suggestion:
       let cell = tableView.dequeueReusableCell(cell: SearchSuggestionCell.self, indexPath: indexPath)
       cell.configure(with: result, isPartialMatching: true)
-      cell.isLastCell = indexPath.row == searchResults.suggestionsCount - 1
+      // The suggestions come first among the results, after the bookmarks.
+      let next = indexPath.row + 1
+      if next < rows.count, case .result(let nextResult) = rows[next], nextResult.itemType == .suggestion {
+        cell.isLastCell = false
+      } else {
+        cell.isLastCell = true
+      }
       return cell
     @unknown default:
       fatalError("Unknown item type")
