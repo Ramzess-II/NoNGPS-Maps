@@ -25,6 +25,16 @@ Result MakeResult(std::string const & name, double eastKm, NameScore score = Nam
   return result;
 }
 
+// A result this far north (negative: south) of the pivot.
+Result MakeResultNorth(std::string const & name, double northKm)
+{
+  Result result(mercator::FromLatLon(northKm / 111.2, 0), name);
+  result.SetType(Result::Type::Feature);
+  result.SetNameScore(NameScore::FULL_MATCH);
+  result.SetErrorsMade(ErrorsMade(0));
+  return result;
+}
+
 std::vector<std::string> Names(Results const & results)
 {
   std::vector<std::string> names;
@@ -117,5 +127,44 @@ UNIT_TEST(SearchLog_TapIsThePlaceAfterTheOrder)
   TEST_EQUAL(FormatTapLog(withSuggest[0], withSuggest.GetCount(), kPivot),
              "place=0 results=1 dist=-1 errors=0 type=suggest", ());
   TEST_EQUAL(FormatQueryLog(5, false, 17, "center"), "chars=5 category=0 results=17 pivot=center", ());
+}
+UNIT_TEST(OrderNearestFirst_AheadBeforeBehind)
+{
+  // The car drives east: 1 km behind it is worse than 1.5 km ahead, but not than 3 km ahead.
+  Results results;
+  results.AddResultNoChecks(MakeResult("behind", -1));
+  results.AddResultNoChecks(MakeResult("far ahead", 3));
+  results.AddResultNoChecks(MakeResult("ahead", 1.5));
+  OrderNearestFirst(kPivot, false /* isCategory */, results, 90.0);
+  TEST_EQUAL(Names(results), (std::vector<std::string>{"ahead", "behind", "far ahead"}), ());
+
+  // Without the bearing the nearest is first.
+  Results standing;
+  standing.AddResultNoChecks(MakeResult("behind", -1));
+  standing.AddResultNoChecks(MakeResult("ahead", 1.5));
+  OrderNearestFirst(kPivot, false /* isCategory */, standing);
+  TEST_EQUAL(Names(standing), (std::vector<std::string>{"behind", "ahead"}), ());
+}
+
+UNIT_TEST(OrderNearestFirst_SideIsNotPenalized)
+{
+  // The car drives north: a place to the east or to the west counts as far as it is, one behind is twice as far.
+  Results results;
+  results.AddResultNoChecks(MakeResult("east 2", 2));
+  results.AddResultNoChecks(MakeResultNorth("ahead 3", 3));
+  results.AddResultNoChecks(MakeResult("west 1", -1));
+  results.AddResultNoChecks(MakeResultNorth("behind 1.4", -1.4));
+  OrderNearestFirst(kPivot, false /* isCategory */, results, 0.0);
+  TEST_EQUAL(Names(results), (std::vector<std::string>{"west 1", "east 2", "behind 1.4", "ahead 3"}), ());
+}
+
+UNIT_TEST(OrderNearestFirst_BehindKeepsMatchTier)
+{
+  // The match tier goes before the distance, ahead or behind.
+  Results results;
+  results.AddResultNoChecks(MakeResult("rough ahead", 1, NameScore::SUBSTRING));
+  results.AddResultNoChecks(MakeResult("exact behind", -5));
+  OrderNearestFirst(kPivot, false /* isCategory */, results, 90.0);
+  TEST_EQUAL(Names(results), (std::vector<std::string>{"exact behind", "rough ahead"}), ());
 }
 }  // namespace search_nearest_first_tests
