@@ -689,6 +689,7 @@ private class SearchManagerMock: SearchManager {
   static func updateViewportWithResults() { updateViewportCallsCount += 1 }
   static func clear() { clearCallCount += 1 }
   static func getResults() -> [SearchResult] { results.results }
+  static func getBookmarkMatchIds() -> [NSNumber] { [] }
   static func searchMode() -> SearchMode { _searchMode }
   static func setSearchMode(_ mode: SearchMode) { _searchMode = mode }
 }

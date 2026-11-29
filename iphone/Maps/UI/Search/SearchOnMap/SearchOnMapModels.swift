@@ -43,15 +43,18 @@ enum SearchOnMap {
 
   struct SearchResults: Equatable {
     let results: [SearchResult]
+    /// The user's bookmarks that match the query, shown above the results.
+    let bookmarks: [SearchBookmark]
     let hasPartialMatch: Bool
     let isEmpty: Bool
     let count: Int
     let suggestionsCount: Int
 
-    init(_ results: [SearchResult]) {
+    init(_ results: [SearchResult], bookmarks: [SearchBookmark] = []) {
       self.results = results
+      self.bookmarks = bookmarks
       hasPartialMatch = !results.allSatisfy(\.highlightRanges.isEmpty)
-      isEmpty = results.isEmpty
+      isEmpty = results.isEmpty && bookmarks.isEmpty
       count = results.count
       suggestionsCount = results.filter { $0.itemType == .suggestion }.count
     }
@@ -107,7 +110,7 @@ extension SearchOnMap.SearchResults {
   }
 
   mutating func skipSuggestions() {
-    self = SearchOnMap.SearchResults(results.filter { $0.itemType != .suggestion })
+    self = SearchOnMap.SearchResults(results.filter { $0.itemType != .suggestion }, bookmarks: bookmarks)
   }
 }
 
@@ -119,4 +122,11 @@ extension SearchOnMap.ViewModel {
                                              routePointActions: nil,
                                              presentationStep: .expanded,
                                              latestVisiblePresentationStep: .expanded)
+}
+
+extension SearchResult {
+  /// The same result of the next batch of the same search has the same key.
+  var foldKey: String {
+    "\(titleText)|\(coordinate.latitude)|\(coordinate.longitude)"
+  }
 }

@@ -54,6 +54,7 @@ BOOL HandleIOSDebugCommand(NSString * query)
   bool m_isCategory;
   search::Results m_everywhereResults;
   search::Results m_viewportResults;
+  std::vector<kml::MarkId> m_bookmarkMatches;
 }
 
 #pragma mark - Instance
@@ -109,7 +110,17 @@ BOOL HandleIOSDebugCommand(NSString * query)
   // Results arrive on the main thread only after this method returns.
   *isStarted = GetFramework().GetSearchAPI().SearchEverywhere(std::move(params));
   if (*isStarted)
+  {
     self.searchCount += 1;
+    // The user's bookmarks that match the query go above the list, when their search ends.
+    GetFramework().GetSearchAPI().SearchTopBookmarks(m_query, [self, timestamp](std::vector<kml::MarkId> const & ids)
+    {
+      if (timestamp != self.lastSearchTimestamp)
+        return;
+      self->m_bookmarkMatches = ids;
+      [self onSearchResultsUpdated];
+    });
+  }
   return *isStarted;
 }
 
@@ -233,6 +244,15 @@ BOOL HandleIOSDebugCommand(NSString * query)
   return [results copy];
 }
 
++ (NSArray<NSNumber *> *)getBookmarkMatchIds
+{
+  auto const & ids = [MWMSearch manager]->m_bookmarkMatches;
+  NSMutableArray<NSNumber *> * result = [[NSMutableArray alloc] initWithCapacity:ids.size()];
+  for (auto const id : ids)
+    [result addObject:@(id)];
+  return [result copy];
+}
+
 + (SearchItemType)resultTypeWithRow:(NSUInteger)row
 {
   auto itemsIndex = [MWMSearch manager].itemsIndex;
@@ -252,6 +272,7 @@ BOOL HandleIOSDebugCommand(NSString * query)
 
   m_everywhereResults.Clear();
   m_viewportResults.Clear();
+  m_bookmarkMatches.clear();
 
   [self onSearchResultsUpdated];
 }

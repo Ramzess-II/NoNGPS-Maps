@@ -27,6 +27,23 @@ enum SearchBookmarks {
     sorted(manager.sortedUserCategories().flatMap { makeBookmarks($0, location: location) })
   }
 
+  /// A bookmark by its id, nil when it is gone.
+  static func bookmark(id: MWMMarkID,
+                       manager: BookmarksManager = .shared(),
+                       location: CLLocation? = LocationManager.lastLocation()) -> SearchBookmark? {
+    guard manager.hasBookmark(id) else { return nil }
+    let bookmark = manager.bookmark(withId: id)
+    let coordinate = bookmark.locationCoordinate
+    return SearchBookmark(id: id,
+                          name: bookmark.bookmarkName,
+                          listName: manager.category(forBookmarkId: id).title,
+                          color: bookmark.bookmarkColor,
+                          iconName: bookmark.bookmarkIconName,
+                          mercatorPoint: bookmark.mercatorPoint,
+                          distance: location?.distance(from: CLLocation(latitude: coordinate.latitude,
+                                                                        longitude: coordinate.longitude)))
+  }
+
   /// Nearest first; by name when the position is unknown or the distances are equal.
   static func sorted(_ bookmarks: [SearchBookmark]) -> [SearchBookmark] {
     bookmarks.sorted { lhs, rhs in

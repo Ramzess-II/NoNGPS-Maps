@@ -42,6 +42,18 @@ final class SearchOnMapViewController: UIViewController {
   private var internalScrollViewContentOffset: CGFloat = .zero
   private var presentationStepsController: StepsController!
   private var searchResults = SearchOnMap.SearchResults([])
+  /// A row of the results table: the bookmarks section, then the results without the folded branches, a "+N more" row
+  /// after a result whose branches are folded.
+  private enum Row {
+    case bookmarksTitle
+    case bookmark(SearchBookmark)
+    case result(SearchResult)
+    case more(SearchResult)
+  }
+
+  private var rows: [Row] = []
+  /// The results whose folded branches the user has opened, by `foldKey`.
+  private var expandedKeys = Set<String>()
   private weak var mapPointPickerViewController: MapPointPickerViewController?
 
   // MARK: - Init
@@ -165,6 +177,9 @@ final class SearchOnMapViewController: UIViewController {
     resultsTableView.rowHeight = UITableView.automaticDimension
     resultsTableView.registerNib(cellClass: SearchSuggestionCell.self)
     resultsTableView.registerNib(cellClass: SearchCommonCell.self)
+    resultsTableView.register(cell: SearchBookmarkCell.self)
+    resultsTableView.register(cell: SearchBookmarksTitleCell.self)
+    resultsTableView.register(cell: SearchMoreCell.self)
     resultsTableView.dataSource = self
     resultsTableView.delegate = self
     resultsTableView.keyboardDismissMode = .onDrag
@@ -336,17 +351,51 @@ final class SearchOnMapViewController: UIViewController {
     case .results(let results):
       if searchResults != results {
         searchResults = results
-        resultsTableView.reloadData()
+        reloadResults()
       }
     case .noResults:
       searchResults = .empty
-      resultsTableView.reloadData()
+      expandedKeys.removeAll()
+      reloadResults()
     case .searching:
       break
     }
     isShowingHistoryAndCategory = content == .historyAndCategory
     headerView.setSeparatorHidden(content == .historyAndCategory)
     showView(viewToShow(for: content))
+  }
+
+  private func reloadResults() {
+    rows = makeRows()
+    resultsTableView.reloadData()
+  }
+
+  private func makeRows() -> [Row] {
+    var rows: [Row] = []
+    if !searchResults.bookmarks.isEmpty {
+      rows.append(.bookmarksTitle)
+      rows += searchResults.bookmarks.map { .bookmark($0) }
+    }
+    var isHeadExpanded = false
+    for result in searchResults.results {
+      guard result.itemType == .regular else {
+        rows.append(.result(result))
+        continue
+      }
+      if result.isFolded {
+        // A folded branch follows its shown result; it is hidden until the user opens them.
+        if isHeadExpanded {
+          rows.append(.result(result))
+        }
+        continue
+      }
+      rows.append(.result(result))
+      isHeadExpanded = expandedKeys.contains(result.foldKey)
+      if result.foldedCount > 0, !isHeadExpanded {
+        rows.append(.more(result))
+      }
+    }
+    return rows
   }
 
   private func viewToShow(for content: Content) -> UIView {
@@ -471,11 +520,25 @@ extension SearchOnMapViewController: ModallyPresentedViewController {
 
 extension SearchOnMapViewController: UITableViewDataSource {
   func tableView(_: UITableView, numberOfRowsInSection _: Int) -> Int {
-    searchResults.count
+    rows.count
   }
 
   func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-    let result = searchResults[indexPath.row]
+    let result: SearchResult
+    switch rows[indexPath.row] {
+    case .bookmarksTitle:
+      return tableView.dequeueReusableCell(cell: SearchBookmarksTitleCell.self, indexPath: indexPath)
+    case .bookmark(let bookmark):
+      let cell = tableView.dequeueReusableCell(cell: SearchBookmarkCell.self, indexPath: indexPath)
+      cell.configure(with: bookmark)
+      return cell
+    case .more(let head):
+      let cell = tableView.dequeueReusableCell(cell: SearchMoreCell.self, indexPath: indexPath)
+      cell.configure(foldedCount: head.foldedCount)
+      return cell
+    case .result(let row):
+      result = row
+    }
     switch result.itemType {
     case .regular:
       let cell = tableView.dequeueReusableCell(cell: SearchCommonCell.self, indexPath: indexPath)
@@ -496,9 +559,18 @@ extension SearchOnMapViewController: UITableViewDataSource {
 
 extension SearchOnMapViewController: UITableViewDelegate {
   func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-    let result = searchResults[indexPath.row]
-    interactor?.handle(.didSelectResult(result, withQuery: headerView.searchQuery))
     tableView.deselectRow(at: indexPath, animated: true)
+    switch rows[indexPath.row] {
+    case .bookmarksTitle:
+      break
+    case .bookmark(let bookmark):
+      didSelectBookmark(bookmark)
+    case .more(let head):
+      expandedKeys.insert(head.foldKey)
+      reloadResults()
+    case .result(let result):
+      interactor?.handle(.didSelectResult(result, withQuery: headerView.searchQuery))
+    }
   }
 
   func scrollViewWillBeginDragging(_: UIScrollView) {

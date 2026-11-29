@@ -39,6 +39,8 @@ typedef NS_ENUM(NSUInteger, SearchMode) {
 + (void)setSearchMode:(SearchMode)mode;
 
 + (NSArray<SearchResult *> *)getResults;
+// The ids of the user's bookmarks that match the query, at most three, nearest first. They go above the results.
++ (NSArray<NSNumber *> *)getBookmarkMatchIds;
 
 + (void)clear;
 @end
