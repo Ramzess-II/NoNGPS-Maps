@@ -256,10 +256,10 @@ public:
   static int64_t constexpr kBesideRouteMs = 2000;
   // A mark this near to the route is on its road.
   static double constexpr kOnRouteRoadM = 3;
-  // Trusted GPS positions are preferred over the inertial ones while they are this fresh. GPS gives a
-  // position every second, so it is lost after a missed one.
   // The inertial mark is the search pivot only while it is more accurate than this, see IsPositionTrusted().
   static double constexpr kSearchPivotMaxAccuracyM = 500;
+  // Trusted GPS positions are preferred over the inertial ones while they are this fresh. GPS gives a
+  // position every second, so it is lost after a missed one.
   static int64_t constexpr kGpsFreshMs = 2000;
   // Without the inertial navigation a longer pause of GPS is waited for while navigating: the manual mode
   // needs a mark from the user.
