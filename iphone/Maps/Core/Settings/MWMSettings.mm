@@ -282,7 +282,8 @@ NSString * const kUDDidShowICloudSynchronizationEnablingAlert = @"kUDDidShowIClo
 + (void)initializeLogging
 {
   static dispatch_once_t onceToken;
-  dispatch_once(&onceToken, ^{ [self setFileLoggingEnabled:[self isFileLoggingEnabled]]; });
+  // Not setFileLoggingEnabled: that would store a Debug default as the user's choice.
+  dispatch_once(&onceToken, ^{ [Logger setFileLoggingEnabled:[self isFileLoggingEnabled]]; });
 }
 
 + (BOOL)isFileLoggingEnabled
