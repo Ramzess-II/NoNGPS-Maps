@@ -287,7 +287,15 @@ NSString * const kUDDidShowICloudSynchronizationEnablingAlert = @"kUDDidShowIClo
 
 + (BOOL)isFileLoggingEnabled
 {
-  return [NSUserDefaults.standardUserDefaults boolForKey:kUDFileLoggingEnabledKey];
+  // A Debug build logs to a file until the user switches it off; a Release build keeps the user's choice.
+  id const stored = [NSUserDefaults.standardUserDefaults objectForKey:kUDFileLoggingEnabledKey];
+  if (stored != nil)
+    return [stored boolValue];
+#if DEBUG
+  return YES;
+#else
+  return NO;
+#endif
 }
 
 + (void)setFileLoggingEnabled:(BOOL)fileLoggingEnabled

@@ -85,7 +85,9 @@ public final class LogsManager
     }
     mPhoneId = phoneId;
 
-    mIsFileLoggingEnabled = mPrefs.getBoolean(mApplicationContext.getString(R.string.pref_enable_logging), false);
+    // A Debug build logs to a file until the user switches it off; a Release build keeps the user's choice.
+    mIsFileLoggingEnabled =
+        mPrefs.getBoolean(mApplicationContext.getString(R.string.pref_enable_logging), BuildConfig.DEBUG);
     Log.i(TAG, "isFileLoggingEnabled preference: " + mIsFileLoggingEnabled);
     mIsFileLoggingEnabled = mIsFileLoggingEnabled && ensureLogsFolder() != null;
 

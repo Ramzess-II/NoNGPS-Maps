@@ -67,7 +67,6 @@
       android:title="@string/enable_logging"
       app:singleLineTitle="false"
       android:summary="@string/enable_logging_warning_message"
-      android:defaultValue="false"
       android:order="11" />
     <!-- Shown while logging to a file is on, as the flag button on the map. -->
     <Preference
