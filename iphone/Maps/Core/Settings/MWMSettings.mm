@@ -20,6 +20,7 @@ NSString * const kThemeMode = @"ThemeMode";
 NSString * const kUDTrackWarningAlertWasShown = @"TrackWarningAlertWasShown";
 NSString * const kiCLoudSynchronizationEnabledKey = @"iCLoudSynchronizationEnabled";
 NSString * const kUDFileLoggingEnabledKey = @"FileLoggingEnabledKey";
+NSString * const kUDFileLoggingDebugDefaultKey = @"FileLoggingDebugDefaultKey";
 NSString * const kUDCrashReportsEnabledKey = @"CrashReportsEnabledKey";
 NSString * const kUDDidShowICloudSynchronizationEnablingAlert = @"kUDDidShowICloudSynchronizationEnablingAlert";
 }  // namespace
@@ -282,12 +283,31 @@ NSString * const kUDDidShowICloudSynchronizationEnablingAlert = @"kUDDidShowIClo
 + (void)initializeLogging
 {
   static dispatch_once_t onceToken;
-  dispatch_once(&onceToken, ^{ [self setFileLoggingEnabled:[self isFileLoggingEnabled]]; });
+#if DEBUG
+  // Older builds stored NO on every launch; drop it once so the Debug default applies.
+  NSUserDefaults * const defaults = NSUserDefaults.standardUserDefaults;
+  if (![defaults boolForKey:kUDFileLoggingDebugDefaultKey])
+  {
+    [defaults setBool:YES forKey:kUDFileLoggingDebugDefaultKey];
+    if (![defaults boolForKey:kUDFileLoggingEnabledKey])
+      [defaults removeObjectForKey:kUDFileLoggingEnabledKey];
+  }
+#endif
+  // Not setFileLoggingEnabled: that would store a Debug default as the user's choice.
+  dispatch_once(&onceToken, ^{ [Logger setFileLoggingEnabled:[self isFileLoggingEnabled]]; });
 }
 
 + (BOOL)isFileLoggingEnabled
 {
-  return [NSUserDefaults.standardUserDefaults boolForKey:kUDFileLoggingEnabledKey];
+  // A Debug build logs to a file until the user switches it off; a Release build keeps the user's choice.
+  id const stored = [NSUserDefaults.standardUserDefaults objectForKey:kUDFileLoggingEnabledKey];
+  if (stored != nil)
+    return [stored boolValue];
+#if DEBUG
+  return YES;
+#else
+  return NO;
+#endif
 }
 
 + (void)setFileLoggingEnabled:(BOOL)fileLoggingEnabled

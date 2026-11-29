@@ -40,6 +40,9 @@ What it doesn't simulate, and why:
   FACTORY_RESET removes it. The window after a power-on and the recovery window (BLE-16) take the code 123456 on a
   real box and no code here; the panel's "3 quick power-ons" opens the recovery window, in which a new phone erases
   nobody and a full box drops the phone with the oldest last HELLO (the event BT_DROP);
+- the link events BT_KEY_MISSING, BT_REPAIR and BT_BOOT (section 10): the panel sends them, as no phone here pairs
+  again or asks for a key. The panel's "prev boot" sends BT_KEY_MISSING as the box brings it back after a reboot,
+  with the text "prev boot <text>". The simulator keeps no journal, so nothing survives its restart;
 - FACTORY_RESET: the leader gets OK, and half a second later the box is new -- no bond, no key, the pairing window
   open, every link dropped. The other phone gets ERR,BUSY. The box doesn't restart: the program keeps its panel
   state.
@@ -506,6 +509,22 @@ class Box:
         self.forget(address)
         self.event('W', 'BT_DROP', address)
 
+    def link_event(self, action, address):
+        """The events of the link that the panel sends (section 10). The address is a bond's or, when the panel names
+        none, the first bond's; a box without phones gives an address of nobody."""
+        if address not in self.bonds:
+            address = next(iter(self.bonds), 'AA:BB:CC:DD:EE:FF')
+        bonds = len(self.bonds)
+        key_missing = '%s type 1 resolved 1 irks %d bonds %d' % (address, bonds, bonds)
+        if action == 'key_missing':
+            self.event('W', 'BT_KEY_MISSING', key_missing)
+        elif action == 'prev_boot':
+            self.event('W', 'BT_KEY_MISSING', 'prev boot ' + key_missing)
+        elif action == 'repair':
+            self.event('W', 'BT_REPAIR', '%s window %d' % (address, int(self.state.adv['pairing_open'])))
+        elif action == 'bt_boot':
+            self.event('I', 'BT_BOOT', 'bonds %d irks %d adv early 0' % (bonds, bonds))
+
     def event(self, level, code, text):
         """Section 10: an event goes to the phones that listen. The journal of the simulator stays empty, so a phone
         that misses it doesn't ask for it."""
@@ -851,6 +870,8 @@ class Box:
                 self.quick_power_ons()
             elif action == 'factory_reset':
                 self.factory_reset()
+            elif action in ('key_missing', 'prev_boot', 'repair', 'bt_boot'):
+                self.link_event(action, label)
             elif action == 'forget_keys':
                 self.auth_keys.clear()
                 self.save_keys()

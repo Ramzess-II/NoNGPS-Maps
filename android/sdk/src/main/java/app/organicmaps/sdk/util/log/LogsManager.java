@@ -51,6 +51,7 @@ public final class LogsManager
 
   private final static String TAG = LogsManager.class.getSimpleName();
   private final static String PREF_PHONE_ID = "LogsPhoneId";
+  private final static String PREF_DEBUG_DEFAULT = "LogsDebugDefault";
 
   public final static LogsManager INSTANCE = new LogsManager();
   private final static ExecutorService TASK_EXECUTOR = Executors.newSingleThreadExecutor();
@@ -85,7 +86,18 @@ public final class LogsManager
     }
     mPhoneId = phoneId;
 
-    mIsFileLoggingEnabled = mPrefs.getBoolean(mApplicationContext.getString(R.string.pref_enable_logging), false);
+    // Older Debug builds stored false as the default; drop it once so the Debug default applies.
+    final String enableKey = mApplicationContext.getString(R.string.pref_enable_logging);
+    if (BuildConfig.DEBUG && !mPrefs.getBoolean(PREF_DEBUG_DEFAULT, false))
+    {
+      final SharedPreferences.Editor editor = mPrefs.edit().putBoolean(PREF_DEBUG_DEFAULT, true);
+      if (!mPrefs.getBoolean(enableKey, false))
+        editor.remove(enableKey);
+      editor.apply();
+    }
+
+    // A Debug build logs to a file until the user switches it off; a Release build keeps the user's choice.
+    mIsFileLoggingEnabled = mPrefs.getBoolean(enableKey, BuildConfig.DEBUG);
     Log.i(TAG, "isFileLoggingEnabled preference: " + mIsFileLoggingEnabled);
     mIsFileLoggingEnabled = mIsFileLoggingEnabled && ensureLogsFolder() != null;
 
