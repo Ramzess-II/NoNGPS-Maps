@@ -20,6 +20,7 @@ NSString * const kThemeMode = @"ThemeMode";
 NSString * const kUDTrackWarningAlertWasShown = @"TrackWarningAlertWasShown";
 NSString * const kiCLoudSynchronizationEnabledKey = @"iCLoudSynchronizationEnabled";
 NSString * const kUDFileLoggingEnabledKey = @"FileLoggingEnabledKey";
+NSString * const kUDFileLoggingDebugDefaultKey = @"FileLoggingDebugDefaultKey";
 NSString * const kUDCrashReportsEnabledKey = @"CrashReportsEnabledKey";
 NSString * const kUDDidShowICloudSynchronizationEnablingAlert = @"kUDDidShowICloudSynchronizationEnablingAlert";
 }  // namespace
@@ -282,6 +283,16 @@ NSString * const kUDDidShowICloudSynchronizationEnablingAlert = @"kUDDidShowIClo
 + (void)initializeLogging
 {
   static dispatch_once_t onceToken;
+#if DEBUG
+  // Older builds stored NO on every launch; drop it once so the Debug default applies.
+  NSUserDefaults * const defaults = NSUserDefaults.standardUserDefaults;
+  if (![defaults boolForKey:kUDFileLoggingDebugDefaultKey])
+  {
+    [defaults setBool:YES forKey:kUDFileLoggingDebugDefaultKey];
+    if (![defaults boolForKey:kUDFileLoggingEnabledKey])
+      [defaults removeObjectForKey:kUDFileLoggingEnabledKey];
+  }
+#endif
   // Not setFileLoggingEnabled: that would store a Debug default as the user's choice.
   dispatch_once(&onceToken, ^{ [Logger setFileLoggingEnabled:[self isFileLoggingEnabled]]; });
 }
