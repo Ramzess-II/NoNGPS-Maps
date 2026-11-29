@@ -493,6 +493,21 @@ class Commands(unittest.TestCase):
         # The dropped phone has no key and its link is dropped.
         self.assertEqual(radio.disconnected, ['p1'])
 
+    def test_the_panel_sends_the_link_events(self):
+        made, radio, _ = box()
+        connect(made)
+        address = sim.bond_address('Test phone')
+        for action in ('key_missing', 'prev_boot', 'repair', 'bt_boot'):
+            made.panel_action(action, '')
+        made.tick()
+        events = [fields(raw)[4:] for raw in radio.lines('NGE')]
+        self.assertEqual(events, [
+            ['W', 'BT_KEY_MISSING', address + ' type 1 resolved 1 irks 1 bonds 1'],
+            ['W', 'BT_KEY_MISSING', 'prev boot ' + address + ' type 1 resolved 1 irks 1 bonds 1'],
+            ['W', 'BT_REPAIR', address + ' window %d' % made.state.adv['pairing_open']],
+            ['I', 'BT_BOOT', 'bonds 1 irks 1 adv early 0'],
+        ])
+
     def test_a_full_box_takes_no_phone_outside_the_recovery_window(self):
         made, _, _ = box()
         connect(made)
