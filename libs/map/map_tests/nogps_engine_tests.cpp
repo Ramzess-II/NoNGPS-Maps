@@ -1839,6 +1839,44 @@ UNIT_TEST(NoGps_Engine_BendsMoveMarkBehindFartherThanNearSearch)
   TestAlmostEqualAbs(Distance(behind, exact), 0, 15);
 }
 
+UNIT_TEST(NoGps_Engine_PositionTrustedWithGoodGps)
+{
+  Env env(false /* inertial */);
+  TEST(!env.m_engine.IsPositionTrusted(), ());
+  env.DriveGps(3, 0, 10);
+  TEST_EQUAL(env.m_engine.GetStatus().m_gpsState, GpsState::Good, ());
+  TEST(env.m_engine.IsPositionTrusted(), ());
+}
+
+UNIT_TEST(NoGps_Engine_PositionNotTrustedAtManualMark)
+{
+  Env env(false /* inertial */);
+  MarkCar(env, 50);
+  TEST_EQUAL(env.m_engine.GetStatus().m_source, PositionSource::Manual, ());
+  TEST(!env.m_engine.IsPositionTrusted(), ());
+}
+
+UNIT_TEST(NoGps_Engine_PositionTrustedOnRoadByInertial)
+{
+  Env env(true /* inertial */);
+  MarkCar(env, 50);
+  env.Drive(2000, 36, 0);
+  auto const status = env.m_engine.GetStatus();
+  TEST_EQUAL(status.m_source, PositionSource::Inertial, ());
+  TEST_LESS(status.m_accuracyM, Engine::kSearchPivotMaxAccuracyM, ());
+  TEST(env.m_engine.IsPositionTrusted(), ());
+}
+
+UNIT_TEST(NoGps_Engine_PositionNotTrustedWhenRoadIsLost)
+{
+  Env env(true /* inertial */);
+  MarkCar(env, 50);
+  env.Drive(12'000, 36, -5);
+  env.Drive(5000, 36, 0);
+  TEST(env.m_engine.GetStatus().m_roadLost, ());
+  TEST(!env.m_engine.IsPositionTrusted(), ());
+}
+
 UNIT_TEST(NoGps_Engine_StopsCarThatLeftRoads)
 {
   Env env(true /* inertial */);

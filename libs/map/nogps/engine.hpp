@@ -258,6 +258,8 @@ public:
   static double constexpr kOnRouteRoadM = 3;
   // Trusted GPS positions are preferred over the inertial ones while they are this fresh. GPS gives a
   // position every second, so it is lost after a missed one.
+  // The inertial mark is the search pivot only while it is more accurate than this, see IsPositionTrusted().
+  static double constexpr kSearchPivotMaxAccuracyM = 500;
   static int64_t constexpr kGpsFreshMs = 2000;
   // Without the inertial navigation a longer pause of GPS is waited for while navigating: the manual mode
   // needs a mark from the user.
@@ -496,6 +498,10 @@ public:
   bool IsCarHeadingShown() const;
 
   Status GetStatus();
+  /// The mark is a good place to sort the search results from: GPS is Good, or the inertial mark is on a road that is
+  /// not lost and is more accurate than kSearchPivotMaxAccuracyM. Several possible marks don't matter: they lie within
+  /// the accuracy.
+  bool IsPositionTrusted() const;
   /// The whole state of the navigation in a line. It is written to the log every second, the same on every
   /// platform, so a drive can be analysed afterwards.
   std::string GetTripLine();
