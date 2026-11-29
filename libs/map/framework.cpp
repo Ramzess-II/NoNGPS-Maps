@@ -994,7 +994,7 @@ void Framework::FillSearchResultInfo(SearchMarkPoint const & smp, place_page::In
 
 void Framework::FillMyPositionInfo(place_page::Info & info, place_page::BuildInfo const & buildInfo) const
 {
-  auto const position = GetCurrentPosition();
+  auto const position = GetMyPosition();
   CHECK(position, ());
   info.SetMercator(*position);
   info.SetCustomName(m_stringsBundle.GetString("core_my_position"));
@@ -3916,6 +3916,14 @@ void Framework::ClearViewportSearchResults()
 }
 
 std::optional<m2::PointD> Framework::GetCurrentPosition() const
+{
+  // The list is sorted from the middle of the screen when the mark may be wrong.
+  if (m_noGps && !m_noGps->GetEngine().IsPositionTrusted())
+    return {};
+  return GetMyPosition();
+}
+
+std::optional<m2::PointD> Framework::GetMyPosition() const
 {
   auto const & myPosMark = GetBookmarkManager().MyPositionMark();
   if (!myPosMark.HasPosition())

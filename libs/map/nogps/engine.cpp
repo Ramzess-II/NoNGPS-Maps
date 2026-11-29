@@ -2333,6 +2333,18 @@ PositionSource Engine::GetPositionSource() const
   return SourceOf(*m_savedLocation);
 }
 
+bool Engine::IsPositionTrusted() const
+{
+  switch (GetPositionSource())
+  {
+  case PositionSource::Gps: return GetGpsState() == GpsState::Good;
+  case PositionSource::Inertial:
+    return m_inertial && m_savedLocation && m_inertial->IsOnRoad() && !m_inertial->IsUserNeeded() &&
+           m_savedLocation->m_accuracyM < kSearchPivotMaxAccuracyM;
+  default: return false;
+  }
+}
+
 Status Engine::GetStatus()
 {
   CHECK_THREAD_CHECKER(m_threadChecker, ());
