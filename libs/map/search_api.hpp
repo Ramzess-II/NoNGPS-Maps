@@ -101,6 +101,9 @@ public:
     // The heading of the car in degrees clockwise from north, only while it drives.
     virtual std::optional<double> GetCarBearing() const { return {}; }
 
+    // The point of a bookmark, none when it is gone.
+    virtual std::optional<m2::PointD> GetBookmarkCenter(kml::MarkId /* id */) const { return {}; }
+
     virtual bool ParseSearchQueryCommand(search::SearchParams const & /* params */) { return false; }
 
     virtual m2::PointD GetMinDistanceBetweenResults() const { return {0, 0}; }
@@ -125,6 +128,12 @@ public:
 
   // Search for bookmarks.
   bool SearchInBookmarks(search::BookmarksSearchParams params);
+
+  // The bookmarks that match |query|, at most kTopBookmarks, nearest first from where the Everywhere list counts the
+  // distance from. |onResults| gets them once the search ends, none when it found nothing. It is not called when a
+  // newer bookmarks search or a cancel replaces this one.
+  using OnTopBookmarks = std::function<void(std::vector<kml::MarkId> const &)>;
+  bool SearchTopBookmarks(std::string query, OnTopBookmarks onResults);
 
   search::Engine & GetEngine() { return m_engine; }
 
@@ -193,6 +202,10 @@ private:
   void Search(SearchIntent & intent);
 
   void SetViewportIfPossible(search::SearchParams & params);
+
+  // Where the list counts the distance from: the position while it is on the screen, the middle of the screen
+  // otherwise. |kind| is "mark", "center" or "none" for the trip log.
+  std::optional<m2::PointD> GetPivot(std::optional<m2::PointD> const & position, char const *& kind) const;
 
   bool QueryMayBeSkipped(search::SearchParams const & prevParams, search::SearchParams const & currParams) const;
 
@@ -267,6 +280,26 @@ double constexpr kBehindFactor = 1.0;
 void OrderNearestFirst(m2::PointD const & pivot, bool isCategory, Results & results,
                        std::optional<double> bearingDeg = {}, PickedPlaces const * picked = nullptr,
                        int64_t nowSec = 0);
+
+// Folds the branches of one brand of a category request into the nearest one. |results| are ordered nearest first
+// (OrderNearestFirst). The first feature result of a brand stays shown and gets the count of the others; they are
+// flagged folded and moved right after it, in their order, so the shown row and its branches go together. A result
+// without a brand is never folded. The exact tag counts: "McDonald's" and "McDonalds" are two brands.
+void FoldBranches(Results & results);
+
+// The order of the Everywhere list: nearest first from the |pivot| when there is one, then the branches folded when
+// the request is a category one. A name search is not folded.
+void ArrangeEverywhere(std::optional<m2::PointD> const & pivot, bool isCategory, Results & results,
+                       std::optional<double> bearingDeg = {}, PickedPlaces const * picked = nullptr,
+                       int64_t nowSec = 0);
+
+// At most this many bookmarks go on top of the Everywhere list.
+size_t constexpr kTopBookmarks = 3;
+
+// The nearest kTopBookmarks of |ids| to |pivot|, nearest first, the equally near ones in their order. Without a
+// pivot, the first ones. |getCenter| gives the point of a bookmark, none when it is gone: such a bookmark is skipped.
+std::vector<kml::MarkId> NearestBookmarks(std::optional<m2::PointD> const & pivot, std::vector<kml::MarkId> const & ids,
+                                          std::function<std::optional<m2::PointD>(kml::MarkId)> const & getCenter);
 
 // The fields of the SEARCH query line of the trip log after its head. The text of the query is not written, only its
 // length |chars|. |pivot| is "mark" for the position, "center" for the middle of the screen, "none" for neither.

@@ -37,6 +37,7 @@ jlong g_queryTimestamp;
 jobject g_javaListener;
 jmethodID g_updateResultsId;
 jmethodID g_endResultsId;
+jmethodID g_bookmarkMatchesId;
 // Cached classes and methods to return results.
 jclass g_resultClass;
 jmethodID g_resultConstructor;
@@ -116,7 +117,8 @@ jobject ToJavaResult(search::Result const & result, bool hasPosition, double lat
   jni::TScopedLocalRef desc(
       env, env->NewObject(g_descriptionClass, g_descriptionConstructor, featureType.get(), address.get(), dist.get(),
                           description.get(), static_cast<jint>(result.IsOpenNow()), result.GetMinutesUntilOpen(),
-                          result.GetMinutesUntilClosed(), static_cast<jboolean>(popularityHasHigherPriority)));
+                          result.GetMinutesUntilClosed(), static_cast<jboolean>(popularityHasHigherPriority),
+                          static_cast<jint>(result.GetFoldedCount()), static_cast<jboolean>(result.IsFolded())));
 
   jni::TScopedLocalRef name(env, jni::ToJavaString(env, result.GetString()));
   jni::TScopedLocalRef popularity(env, env->NewObject(g_popularityClass, g_popularityConstructor,
@@ -139,6 +141,19 @@ jobjectArray BuildSearchResults(bool hasPosition, double lat, double lon)
     env->SetObjectArrayElement(jResults, i, jRes.get());
   }
   return jResults;
+}
+
+void OnBookmarkMatches(std::vector<kml::MarkId> const & ids, jlong timestamp)
+{
+  // Ignore results from obsolete searches.
+  if (g_queryTimestamp > timestamp)
+    return;
+
+  JNIEnv * env = jni::GetEnv();
+  jni::ScopedLocalRef<jlongArray> jIds(env, env->NewLongArray(static_cast<jsize>(ids.size())));
+  std::vector<jlong> const tmp(ids.cbegin(), ids.cend());
+  env->SetLongArrayRegion(jIds.get(), 0, static_cast<jsize>(tmp.size()), tmp.data());
+  env->CallVoidMethod(g_javaListener, g_bookmarkMatchesId, jIds.get(), timestamp);
 }
 
 void OnResults(search::Results results, jlong timestamp, bool isMapAndTable, bool hasPosition, double lat, double lon)
@@ -225,6 +240,8 @@ JNIEXPORT void Java_app_organicmaps_sdk_search_SearchEngine_nativeInit(JNIEnv * 
       jni::GetMethodID(env, g_javaListener, "onResultsUpdate", "([Lapp/organicmaps/sdk/search/SearchResult;J)V");
   // public void onResultsEnd(long timestamp)
   g_endResultsId = jni::GetMethodID(env, g_javaListener, "onResultsEnd", "(J)V");
+  // public void onBookmarkMatches(@NonNull long[] bookmarkIds, long timestamp)
+  g_bookmarkMatchesId = jni::GetMethodID(env, g_javaListener, "onBookmarkMatches", "([JJ)V");
   g_resultClass = jni::GetGlobalClassRef(env, "app/organicmaps/sdk/search/SearchResult");
   g_resultConstructor =
       jni::GetConstructorID(env, g_resultClass,
@@ -235,12 +252,12 @@ JNIEXPORT void Java_app_organicmaps_sdk_search_SearchEngine_nativeInit(JNIEnv * 
   /*
       Description(String featureType, String region, Distance distance,
                   String description, int openNow, int minutesUntilOpen, int minutesUntilClosed,
-                  boolean hasPopularityHigherPriority)
+                  boolean hasPopularityHigherPriority, int foldedCount, boolean folded)
   */
   g_descriptionConstructor =
       jni::GetConstructorID(env, g_descriptionClass,
                             "(Ljava/lang/String;Ljava/lang/String;Lapp/organicmaps/sdk/util/Distance;"
-                            "Ljava/lang/String;IIIZ)V");
+                            "Ljava/lang/String;IIIZIZ)V");
 
   g_popularityClass = jni::GetGlobalClassRef(env, "app/organicmaps/sdk/search/Popularity");
   g_popularityConstructor = jni::GetConstructorID(env, g_popularityClass, "(I)V");
@@ -292,6 +309,10 @@ JNIEXPORT jboolean Java_app_organicmaps_sdk_search_SearchEngine_nativeRunInterac
 
   if (isMapAndTable)
   {
+    auto & searchApi = g_framework->NativeFramework()->GetSearchAPI();
+    // The user's bookmarks that match the query go above the list, when this search ends.
+    searchApi.SearchTopBookmarks(vparams.m_query, std::bind(&OnBookmarkMatches, std::placeholders::_1, timestamp));
+
     search::EverywhereSearchParams eparams{
         std::move(vparams.m_query),
         std::move(vparams.m_inputLocale),
@@ -299,7 +320,7 @@ JNIEXPORT jboolean Java_app_organicmaps_sdk_search_SearchEngine_nativeRunInterac
         static_cast<bool>(isCategory),
         std::bind(&OnResults, std::placeholders::_1, timestamp, isMapAndTable, hasPosition, lat, lon)};
 
-    if (g_framework->NativeFramework()->GetSearchAPI().SearchEverywhere(std::move(eparams)))
+    if (searchApi.SearchEverywhere(std::move(eparams)))
     {
       g_queryTimestamp = timestamp;
       return JNI_TRUE;

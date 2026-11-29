@@ -236,6 +236,7 @@ void RankerResult::FillDetails(FeatureType & ft, bool isBuilding, bool isHotel)
   std::string_view airportIata = ft.GetMetadata(feature::Metadata::FMD_AIRPORT_IATA);
 
   std::string brand{ft.GetMetadata(feature::Metadata::FMD_BRAND)};
+  m_details.m_brand = brand;
   if (!brand.empty())
     brand = platform::GetLocalizedBrandName(brand);
 

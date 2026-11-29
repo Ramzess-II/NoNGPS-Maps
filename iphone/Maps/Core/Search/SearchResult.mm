@@ -115,6 +115,8 @@
     _highlightRanges = [ranges copy];
 
     _itemType = itemType;
+    _foldedCount = result.GetFoldedCount();
+    _isFolded = result.IsFolded();
 
     if (result.GetResultType() == search::Result::Type::Feature)
     {

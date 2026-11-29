@@ -51,6 +51,9 @@ public:
     uint16_t m_minutesUntilClosed = 0;
 
     std::string m_description;
+
+    // The exact brand tag of the feature, empty without one.
+    std::string m_brand;
   };
 
   // Min distance to search result when popularity label has a higher priority (in meters).
@@ -73,6 +76,14 @@ public:
   std::string const & GetString() const { return m_str; }
   std::string const & GetAddress() const { return m_address; }
   std::string const & GetDescription() const { return m_details.m_description; }
+  std::string const & GetBrand() const { return m_details.m_brand; }
+
+  // The list shows one branch of a brand and folds the others into it (see search::FoldBranches): the shown one
+  // counts the folded ones, each of them is flagged.
+  uint32_t GetFoldedCount() const { return m_foldedCount; }
+  void SetFoldedCount(uint32_t count) { m_foldedCount = count; }
+  bool IsFolded() const { return m_isFolded; }
+  void SetFolded(bool folded) { m_isFolded = folded; }
 
   osm::YesNoUnknown IsOpenNow() const { return m_details.m_isOpenNow; }
   uint16_t GetMinutesUntilOpen() const { return m_details.m_minutesUntilOpen; }
@@ -165,6 +176,8 @@ private:
   buffer_vector<std::pair<uint16_t, uint16_t>, 4> m_descHightlightRanges;
   ErrorsMade m_errorsMade;
   NameScore m_nameScore = NameScore::ZERO;
+  uint32_t m_foldedCount = 0;
+  bool m_isFolded = false;
 
   std::shared_ptr<RankingInfo> m_dbgInfo;  // used in debug logs and tests, nullptr in production
 
@@ -220,6 +233,12 @@ public:
   size_t GetSuggestsCount() const;
 
   Result const & operator[](size_t i) const
+  {
+    ASSERT_LESS(i, m_results.size(), ());
+    return m_results[i];
+  }
+
+  Result & operator[](size_t i)
   {
     ASSERT_LESS(i, m_results.size(), ());
     return m_results[i];

@@ -2117,3 +2117,6 @@
 
 /* Menu row and title of the page that explains the app and plays the intro again */
 "nogps_how_title" = "Як працює NonGPS";
+
+/* Row under the nearest branch of a brand in the search results, shows the other branches when tapped. %d is their number */
+"nogps_search_more" = "Ще %d";

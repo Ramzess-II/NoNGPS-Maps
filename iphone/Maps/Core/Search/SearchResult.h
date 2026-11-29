@@ -22,6 +22,10 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic, readonly) BOOL isPureSuggest;
 @property(nonatomic, readonly) NSArray<NSValue *> * highlightRanges;
 @property(nonatomic, readonly) SearchItemType itemType;
+/// The number of the branches of the same brand folded under this result: they follow it in the list.
+@property(nonatomic, readonly) NSUInteger foldedCount;
+/// This result is a branch folded under the one before it: the list hides it until that one is expanded.
+@property(nonatomic, readonly) BOOL isFolded;
 
 /// This initializer is intended only for testing purposes.
 - (instancetype)initWithTitleText:(NSString *)titleText type:(SearchItemType)type suggestion:(NSString *)suggestion;
