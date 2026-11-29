@@ -148,12 +148,13 @@ final class SearchOnMapInteractor: NSObject {
       searchManager.save(query)
       if let routePointSelector, routePointSelector.isActive {
         guard routePointSelector.select(searchResult: result) else { return .none }
+        searchManager.logResultTap(at: result.index)
         return closeSearch()
       }
       searchManager.showResult(at: result.index)
       return isiPad ? .none : .setSearchScreenHidden(true)
     case .suggestion:
-      searchManager.logSuggestTap(at: result.index)
+      searchManager.logResultTap(at: result.index)
       let suggestionQuery = SearchQuery(result.suggestion,
                                         locale: query.locale,
                                         source: result.isPureSuggest ? .suggestion : .typedText)

@@ -204,7 +204,7 @@ BOOL HandleIOSDebugCommand(NSString * query)
   GetFramework().SelectSearchResult(result, true);
 }
 
-+ (void)logSuggestTapAtIndex:(NSUInteger)index
++ (void)logResultTapAtIndex:(NSUInteger)index
 {
   GetFramework().GetSearchAPI().LogSearchTap([MWMSearch manager]->m_everywhereResults[index]);
 }

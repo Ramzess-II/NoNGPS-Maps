@@ -210,20 +210,21 @@ public enum SearchEngine implements SearchListener, MapSearchListener,
     nativeShowResult(index);
   }
 
-  /**
-   * Writes the tap on a suggestion of the list into the trip log. The tap starts a new query, so call it first.
-   */
-  @MainThread
-  public void logSuggestTap(int index)
-  {
-    nativeLogSuggestTap(index);
-  }
-
   @MainThread
   public void selectResult(int index)
   {
     // Do not clear mQuery here to preserve interactive search highlights on the map.
     nativeSelectResult(index);
+  }
+
+  /**
+   * Writes the trip log tap line of a result that opens no place page: one picked as a route point, or a
+   * suggestion, logged before it starts a new query.
+   */
+  @MainThread
+  public void logResultTap(int index)
+  {
+    nativeLogResultTap(index);
   }
 
   /**
@@ -278,7 +279,7 @@ public enum SearchEngine implements SearchListener, MapSearchListener,
 
   private static native void nativeSelectResult(int index);
 
-  private static native void nativeLogSuggestTap(int index);
+  private static native void nativeLogResultTap(int index);
 
   private static native void nativeUpdateViewportWithLastResults();
 

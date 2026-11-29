@@ -90,7 +90,7 @@ class SearchAdapter extends RecyclerView.Adapter<SearchAdapter.SearchDataViewHol
     @Override
     void processClick(SearchResult result, int order)
     {
-      SearchEngine.INSTANCE.logSuggestTap(order);
+      SearchEngine.INSTANCE.logResultTap(order);
       mSearchFragment.setQuery(result.suggestion, result.type == SearchResult.TYPE_PURE_SUGGEST);
     }
   }
