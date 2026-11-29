@@ -237,6 +237,11 @@ void OrderNearestFirst(m2::PointD const & pivot, bool isCategory, Results & resu
 // without a brand is never folded. The exact tag counts: "McDonald's" and "McDonalds" are two brands.
 void FoldBranches(Results & results);
 
+// The order of the Everywhere list: nearest first from the |pivot| when there is one, then the branches folded when
+// the request is a category one. A name search is not folded.
+void ArrangeEverywhere(std::optional<m2::PointD> const & pivot, bool isCategory, Results & results,
+                       std::optional<double> bearingDeg = {});
+
 // At most this many bookmarks go on top of the Everywhere list.
 size_t constexpr kTopBookmarks = 3;
 

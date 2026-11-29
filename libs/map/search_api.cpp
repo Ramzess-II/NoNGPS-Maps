@@ -220,10 +220,7 @@ bool SearchAPI::SearchEverywhere(EverywhereSearchParams params)
   {
     // The core adds the results batch by batch: a near one found later is put first.
     Results ordered = results;
-    if (pivot)
-      OrderNearestFirst(*pivot, isCategory, ordered, bearing);
-    if (isCategory)
-      FoldBranches(ordered);
+    ArrangeEverywhere(pivot, isCategory, ordered, bearing);
     // The end marker carries the final list, bigger than the last batch or the only one: count it too.
     RunUITask([this, id, pivot, pivotKind, chars, isCategory, query, onResults, results = std::move(ordered)]() mutable
     {
@@ -711,6 +708,16 @@ void OrderNearestFirst(m2::PointD const & pivot, bool isCategory, Results & resu
     place[order[i]] = i;
   results.SortBy([&place](Result const & a, Result const & b)
   { return place[a.GetPositionInResults()] < place[b.GetPositionInResults()]; });
+}
+
+void ArrangeEverywhere(std::optional<m2::PointD> const & pivot, bool isCategory, Results & results,
+                       std::optional<double> bearingDeg)
+{
+  if (pivot)
+    OrderNearestFirst(*pivot, isCategory, results, bearingDeg);
+  // A name search shows every branch, a category one folds them.
+  if (isCategory)
+    FoldBranches(results);
 }
 
 void FoldBranches(Results & results)

@@ -99,6 +99,27 @@ UNIT_TEST(FoldBranches_KeepsSuggestsFirst)
   TEST(results[2].IsFolded(), ());
 }
 
+UNIT_TEST(ArrangeEverywhere_FoldsOnlyCategory)
+{
+  auto const make = []
+  {
+    Results results;
+    results.AddResultNoChecks(MakeResult("shell 1", 1, "Shell"));
+    results.AddResultNoChecks(MakeResult("shell 2", 2, "Shell"));
+    return results;
+  };
+
+  Results category = make();
+  ArrangeEverywhere(kPivot, true /* isCategory */, category);
+  TEST_EQUAL(category[0].GetFoldedCount(), 1, ());
+  TEST(category[1].IsFolded(), ());
+
+  Results name = make();
+  ArrangeEverywhere(kPivot, false /* isCategory */, name);
+  TEST_EQUAL(name[0].GetFoldedCount(), 0, ());
+  TEST(!name[1].IsFolded(), ());
+}
+
 UNIT_TEST(NearestBookmarks_ThreeNearestFirst)
 {
   std::map<kml::MarkId, double> const east = {{1, 5}, {2, 1}, {3, 3}, {4, 2}, {5, 4}};
