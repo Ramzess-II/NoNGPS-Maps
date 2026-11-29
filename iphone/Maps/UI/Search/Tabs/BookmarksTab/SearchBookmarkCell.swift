@@ -22,3 +22,38 @@ final class SearchBookmarkCell: MWMTableViewCell {
     detailTextLabel?.setFontStyleAndApply(.regular14, color: .blackSecondary)
   }
 }
+
+/// The title of the bookmarks section above the search results.
+final class SearchBookmarksTitleCell: MWMTableViewCell {
+  override init(style _: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+    super.init(style: .default, reuseIdentifier: reuseIdentifier)
+    setStyle(.defaultTableViewCell)
+    selectionStyle = .none
+    textLabel?.text = L("bookmarks")
+    textLabel?.setFontStyleAndApply(.semibold14, color: .blackSecondary)
+  }
+
+  @available(*, unavailable)
+  required init?(coder _: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
+}
+
+/// The "+N more" row under the nearest branch of a brand: it opens the other branches.
+final class SearchMoreCell: MWMTableViewCell {
+  override init(style _: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+    super.init(style: .default, reuseIdentifier: reuseIdentifier)
+    setStyle(.defaultTableViewCell)
+    indentationLevel = 4
+  }
+
+  @available(*, unavailable)
+  required init?(coder _: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
+
+  func configure(foldedCount: UInt) {
+    textLabel?.text = String(format: L("nogps_search_more"), foldedCount)
+    textLabel?.setFontStyleAndApply(.regular17, color: .linkBlue)
+  }
+}

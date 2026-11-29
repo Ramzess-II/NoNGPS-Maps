@@ -29,7 +29,9 @@
 #include <limits>
 #include <numeric>
 #include <string>
+#include <string_view>
 #include <type_traits>
+#include <unordered_map>
 
 using namespace search;
 
@@ -205,13 +207,8 @@ bool SearchAPI::SearchEverywhere(EverywhereSearchParams params)
 
   // The list is ordered nearest first from where the core counts the distance from: the position while it is on
   // the screen, the middle of the screen otherwise.
-  std::optional<m2::PointD> pivot = p.m_position;
-  char const * pivotKind = pivot ? "mark" : "none";
-  if (m_isViewportInitialized && (!pivot || !p.m_viewport.IsPointInside(*pivot)))
-  {
-    pivot = p.m_viewport.Center();
-    pivotKind = "center";
-  }
+  char const * pivotKind = "none";
+  std::optional<m2::PointD> const pivot = GetPivot(p.m_position, pivotKind);
   m_lastEverywhere.reset();
   uint64_t const id = ++m_everywhereId;
   size_t const chars = strings::MakeUniString(p.m_query).size();
@@ -223,8 +220,7 @@ bool SearchAPI::SearchEverywhere(EverywhereSearchParams params)
   {
     // The core adds the results batch by batch: a near one found later is put first.
     Results ordered = results;
-    if (pivot)
-      OrderNearestFirst(*pivot, isCategory, ordered, bearing);
+    ArrangeEverywhere(pivot, isCategory, ordered, bearing);
     // The end marker carries the final list, bigger than the last batch or the only one: count it too.
     RunUITask([this, id, pivot, pivotKind, chars, isCategory, query, onResults, results = std::move(ordered)]() mutable
     {
@@ -243,6 +239,34 @@ bool SearchAPI::SearchEverywhere(EverywhereSearchParams params)
   };
 
   return Search(std::move(p), true /* forceSearch */);
+}
+
+std::optional<m2::PointD> SearchAPI::GetPivot(std::optional<m2::PointD> const & position, char const *& kind) const
+{
+  std::optional<m2::PointD> pivot = position;
+  kind = pivot ? "mark" : "none";
+  if (m_isViewportInitialized && (!pivot || !m_viewport.IsPointInside(*pivot)))
+  {
+    pivot = m_viewport.Center();
+    kind = "center";
+  }
+  return pivot;
+}
+
+bool SearchAPI::SearchTopBookmarks(std::string query, OnTopBookmarks onResults)
+{
+  BookmarksSearchParams params;
+  params.m_query = std::move(query);
+  params.m_onResults = [this, onResults = std::move(onResults)](BookmarksSearchParams::Results results,
+                                                                BookmarksSearchParams::Status status)
+  {
+    if (status != BookmarksSearchParams::Status::Completed)
+      return;
+    char const * kind;
+    auto const pivot = GetPivot(m_delegate.GetCurrentPosition(), kind);
+    onResults(NearestBookmarks(pivot, results, [this](kml::MarkId id) { return m_delegate.GetBookmarkCenter(id); }));
+  };
+  return SearchInBookmarks(std::move(params));
 }
 
 void SearchAPI::LogSearchQuery()
@@ -684,6 +708,81 @@ void OrderNearestFirst(m2::PointD const & pivot, bool isCategory, Results & resu
     place[order[i]] = i;
   results.SortBy([&place](Result const & a, Result const & b)
   { return place[a.GetPositionInResults()] < place[b.GetPositionInResults()]; });
+}
+
+void ArrangeEverywhere(std::optional<m2::PointD> const & pivot, bool isCategory, Results & results,
+                       std::optional<double> bearingDeg)
+{
+  if (pivot)
+    OrderNearestFirst(*pivot, isCategory, results, bearingDeg);
+  // A name search shows every branch, a category one folds them.
+  if (isCategory)
+    FoldBranches(results);
+}
+
+void FoldBranches(Results & results)
+{
+  size_t const count = results.GetCount();
+  // The shown result of a brand and the folded ones after it, in the order of the list.
+  std::unordered_map<std::string_view, std::vector<size_t>> branches;
+  for (size_t i = 0; i < count; ++i)
+  {
+    auto const & result = results[i];
+    if (result.GetResultType() == Result::Type::Feature && !result.GetBrand().empty())
+      branches[result.GetBrand()].push_back(i);
+  }
+
+  std::vector<size_t> order;
+  order.reserve(count);
+  std::vector<bool> placed(count, false);
+  for (size_t i = 0; i < count; ++i)
+  {
+    if (placed[i])
+      continue;
+    order.push_back(i);
+    placed[i] = true;
+    if (results[i].GetResultType() != Result::Type::Feature || results[i].GetBrand().empty())
+      continue;
+    auto const & same = branches[results[i].GetBrand()];
+    for (size_t j : same)
+    {
+      if (j == i)
+        continue;
+      order.push_back(j);
+      placed[j] = true;
+    }
+  }
+
+  // The flags are set before the sort: it moves the results, and |branches| holds the places before it.
+  for (auto const & [brand, same] : branches)
+  {
+    results[same.front()].SetFoldedCount(static_cast<uint32_t>(same.size() - 1));
+    for (size_t k = 1; k < same.size(); ++k)
+      results[same[k]].SetFolded(true);
+  }
+
+  std::vector<size_t> place(count);
+  for (size_t i = 0; i < count; ++i)
+    place[order[i]] = i;
+  results.SortBy([&place](Result const & a, Result const & b)
+  { return place[a.GetPositionInResults()] < place[b.GetPositionInResults()]; });
+}
+
+std::vector<kml::MarkId> NearestBookmarks(std::optional<m2::PointD> const & pivot, std::vector<kml::MarkId> const & ids,
+                                          std::function<std::optional<m2::PointD>(kml::MarkId)> const & getCenter)
+{
+  std::vector<std::pair<double, kml::MarkId>> found;
+  for (auto const id : ids)
+  {
+    auto const center = getCenter(id);
+    if (center)
+      found.emplace_back(pivot ? mercator::DistanceOnEarth(*pivot, *center) : 0.0, id);
+  }
+  std::stable_sort(found.begin(), found.end(), [](auto const & a, auto const & b) { return a.first < b.first; });
+  std::vector<kml::MarkId> result;
+  for (size_t i = 0; i < std::min(found.size(), kTopBookmarks); ++i)
+    result.push_back(found[i].second);
+  return result;
 }
 
 std::string FormatQueryLog(size_t chars, bool isCategory, size_t results, char const * pivot)

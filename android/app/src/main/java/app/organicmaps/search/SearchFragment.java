@@ -498,6 +498,9 @@ public class SearchFragment extends Fragment
     final SearchResult[] cachedResults = SearchEngine.INSTANCE.getCachedResults();
     if (cachedResults != null)
     {
+      final long[] cachedBookmarks = SearchEngine.INSTANCE.getCachedBookmarkMatches();
+      if (cachedBookmarks != null)
+        mSearchAdapter.setBookmarks(cachedBookmarks);
       mSearchAdapter.refreshData(cachedResults);
       mSearchRunning = false;
       mToolbarController.showProgress(false);
@@ -826,6 +829,19 @@ public class SearchFragment extends Fragment
       return;
 
     refreshSearchResults(results);
+  }
+
+  @Override
+  public void onBookmarkMatches(@NonNull long[] bookmarkIds, long timestamp)
+  {
+    if (!isAdded() || !mToolbarController.hasQuery())
+      return;
+
+    mSearchAdapter.setBookmarks(bookmarkIds);
+    if (bookmarkIds.length > 0)
+      hideShimmer();
+    updateResultsPlaceholder();
+    updateFrames();
   }
 
   @Override

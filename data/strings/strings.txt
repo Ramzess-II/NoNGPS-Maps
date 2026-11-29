@@ -48045,3 +48045,10 @@ en = How NonGPS works
 ru = Как работает NonGPS
 uk = Як працює NonGPS
 
+
+[nogps_search_more]
+comment = Row under the nearest branch of a brand in the search results, shows the other branches when tapped. %d is their number
+tags = android-app,apple-maps
+en = +%d more
+ru = Ещё %d
+uk = Ще %d

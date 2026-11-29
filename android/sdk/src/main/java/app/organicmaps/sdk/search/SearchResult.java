@@ -46,8 +46,14 @@ public class SearchResult
     public final int minutesUntilClosed;
     public final boolean hasPopularityHigherPriority;
 
+    // The number of the branches of the same brand folded under this result, they follow it in the list.
+    public final int foldedCount;
+    // This result is a branch folded under the one before it: the list hides it until that one is expanded.
+    public final boolean folded;
+
     public Description(String featureType, String region, Distance distance, String description, int openNow,
-                       int minutesUntilOpen, int minutesUntilClosed, boolean hasPopularityHigherPriority)
+                       int minutesUntilOpen, int minutesUntilClosed, boolean hasPopularityHigherPriority,
+                       int foldedCount, boolean folded)
     {
       this.localizedFeatureType = featureType;
       this.region = region;
@@ -57,6 +63,8 @@ public class SearchResult
       this.minutesUntilOpen = minutesUntilOpen;
       this.minutesUntilClosed = minutesUntilClosed;
       this.hasPopularityHigherPriority = hasPopularityHigherPriority;
+      this.foldedCount = foldedCount;
+      this.folded = folded;
     }
   }
 

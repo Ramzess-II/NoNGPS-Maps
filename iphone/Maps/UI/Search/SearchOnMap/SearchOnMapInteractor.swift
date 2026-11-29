@@ -230,14 +230,18 @@ extension SearchOnMapInteractor: LocationModeListener {
 extension SearchOnMapInteractor: MWMSearchObserver {
   func onSearchCompleted() {
     guard !isUpdatesDisabled, searchManager.searchMode() != .viewport else { return }
-    let results = searchManager.getResults()
-    presenter.process(.showResults(SearchOnMap.SearchResults(results), isSearchCompleted: true))
+    presenter.process(.showResults(currentResults(), isSearchCompleted: true))
   }
 
   func onSearchResultsUpdated() {
     guard !isUpdatesDisabled, searchManager.searchMode() != .viewport else { return }
-    let results = searchManager.getResults()
+    let results = currentResults()
     guard !results.isEmpty else { return }
-    presenter.process(.showResults(SearchOnMap.SearchResults(results), isSearchCompleted: false))
+    presenter.process(.showResults(results, isSearchCompleted: false))
+  }
+
+  private func currentResults() -> SearchOnMap.SearchResults {
+    let bookmarks = searchManager.getBookmarkMatchIds().compactMap { SearchBookmarks.bookmark(id: $0.uint64Value) }
+    return SearchOnMap.SearchResults(searchManager.getResults(), bookmarks: bookmarks)
   }
 }

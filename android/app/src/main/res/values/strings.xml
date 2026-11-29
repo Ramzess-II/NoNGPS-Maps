@@ -1566,4 +1566,6 @@
     <string name="nogps_intro_left">When GPS is lost, turn the car around or move it to another road with these buttons, or point to where it is by hand. Hold the panel to move it.</string>
     <!-- Menu row and title of the page that explains the app and plays the intro again -->
     <string name="nogps_how_title">How NonGPS works</string>
+    <!-- Row under the nearest branch of a brand in the search results, shows the other branches when tapped. %d is their number -->
+    <string name="nogps_search_more">+%d more</string>
 </resources>
