@@ -13,6 +13,7 @@
 #include "indexer/feature_utils.hpp"
 #include "indexer/scales.hpp"
 
+#include "platform/platform.hpp"
 #include "platform/preferred_languages.hpp"
 
 #include "geometry/mercator.hpp"
@@ -22,9 +23,11 @@
 #include "base/logging.hpp"
 #include "base/math.hpp"
 #include "base/string_utils.hpp"
+#include "base/timer.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <fstream>
 #include <iterator>
 #include <limits>
 #include <numeric>
@@ -157,6 +160,7 @@ SearchAPI::SearchAPI(DataSource & dataSource, storage::Storage const & storage,
   , m_delegate(delegate)
   , m_engine(m_dataSource, GetDefaultCategories(), m_infoGetter,
              Engine::Params(languages::GetCurrentMapTwine() /* locale */, numThreads))
+  , m_pickedPlaces(GetPlatform().WritablePathForFile("nogps_picked_places.txt"))
 {}
 
 void SearchAPI::OnViewportChanged(m2::RectD const & viewport)
@@ -224,7 +228,7 @@ bool SearchAPI::SearchEverywhere(EverywhereSearchParams params)
     // The core adds the results batch by batch: a near one found later is put first.
     Results ordered = results;
     if (pivot)
-      OrderNearestFirst(*pivot, isCategory, ordered, bearing);
+      OrderNearestFirst(*pivot, isCategory, ordered, bearing, &m_pickedPlaces, base::SecondsSinceEpoch());
     // The end marker carries the final list, bigger than the last batch or the only one: count it too.
     RunUITask([this, id, pivot, pivotKind, chars, isCategory, query, onResults, results = std::move(ordered)]() mutable
     {
@@ -260,6 +264,8 @@ void SearchAPI::LogSearchQuery()
 
 void SearchAPI::LogSearchTap(Result const & result)
 {
+  if (result.GetResultType() == Result::Type::Feature)
+    m_pickedPlaces.Add(result, base::SecondsSinceEpoch());
   if (!m_lastEverywhere)
     return;
   // A tap before the end marker (or after a cancel) still follows its query line.
@@ -642,7 +648,88 @@ bool AdjustViewportToSearchResults(Results const & results, m2::AnyRectD & viewp
   return true;
 }
 
-void OrderNearestFirst(m2::PointD const & pivot, bool isCategory, Results & results, std::optional<double> bearingDeg)
+namespace
+{
+std::string PlaceKey(Result const & result)
+{
+  auto const & id = result.GetFeatureID();
+  return id.IsValid() ? id.GetMwmName() + '#' + std::to_string(id.m_index) : std::string();
+}
+
+int64_t constexpr kPickMaxAgeSec = int64_t{kPickMaxAgeDays} * 24 * 3600;
+}  // namespace
+
+PickedPlaces::PickedPlaces(std::string path) : m_path(std::move(path))
+{
+  if (m_path.empty())
+    return;
+  // A line: picks, time, x, y, key (empty for a place with no feature).
+  std::ifstream in(m_path);
+  Entry e;
+  while (in >> e.m_picks >> e.m_lastSec >> e.m_center.x >> e.m_center.y)
+  {
+    std::getline(in, e.m_key);
+    if (!e.m_key.empty())
+      e.m_key.erase(0, 1);
+    m_entries.push_back(e);
+  }
+}
+
+void PickedPlaces::Save() const
+{
+  if (m_path.empty())
+    return;
+  std::ofstream out(m_path, std::ios::trunc);
+  out.precision(17);
+  for (auto const & e : m_entries)
+    out << e.m_picks << ' ' << e.m_lastSec << ' ' << e.m_center.x << ' ' << e.m_center.y << ' ' << e.m_key << '\n';
+}
+
+void PickedPlaces::Add(Result const & result, int64_t nowSec)
+{
+  auto const key = PlaceKey(result);
+  auto const center = result.GetFeatureCenter();
+  std::lock_guard lock(m_mutex);
+  auto const it = std::find_if(m_entries.begin(), m_entries.end(), [&](Entry const & e)
+  { return e.m_key == key && mercator::DistanceOnEarth(e.m_center, center) <= kSamePlaceM; });
+  if (it != m_entries.end())
+  {
+    // The picks of a place not opened for long are forgotten.
+    it->m_picks = nowSec - it->m_lastSec > kPickMaxAgeSec ? 1 : it->m_picks + 1;
+    it->m_lastSec = nowSec;
+  }
+  else
+    m_entries.push_back({key, center, 1, nowSec});
+
+  if (m_entries.size() > kMaxPickedPlaces)
+  {
+    auto const oldest = std::min_element(m_entries.begin(), m_entries.end(),
+                                         [](Entry const & a, Entry const & b) { return a.m_lastSec < b.m_lastSec; });
+    m_entries.erase(oldest);
+  }
+  Save();
+}
+
+double PickedPlaces::GetBoost(Result const & result, int64_t nowSec) const
+{
+  auto const key = PlaceKey(result);
+  auto const center = result.GetFeatureCenter();
+  std::lock_guard lock(m_mutex);
+  for (auto const & e : m_entries)
+    if (e.m_key == key && mercator::DistanceOnEarth(e.m_center, center) <= kSamePlaceM)
+      return nowSec - e.m_lastSec > kPickMaxAgeSec ? 1.0 : 1.0 + std::min(e.m_picks, kMaxPicks) * kPickBoost;
+  return 1.0;
+}
+
+void PickedPlaces::Clear()
+{
+  std::lock_guard lock(m_mutex);
+  m_entries.clear();
+  Save();
+}
+
+void OrderNearestFirst(m2::PointD const & pivot, bool isCategory, Results & results, std::optional<double> bearingDeg,
+                       PickedPlaces const * picked, int64_t nowSec)
 {
   size_t const count = results.GetCount();
   // The results staying first are nearer than any.
@@ -665,6 +752,8 @@ void OrderNearestFirst(m2::PointD const & pivot, bool isCategory, Results & resu
         double const cosA = (way.x * std::sin(bearingRad) + way.y * std::cos(bearingRad)) / way.Length();
         distances[i] *= 1 + kBehindFactor * std::max(0.0, -cosA);
       }
+      if (picked)
+        distances[i] /= picked->GetBoost(result, nowSec);
       if (!isCategory)
         tiers[i] = GetMatchTier(result);
     }
