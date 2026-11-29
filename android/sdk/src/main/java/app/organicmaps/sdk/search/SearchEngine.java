@@ -22,6 +22,8 @@ public enum SearchEngine implements SearchListener, MapSearchListener,
   @Nullable
   private SearchResult[] mCachedResults = null;
   @Nullable
+  private long[] mCachedBookmarkMatches = null;
+  @Nullable
   private String mCachedSearchBarQuery = null;
 
   @Override
@@ -40,6 +42,16 @@ public enum SearchEngine implements SearchListener, MapSearchListener,
     UiThread.run(() -> {
       for (SearchListener listener : mListeners)
         listener.onResultsEnd(timestamp);
+    });
+  }
+
+  @Override
+  public void onBookmarkMatches(@NonNull final long[] bookmarkIds, final long timestamp)
+  {
+    UiThread.run(() -> {
+      mCachedBookmarkMatches = bookmarkIds;
+      for (SearchListener listener : mListeners)
+        listener.onBookmarkMatches(bookmarkIds, timestamp);
     });
   }
 
@@ -190,6 +202,7 @@ public enum SearchEngine implements SearchListener, MapSearchListener,
   {
     mQuery = "";
     mCachedResults = null;
+    mCachedBookmarkMatches = null;
     mCachedSearchBarQuery = null;
     nativeCancelInteractiveSearch();
   }
@@ -199,6 +212,7 @@ public enum SearchEngine implements SearchListener, MapSearchListener,
   {
     mQuery = "";
     mCachedResults = null;
+    mCachedBookmarkMatches = null;
     mCachedSearchBarQuery = null;
     nativeCancelAllSearches();
   }
@@ -240,6 +254,12 @@ public enum SearchEngine implements SearchListener, MapSearchListener,
   public SearchResult[] getCachedResults()
   {
     return mCachedResults;
+  }
+
+  @Nullable
+  public long[] getCachedBookmarkMatches()
+  {
+    return mCachedBookmarkMatches;
   }
 
   @Nullable

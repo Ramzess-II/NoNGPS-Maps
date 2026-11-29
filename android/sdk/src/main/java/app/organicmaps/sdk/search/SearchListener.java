@@ -26,4 +26,16 @@ public interface SearchListener
   @SuppressWarnings("unused")
   default void onResultsEnd(long timestamp)
   {}
+
+  /**
+   * The user's bookmarks that match the query of an interactive search with a list: at most three, nearest first.
+   * An empty array when none matches. Called once the bookmarks search ends, before or after the results.
+   * @param bookmarkIds Bookmark ids.
+   * @param timestamp   Timestamp of search request.
+   */
+  // Called by JNI.
+  @Keep
+  @SuppressWarnings("unused")
+  default void onBookmarkMatches(@NonNull long[] bookmarkIds, long timestamp)
+  {}
 }
