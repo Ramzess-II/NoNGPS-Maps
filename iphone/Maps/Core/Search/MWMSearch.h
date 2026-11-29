@@ -30,7 +30,8 @@ typedef NS_ENUM(NSUInteger, SearchMode) {
 + (BOOL)searchQuery:(SearchQuery *)query;
 
 + (void)showResultAtIndex:(NSUInteger)index;
-// Writes the trip log tap line of a result picked as a route point, which opens no place page.
+// Writes the trip log tap line of a result that opens no place page: one picked as a route point, or a
+// suggestion, logged before it starts a new search.
 + (void)logResultTapAtIndex:(NSUInteger)index;
 // Applies the search results viewport policy, see Framework::UpdateViewport().
 + (void)updateViewportWithResults;

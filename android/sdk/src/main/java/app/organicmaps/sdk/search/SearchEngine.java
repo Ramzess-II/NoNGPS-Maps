@@ -218,7 +218,8 @@ public enum SearchEngine implements SearchListener, MapSearchListener,
   }
 
   /**
-   * Writes the trip log tap line of a result picked as a route point, which opens no place page.
+   * Writes the trip log tap line of a result that opens no place page: one picked as a route point, or a
+   * suggestion, logged before it starts a new query.
    */
   @MainThread
   public void logResultTap(int index)

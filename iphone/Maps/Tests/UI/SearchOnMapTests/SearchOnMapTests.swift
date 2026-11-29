@@ -300,6 +300,7 @@ final class SearchOnMapTests: XCTestCase {
     XCTAssertEqual(view.viewModel.presentationStep, .expanded)
     XCTAssertEqual(view.viewModel.contentState, .searching)
     XCTAssertEqual(view.viewModel.isTyping, true)
+    XCTAssertEqual(searchManager.loggedTapIndices, [result.index])
   }
 
   func test_GivenSearchIsActive_WhenPasteDeeplink_ThenShowResult() {
