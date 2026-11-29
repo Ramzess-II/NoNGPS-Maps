@@ -1576,4 +1576,6 @@
     <string name="nogps_intro_left">Якщо GPS зник, розвертайте авто або переносьте його на іншу дорогу цими кнопками чи вкажіть рукою, де воно. Утримуйте панель, щоб перемістити її.</string>
     <!-- Menu row and title of the page that explains the app and plays the intro again -->
     <string name="nogps_how_title">Як працює NonGPS</string>
+    <!-- Row under the nearest branch of a brand in the search results, shows the other branches when tapped. %d is their number -->
+    <string name="nogps_search_more">Ще %d</string>
 </resources>
