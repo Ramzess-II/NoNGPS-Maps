@@ -502,6 +502,9 @@ public:
   /// not lost and is more accurate than kSearchPivotMaxAccuracyM. Several possible marks don't matter: they lie within
   /// the accuracy.
   bool IsPositionTrusted() const;
+  /// \returns the heading of the car in degrees clockwise from north while it drives and the heading is known: the
+  /// search puts the places ahead before the ones behind.
+  std::optional<double> GetMovingCarBearing() const;
   /// The whole state of the navigation in a line. It is written to the log every second, the same on every
   /// platform, so a drive can be analysed afterwards.
   std::string GetTripLine();

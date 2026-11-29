@@ -55,6 +55,9 @@ public:
 
     virtual std::optional<m2::PointD> GetCurrentPosition() const { return {}; }
 
+    // The heading of the car in degrees clockwise from north, only while it drives.
+    virtual std::optional<double> GetCarBearing() const { return {}; }
+
     virtual bool ParseSearchQueryCommand(search::SearchParams const & /* params */) { return false; }
 
     virtual m2::PointD GetMinDistanceBetweenResults() const { return {0, 0}; }
@@ -208,7 +211,12 @@ bool AdjustViewportToSearchResults(Results const & results, m2::AnyRectD & viewp
 // to match: it is nearest first only. The suggestions and the coordinates and postcodes the user has typed stay
 // first, in their order. The core weighs the distance little: a street of the same name in a bigger town far away is
 // ranked above the near one.
-void OrderNearestFirst(m2::PointD const & pivot, bool isCategory, Results & results);
+// With the |bearingDeg| of a driving car (clockwise from north) a place behind it counts farther: its distance is
+// multiplied by 1 + kBehindFactor * max(0, -cos(a)), a is the angle between the bearing and the way to the place.
+// A place straight behind counts as twice as far, one to the side or ahead as far as it is.
+double constexpr kBehindFactor = 1.0;
+void OrderNearestFirst(m2::PointD const & pivot, bool isCategory, Results & results,
+                       std::optional<double> bearingDeg = {});
 
 // The fields of the SEARCH query line of the trip log after its head. The text of the query is not written, only its
 // length |chars|. |pivot| is "mark" for the position, "center" for the middle of the screen, "none" for neither.

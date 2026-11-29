@@ -1682,6 +1682,13 @@ void Engine::OnMarkSwitched()
   SharePlace(PeerTrigger::PlaceSet, 'W', *location);
 }
 
+std::optional<double> Engine::GetMovingCarBearing() const
+{
+  if (!IsCarMoving())
+    return {};
+  return GetCarBearing();
+}
+
 std::optional<double> Engine::GetCarBearing() const
 {
   if (m_inertial && IsInertialNavigationEnabled())

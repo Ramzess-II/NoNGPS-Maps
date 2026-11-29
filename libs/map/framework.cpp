@@ -3923,6 +3923,13 @@ std::optional<m2::PointD> Framework::GetCurrentPosition() const
   return GetMyPosition();
 }
 
+std::optional<double> Framework::GetCarBearing() const
+{
+  if (!m_noGps)
+    return {};
+  return m_noGps->GetEngine().GetMovingCarBearing();
+}
+
 std::optional<m2::PointD> Framework::GetMyPosition() const
 {
   auto const & myPosMark = GetBookmarkManager().MyPositionMark();

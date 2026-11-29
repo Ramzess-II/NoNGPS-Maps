@@ -20,6 +20,7 @@
 #include "base/assert.hpp"
 #include "base/checked_cast.hpp"
 #include "base/logging.hpp"
+#include "base/math.hpp"
 #include "base/string_utils.hpp"
 
 #include <algorithm>
@@ -215,13 +216,15 @@ bool SearchAPI::SearchEverywhere(EverywhereSearchParams params)
   uint64_t const id = ++m_everywhereId;
   size_t const chars = strings::MakeUniString(p.m_query).size();
   bool const isCategory = p.m_categorialRequest;
-  p.m_onResults = [this, id, pivot, pivotKind, chars, isCategory, query = p.m_query,
+  // Only the position is ahead or behind of the car, not the middle of the screen.
+  std::optional<double> const bearing = pivotKind[0] == 'm' ? m_delegate.GetCarBearing() : std::nullopt;
+  p.m_onResults = [this, id, pivot, pivotKind, bearing, chars, isCategory, query = p.m_query,
                    onResults = std::move(params.m_onResults)](Results const & results)
   {
     // The core adds the results batch by batch: a near one found later is put first.
     Results ordered = results;
     if (pivot)
-      OrderNearestFirst(*pivot, isCategory, ordered);
+      OrderNearestFirst(*pivot, isCategory, ordered, bearing);
     // The end marker carries the final list, bigger than the last batch or the only one: count it too.
     RunUITask([this, id, pivot, pivotKind, chars, isCategory, query, onResults, results = std::move(ordered)]() mutable
     {
@@ -639,7 +642,7 @@ bool AdjustViewportToSearchResults(Results const & results, m2::AnyRectD & viewp
   return true;
 }
 
-void OrderNearestFirst(m2::PointD const & pivot, bool isCategory, Results & results)
+void OrderNearestFirst(m2::PointD const & pivot, bool isCategory, Results & results, std::optional<double> bearingDeg)
 {
   size_t const count = results.GetCount();
   // The results staying first are nearer than any.
@@ -652,7 +655,16 @@ void OrderNearestFirst(m2::PointD const & pivot, bool isCategory, Results & resu
     // Coordinates and postcodes are what the user has typed.
     if (IsMatchedResult(result) && result.GetResultType() == Result::Type::Feature)
     {
-      distances[i] = mercator::DistanceOnEarth(pivot, result.GetFeatureCenter());
+      auto const center = result.GetFeatureCenter();
+      distances[i] = mercator::DistanceOnEarth(pivot, center);
+      if (bearingDeg && distances[i] > 0)
+      {
+        // Mercator keeps angles: the north is +y, the east is +x.
+        auto const way = center - pivot;
+        double const bearingRad = math::DegToRad(*bearingDeg);
+        double const cosA = (way.x * std::sin(bearingRad) + way.y * std::cos(bearingRad)) / way.Length();
+        distances[i] *= 1 + kBehindFactor * std::max(0.0, -cosA);
+      }
       if (!isCategory)
         tiers[i] = GetMatchTier(result);
     }
