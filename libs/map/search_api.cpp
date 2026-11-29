@@ -15,6 +15,7 @@
 
 #include "platform/platform.hpp"
 #include "platform/preferred_languages.hpp"
+#include "platform/settings.hpp"
 
 #include "geometry/mercator.hpp"
 
@@ -160,9 +161,9 @@ SearchAPI::SearchAPI(DataSource & dataSource, storage::Storage const & storage,
   , m_storage(storage)
   , m_infoGetter(infoGetter)
   , m_delegate(delegate)
+  , m_pickedPlaces(GetPlatform().WritablePathForFile("nogps_picked_places.txt"))
   , m_engine(m_dataSource, GetDefaultCategories(), m_infoGetter,
              Engine::Params(languages::GetCurrentMapTwine() /* locale */, numThreads))
-  , m_pickedPlaces(GetPlatform().WritablePathForFile("nogps_picked_places.txt"))
 {}
 
 void SearchAPI::OnViewportChanged(m2::RectD const & viewport)
@@ -288,7 +289,10 @@ void SearchAPI::LogSearchQuery()
 
 void SearchAPI::LogSearchTap(Result const & result)
 {
-  if (result.GetResultType() == Result::Type::Feature)
+  // Opened places are search history too: the same privacy switch (on by default) keeps them unsaved.
+  bool historyEnabled = true;
+  settings::TryGet("SearchHistoryEnabled", historyEnabled);
+  if (historyEnabled && result.GetResultType() == Result::Type::Feature)
     m_pickedPlaces.Add(result, base::SecondsSinceEpoch());
   if (!m_lastEverywhere)
     return;

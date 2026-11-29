@@ -15,6 +15,7 @@
 #include "map/viewport_search_params.hpp"
 
 #include "platform/platform.hpp"
+#include "platform/settings.hpp"
 
 #include "storage/country_info_getter.hpp"
 #include "storage/storage.hpp"
@@ -25,6 +26,7 @@
 
 #include "base/file_name_utils.hpp"
 #include "base/logging.hpp"
+#include "base/timer.hpp"
 
 #include <atomic>
 #include <cstdio>
@@ -335,6 +337,23 @@ UNIT_CLASS_TEST(SearchAPITest, PickedPlaceKey)
   // The index belongs to another feature, e.g. after a map update.
   TEST_EQUAL(loaded.GetBoost(otherIndex, 1'800'000'000), 1.0, ());
   std::remove(path.c_str());
+}
+
+// With Search History off, an opened place is not saved.
+UNIT_CLASS_TEST(SearchAPITest, TapNotSavedWithHistoryOff)
+{
+  TestCafe cafe(m2::PointD(0, 0), "cafe", "en");
+  auto const mwmId = BuildCountry("Wonderland", [&](TestMwmBuilder & builder) { builder.Add(cafe); });
+
+  Result place(m2::PointD(0, 0), "cafe");
+  place.FromFeature(FeatureID(mwmId, 1), 0, 0, {});
+
+  m_api.ClearSearchHistory();
+  settings::Set("SearchHistoryEnabled", false);
+  m_api.LogSearchTap(place);
+  PickedPlaces const saved(GetPlatform().WritablePathForFile("nogps_picked_places.txt"));
+  settings::Delete("SearchHistoryEnabled");
+  TEST_EQUAL(saved.GetBoost(place, base::SecondsSinceEpoch()), 1.0, ());
 }
 
 // iOS repeats an Everywhere search with the same text after a map move: one query line, also after a tap, until the

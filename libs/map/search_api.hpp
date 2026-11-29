@@ -214,10 +214,12 @@ private:
   storage::CountryInfoGetter const & m_infoGetter;
   Delegate & m_delegate;
 
+  // Declared before |m_engine|: its search threads read it until the engine joins them.
+  search::PickedPlaces m_pickedPlaces;
+
   search::Engine m_engine;
 
   search::QuerySaver m_searchQuerySaver;
-  search::PickedPlaces m_pickedPlaces;
 
   // Descriptions of last search queries for different modes. May be
   // used for search requests skipping. This field is not guarded
