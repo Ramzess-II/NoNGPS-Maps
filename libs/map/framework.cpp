@@ -3930,6 +3930,14 @@ std::optional<double> Framework::GetCarBearing() const
   return m_noGps->GetEngine().GetMovingCarBearing();
 }
 
+std::optional<m2::PointD> Framework::GetBookmarkCenter(kml::MarkId id) const
+{
+  auto const * bookmark = GetBookmarkManager().GetBookmark(id);
+  if (!bookmark)
+    return {};
+  return bookmark->GetPivot();
+}
+
 std::optional<m2::PointD> Framework::GetMyPosition() const
 {
   auto const & myPosMark = GetBookmarkManager().MyPositionMark();

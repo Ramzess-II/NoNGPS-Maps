@@ -326,6 +326,7 @@ public:
   std::optional<m2::PointD> GetCurrentPosition() const override;
   // The heading of the car while it drives, for the search order.
   std::optional<double> GetCarBearing() const override;
+  std::optional<m2::PointD> GetBookmarkCenter(kml::MarkId id) const override;
   bool ParseSearchQueryCommand(search::SearchParams const & params) override;
   m2::PointD GetMinDistanceBetweenResults() const override;
 
