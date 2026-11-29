@@ -19,6 +19,8 @@
 
 #include "indexer/classificator.hpp"
 
+#include "geometry/mercator.hpp"
+
 #include "base/logging.hpp"
 
 #include <atomic>
@@ -59,6 +61,11 @@ public:
 
   // SearchAPI::Delegate overrides:
   void RunUITask(function<void()> fn) override { fn(); }
+  optional<m2::PointD> GetCurrentPosition() const override { return m_position; }
+  optional<double> GetCarBearing() const override { return m_bearing; }
+
+  optional<m2::PointD> m_position;
+  optional<double> m_bearing;
 };
 
 class SearchAPITest : public generator::tests_support::TestWithCustomMwms
@@ -233,6 +240,48 @@ UNIT_CLASS_TEST(SearchAPITest, Cancellation)
     m_api.SearchEverywhere(params);
     future.wait();
   }
+}
+
+// The heading of the car moves the places behind it farther only when the distance is counted from the mark; the
+// middle of the screen has no heading.
+UNIT_CLASS_TEST(SearchAPITest, CarBearingOnlyForMarkPivot)
+{
+  TestCafe ahead(mercator::FromLatLon(0, 0.0135), "cafe", "en");   // ~1.5 km east
+  TestCafe behind(mercator::FromLatLon(0, -0.009), "cafe", "en");  // ~1 km west
+  BuildCountry("Wonderland", [&](TestMwmBuilder & builder)
+  {
+    builder.Add(ahead);
+    builder.Add(behind);
+  });
+
+  auto const firstResult = [&](optional<m2::PointD> position)
+  {
+    m_delegate.m_position = position;
+    EverywhereSearchParams params;
+    params.m_query = "cafe ";
+    params.m_inputLocale = "en";
+    promise<Results> promise;
+    auto future = promise.get_future();
+    params.m_onResults = [&](Results const & results)
+    {
+      if (results.IsEndMarker())
+        promise.set_value(results);
+    };
+    m_api.OnViewportChanged(m2::RectD(-0.5, -0.5, 0.5, 0.5));
+    m_api.SearchEverywhere(params);
+    auto const results = future.get();
+    TEST_EQUAL(results.GetCount(), 2, ());
+    return results[0].GetFeatureCenter();
+  };
+
+  m_delegate.m_bearing = 90.0;
+  // The mark is on the screen: the car drives east, the place behind counts twice as far.
+  TEST(firstResult(mercator::FromLatLon(0, 0)).EqualDxDy(mercator::FromLatLon(0, 0.0135), 1e-5), ());
+  // The mark is off the screen: the middle of it is the pivot, the heading doesn't count.
+  TEST(firstResult(mercator::FromLatLon(5, 5)).EqualDxDy(mercator::FromLatLon(0, -0.009), 1e-5), ());
+  // No heading (the car stands): the nearest is first.
+  m_delegate.m_bearing = nullopt;
+  TEST(firstResult(mercator::FromLatLon(0, 0)).EqualDxDy(mercator::FromLatLon(0, -0.009), 1e-5), ());
 }
 
 namespace

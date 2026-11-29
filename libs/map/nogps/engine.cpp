@@ -1684,7 +1684,12 @@ void Engine::OnMarkSwitched()
 
 std::optional<double> Engine::GetMovingCarBearing() const
 {
-  if (!IsCarMoving())
+  auto const kmh = [this](std::optional<Fix> const & fix)
+  { return fix && AgeMs(*fix) <= kGpsMaxAgeMs && fix->m_speedMps ? *fix->m_speedMps * 3.6 : 0.0; };
+  bool const drives =
+      (m_inertial && IsInertialNavigationEnabled() && m_inertial->GetSpeedKmh() >= kSearchAheadMinKmh) ||
+      kmh(m_rawGps) >= kSearchAheadMinKmh || kmh(m_rawFused) >= kSearchAheadMinKmh;
+  if (!drives)
     return {};
   return GetCarBearing();
 }

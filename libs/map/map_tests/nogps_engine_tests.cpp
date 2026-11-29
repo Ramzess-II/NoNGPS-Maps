@@ -1848,6 +1848,27 @@ UNIT_TEST(NoGps_Engine_PositionTrustedWithGoodGps)
   TEST(env.m_engine.IsPositionTrusted(), ());
 }
 
+UNIT_TEST(NoGps_Engine_MovingCarBearingOnlyWhileDriving)
+{
+  {
+    Env env(false /* inertial */);
+    env.DriveGps(5, 0, 10);
+    TEST(env.m_engine.GetMovingCarBearing(), ());
+  }
+  {
+    // A walker, 5 km/h.
+    Env env(false /* inertial */);
+    env.DriveGps(5, 0, 1.4);
+    TEST(!env.m_engine.GetMovingCarBearing(), ());
+  }
+  {
+    // A standing car keeps its last heading but it is not used.
+    Env env(false /* inertial */);
+    env.DriveGps(5, 0, 0);
+    TEST(!env.m_engine.GetMovingCarBearing(), ());
+  }
+}
+
 UNIT_TEST(NoGps_Engine_PositionNotTrustedAtManualMark)
 {
   Env env(false /* inertial */);

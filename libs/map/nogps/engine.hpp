@@ -298,6 +298,8 @@ public:
   static int64_t constexpr kTripLogStandIntervalMs = 30'000;
   // GPS of a standing car gives 0-1 km/h.
   static double constexpr kTripLogMovingGpsKmh = 3;
+  // A walker or a cyclist is slower: the search puts the places ahead first only for a faster one.
+  static double constexpr kSearchAheadMinKmh = 12;
   // A box that connects this long or more after the link to it has ended, or after the launch, starts a new file of
   // the trip log, see Event::TripStarted: the pause nogps_log.py ends a trip at. A Bluetooth dropout and a short stop
   // don't: the box sleeps a minute after the engine stops.
