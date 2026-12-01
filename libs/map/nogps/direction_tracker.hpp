@@ -80,7 +80,7 @@ public:
   // parking maneuver has made it useless for the next 6 minutes of a trip.
   static int64_t constexpr kAccelAfterBackMs = 7000;
 
-  /// \param moveStartSegment moves the marks and the cars by |turned| times what the car has driven since its start.
+  /// \param moveStartSegment moves the marks and the cars by |turned| times the segment, see GetSegmentM().
   /// \param forgetWay forgets what was learned of the way driven forward: the car drives backwards.
   DirectionTracker(Clock const & clock, SpeedLag const & lag, AccelSpeed const & accel,
                    std::function<void(int turned)> moveStartSegment, std::function<void()> forgetWay)
@@ -96,11 +96,19 @@ public:
   bool IsDrivingBack() const { return m_direction < 0; }
   /// Since when the car reports that it stands.
   std::optional<int64_t> const & GetStandMs() const { return m_standMs; }
-  /// Driven since the start, either way, and how far the mark of the car was moved for that.
-  double GetStartM() const { return m_startM; }
-  double GetStartMarkM() const { return m_startMarkM; }
-  void AddStartM(double meters) { m_startM += meters; }
-  void AddStartMarkM(double meters) { m_startMarkM += meters; }
+  /// The segment that is counted the other way when the way changes: driven since the start, or since the place of
+  /// the car was told after it, either way, and how far the mark of the car was moved for that.
+  double GetSegmentM() const { return m_segmentM; }
+  double GetSegmentMarkM() const { return m_segmentMarkM; }
+  void AddStartM(double meters)
+  {
+    m_startM += meters;
+    m_segmentM += meters;
+  }
+  void AddSegmentMarkM(double meters) { m_segmentMarkM += meters; }
+  /// What was driven before is not counted the other way any more: the place of the car was told, e.g. by the user
+  /// or GPS, or the car was turned around. The way stays: the user may mark a car that drives backwards.
+  void StartSegment();
 
   /// Call it when the car reports its speed. \param speedKmh the speed it reports, \param pathM all the car has
   /// driven.
@@ -148,9 +156,11 @@ private:
   double m_standAccelPathM = 0;
   // Since when the accelerometer feels the car driving the other way than it is known to drive.
   std::optional<int64_t> m_otherWayMs;
-  // Driven since the start, either way, and how far the mark of the car was moved for that.
+  // Driven since the start, either way.
   double m_startM = 0;
-  double m_startMarkM = 0;
+  // See GetSegmentM().
+  double m_segmentM = 0;
+  double m_segmentMarkM = 0;
   // The segment since the start: the speed felt at its start, m/s with the sign, its top speed and when it was
   // reported.
   double m_startFeltMps = 0;

@@ -1633,11 +1633,7 @@ void Engine::ReverseDirection()
   double const reversed = Normalize(*bearing + 180);
   LOG(LINFO, (LogHead(m_clock, "ACTION", "reverse"), "Reversed the car to", std::round(reversed)));
   if (m_inertial)
-  {
-    // The other roads were the car's way, not the other one.
-    m_inertial->DropOtherMarks();
-    m_inertial->SetHeading(reversed, InertialNavigator::HeadingSource::Road);
-  }
+    m_inertial->TurnAround(reversed);
   if (m_manualLocation)
     m_manualLocation->m_bearingDeg = reversed;
   // The crossings the position has stopped at are on the other side now.
@@ -2081,7 +2077,7 @@ std::optional<RoadPoint> Engine::FindMarkRoad(ms::LatLon const & position, std::
   return road;
 }
 
-void Engine::PutMark(ms::LatLon const & position, RoadPoint const & road, char const * by, double accuracyM)
+void Engine::PutMark(ms::LatLon const & position, RoadPoint const & road, char const * by, double accuracyM, bool told)
 {
   Fix location;
   location.m_provider = Provider::Manual;
@@ -2106,7 +2102,7 @@ void Engine::PutMark(ms::LatLon const & position, RoadPoint const & road, char c
   // The mark looks along the road whatever the gyroscope has counted. A heading kept 18 degrees aside of the road
   // has drawn the car across it on October 10, and no tap could put it right.
   if (m_inertial)
-    m_inertial->SetMarkOnRoad(road.m_point, road.m_bearingDeg);
+    m_inertial->SetMarkOnRoad(road.m_point, road.m_bearingDeg, told);
   ApplyManualLocation();
   SharePlace(PeerTrigger::PlaceSet, 'T', location);
 }
@@ -2173,7 +2169,10 @@ void Engine::ApplyPeerPlace(PeerPlace const & place)
   LOG(LINFO, ("The place of the other phone, kind =", place.m_kind, "source =", place.m_source, "=", place.m_position));
   m_applyingPeer = true;
   SetManualMode(true, "peer");
-  PutMark(place.m_position, *road, "peer");
+  // The leader calculates where the car is in the manual mode and on another road: its segment goes on there, and
+  // the marks of both phones are moved the same when the way changes.
+  bool const told = place.m_source != 'M' && place.m_source != 'W';
+  PutMark(place.m_position, *road, "peer", kManualAccuracyM, told);
   m_applyingPeer = false;
   // The leader has taken the correction: the follower is told the place it has.
   if (place.m_kind == 'C' && m_manualLocation)

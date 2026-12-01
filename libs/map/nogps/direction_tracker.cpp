@@ -44,7 +44,7 @@ void DirectionTracker::OnSpeed(int speedKmh, double pathM)
     m_startMs = now;
     m_fasterSinceStart = false;
     m_startM = 0;
-    m_startMarkM = 0;
+    StartSegment();
     m_startFeltMps = 0;
     m_segMaxKmh = 0;
     m_stopCheck.reset();
@@ -153,7 +153,8 @@ void DirectionTracker::OnSpeed(int speedKmh, double pathM)
   // Nobody drives that fast backwards.
   if (speedKmh >= kMaxBackSpeedKmh && direction < 0)
   {
-    LOG(LINFO, ("The car drives fast: it has driven forward since the start,", std::round(m_startM), "m"));
+    LOG(LINFO, ("The car drives fast: it has driven forward since the start,", std::round(m_startM),
+                "m, counted the other way", std::round(m_segmentM), "m"));
     direction = 1;
   }
   SetDirection(direction);
@@ -163,7 +164,7 @@ void DirectionTracker::SetDirection(int direction)
 {
   if (direction == m_direction)
     return;
-  // What the car has driven since the start was counted the other way.
+  // The segment was counted the other way.
   m_moveStartSegment(direction - m_direction);
   m_direction = direction;
   if (direction < 0)
@@ -213,7 +214,7 @@ void DirectionTracker::CheckStop()
     return;
   }
   LOG(LINFO, ("The car has stopped after driving", check.m_way > 0 ? "forward" : "backward", "the stop was felt",
-              feltMps, "m/s: the segment is turned", std::round(m_startM), "m"));
+              feltMps, "m/s: the segment is turned", std::round(m_segmentM), "m"));
   m_moveStartSegment(way - check.m_way);
   if (way < 0)
     m_lastBackMs = now;
@@ -233,8 +234,14 @@ void DirectionTracker::Reset()
   m_startFelt = true;
   m_crawlCheck = false;
   m_startM = 0;
-  m_startMarkM = 0;
+  StartSegment();
   m_stopCheck.reset();
+}
+
+void DirectionTracker::StartSegment()
+{
+  m_segmentM = 0;
+  m_segmentMarkM = 0;
 }
 
 bool DirectionTracker::HasDrivenBackLately() const

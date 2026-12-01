@@ -51,6 +51,30 @@ UNIT_TEST(NoGps_DirectionTracker_BackwardTurnsStartSegment)
   TEST_EQUAL(env.m_forgotten, 1, ());
 }
 
+UNIT_TEST(NoGps_DirectionTracker_SegmentStartsAnewAndKeepsWay)
+{
+  Env env;
+  env.m_tracker.OnSpeed(3, 0);
+  env.m_tracker.SetDirection(-1);
+  env.m_tracker.AddStartM(100);
+  env.m_tracker.AddSegmentMarkM(90);
+  env.m_tracker.StartSegment();
+  TEST_EQUAL(env.m_tracker.GetSegmentM(), 0, ());
+  TEST_EQUAL(env.m_tracker.GetSegmentMarkM(), 0, ());
+  TEST(env.m_tracker.IsDrivingBack(), ());
+
+  env.m_tracker.AddStartM(5);
+  env.m_tracker.AddSegmentMarkM(4);
+  TEST_EQUAL(env.m_tracker.GetSegmentM(), 5, ());
+  TEST_EQUAL(env.m_tracker.GetSegmentMarkM(), 4, ());
+
+  // The next start is a new segment too.
+  env.m_tracker.OnSpeed(0, 0);
+  env.m_tracker.OnSpeed(3, 0);
+  TEST_EQUAL(env.m_tracker.GetSegmentM(), 0, ());
+  TEST_EQUAL(env.m_tracker.GetSegmentMarkM(), 0, ());
+}
+
 UNIT_TEST(NoGps_DirectionTracker_StandAndFastDriveForward)
 {
   Env env;

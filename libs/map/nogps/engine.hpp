@@ -556,8 +556,9 @@ private:
   /// lost panel, "peer" for the place of the other phone, "core" for a place the core guesses itself. The manual mode
   /// is already on when the panel or the peer places the mark, so SetManualMode() writes no line and the by= of this
   /// one is the only way the tools tell a tap of the user from the rest.
+  /// \param told see InertialNavigator::SetMarkOnRoad().
   void PutMark(ms::LatLon const & position, RoadPoint const & road, char const * by,
-               double accuracyM = kManualAccuracyM);
+               double accuracyM = kManualAccuracyM, bool told = true);
   void EnterManualModeByItself(std::string const & reason);
   void CheckGpsLost();
   void CheckMotionSourceStopped();

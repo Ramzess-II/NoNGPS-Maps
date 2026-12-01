@@ -5632,6 +5632,120 @@ UNIT_TEST(NoGps_Engine_CarBackingIntoSideStreetIsFollowed)
   TEST(!env.m_delegate.HasEvent(Event::RoadLost), ());
 }
 
+// The car starts forward down a slope and is told backward: it drives 24 m so at 11 km/h.
+void StartForwardToldBackward(Env & env, BoxCar & car)
+{
+  car.m_slopeMps2 = -2.5;
+  car.Drive(3, 1, 0);
+  car.m_slopeMps2 = 0;
+  car.Drive(6.5, 0, 0);
+  TEST(env.m_engine.GetTripLine().find(" back=1") != std::string::npos, (env.m_engine.GetTripLine()));
+  TEST_LESS(East(env.Last().m_position), car.East() - 30, ());
+}
+
+UNIT_TEST(NoGps_Engine_CarMarkedWhileToldBackwardIsNotMovedForWayBefore)
+{
+  PieceRoads roads({{-2000, 0, 3000, 0}}, {});
+  Env env(true /* inertial */, &roads);
+  MarkCar(env, -450);
+  BoxCar car(env, -450, true /* accelerometer */);
+  car.SpeedUpAndBrake();
+  StartForwardToldBackward(env, car);
+
+  // The user marks the car where it is. It is still told backward, until it drives fast: only what it has driven
+  // since the mark was counted the other way.
+  TEST(env.m_engine.PlaceMarkByTap(At(car.East(), 3)), ());
+  car.Drive(1, 0, 0);
+  TEST(env.m_engine.GetTripLine().find(" back=1") != std::string::npos, (env.m_engine.GetTripLine()));
+  car.Drive(3, 1, 0);
+  car.Drive(5, 0, 0);
+  TEST(env.m_engine.GetTripLine().find(" back=0") != std::string::npos, (env.m_engine.GetTripLine()));
+  TestAlmostEqualAbs(East(env.Last().m_position), car.East(), 6);
+}
+
+UNIT_TEST(NoGps_Engine_CarShiftedWhileToldBackwardIsNotMovedForWayBefore)
+{
+  PieceRoads roads({{-2000, 0, 3000, 0}}, {});
+  Env env(true /* inertial */, &roads);
+  MarkCar(env, -450);
+  BoxCar car(env, -450, true /* accelerometer */);
+  car.SpeedUpAndBrake();
+  StartForwardToldBackward(env, car);
+
+  env.m_engine.ShiftPosition(car.East() - East(env.Last().m_position));
+  TestAlmostEqualAbs(East(env.Last().m_position), car.East(), 1);
+  car.Drive(3, 1, 0);
+  car.Drive(5, 0, 0);
+  TEST(env.m_engine.GetTripLine().find(" back=0") != std::string::npos, (env.m_engine.GetTripLine()));
+  TestAlmostEqualAbs(East(env.Last().m_position), car.East(), 6);
+}
+
+UNIT_TEST(NoGps_Engine_CarSeenByGpsWhileToldBackwardIsNotMovedForWayBefore)
+{
+  PieceRoads roads({{-2000, 0, 3000, 0}}, {});
+  Env env(true /* inertial */, &roads);
+  MarkCar(env, -450);
+  BoxCar car(env, -450, true /* accelerometer */);
+  car.SpeedUpAndBrake();
+  env.m_engine.SetManualMode(false);
+  // As in StartForwardToldBackward(), but GPS sees the car every second, and is silent after that.
+  car.m_slopeMps2 = -2.5;
+  car.Drive(3, 1, 0);
+  car.m_slopeMps2 = 0;
+  for (int i = 0; i < 7; ++i)
+  {
+    env.m_engine.OnFix(GpsAt(env.m_clock, car.East(), 0, 90.0, car.Speed()));
+    if (i < 6)
+      car.Drive(1, 0, 0);
+  }
+  TEST_EQUAL(env.Last().m_provider, Provider::Gps, ());
+  TEST(env.m_engine.GetTripLine().find(" back=1") != std::string::npos, (env.m_engine.GetTripLine()));
+  car.Drive(3, 1, 0);
+  car.Drive(2, 0, 0);
+  TEST(env.m_engine.GetTripLine().find(" back=0") != std::string::npos, (env.m_engine.GetTripLine()));
+  TestAlmostEqualAbs(East(env.Last().m_position), car.East(), 6);
+}
+
+UNIT_TEST(NoGps_Engine_CarTurnedAroundWhileToldBackwardIsNotMovedForWayBefore)
+{
+  PieceRoads roads({{-2000, 0, 3000, 0}}, {});
+  Env env(true /* inertial */, &roads);
+  MarkCar(env, -450);
+  BoxCar car(env, -450, true /* accelerometer */);
+  car.SpeedUpAndBrake();
+  StartForwardToldBackward(env, car);
+
+  // The mark goes west, the user turns it around to look there: what it has driven west stays.
+  double const turnedEast = East(env.Last().m_position);
+  double const turnedCarEast = car.East();
+  env.m_engine.ReverseDirection();
+  TestAlmostEqualAbs(AngleDiff(*env.Last().m_bearingDeg, 270), 0, 3);
+  car.Drive(3, 1, 0);
+  car.Drive(5, 0, 0);
+  TEST(env.m_engine.GetTripLine().find(" back=0") != std::string::npos, (env.m_engine.GetTripLine()));
+  TestAlmostEqualAbs(turnedEast - East(env.Last().m_position), car.East() - turnedCarEast, 6);
+}
+
+UNIT_TEST(NoGps_Engine_CarMarkedWhileDrivingBackDrivesBack)
+{
+  PieceRoads roads({{-2000, 0, 3000, 0}}, {});
+  Env env(true /* inertial */, &roads);
+  MarkCar(env, -450);
+  BoxCar car(env, -450, true /* accelerometer */);
+  car.SpeedUpAndBrake();
+
+  // The car really drives backwards when the user marks it, and goes on so.
+  car.Drive(2, -1, 0);
+  car.Drive(3, 0, 0);
+  TEST(env.m_engine.PlaceMarkByTap(At(car.East(), 3)), ());
+  car.Drive(4, 0, 0);
+  TEST(env.m_engine.GetTripLine().find(" back=1") != std::string::npos, (env.m_engine.GetTripLine()));
+  car.Drive(2, 1, 0);
+  car.Drive(3, 0, 0);
+  TestAlmostEqualAbs(East(env.Last().m_position), car.East(), 4);
+  TestAlmostEqualAbs(AngleDiff(*env.Last().m_bearingDeg, 90), 0, 3);
+}
+
 UNIT_TEST(NoGps_Engine_CarDrivingFastDoesNotDriveBack)
 {
   PieceRoads roads({{-2000, 0, 3000, 0}}, {});
@@ -7036,7 +7150,7 @@ public:
   }
 
   /// The box lists its phones, the first one changes it.
-  void AnswerList(Env & env, std::string const & first, std::string const & second, bool changesBox)
+  static void AnswerList(Env & env, std::string const & first, std::string const & second, bool changesBox)
   {
     auto const & sent = env.m_delegate.m_esp32BleSent;
     auto const list = std::find_if(sent.rbegin(), sent.rend(),
@@ -7169,6 +7283,46 @@ UNIT_TEST(NoGps_Engine_PeerLeaderTapReachesFollower)
   TEST_EQUAL(follower.Last().m_bearingDeg, 90.0, ());
   // What it has got it doesn't send on.
   TEST(TwoPhones::Sent(follower).empty(), ());
+}
+
+UNIT_TEST(NoGps_Engine_PeerCalculatedPlaceKeepsSegmentOfFollower)
+{
+  PieceRoads roads({{-2000, 0, 3000, 0}}, {});
+  for (char const source : {'T', 'R', 'G', 'M', 'W'})
+  {
+    Env env(true /* inertial */, &roads);
+    env.m_engine.OnEsp32BleBytes(
+        BoxLine("NGI,1,0.6.0,2026-11-18T10:00,esp32s3,s3zero,C47D,4096,2031616,ota_0,VALID,BLE OTA,3"));
+    env.Drive(1000, 0, 0);
+    TwoPhones::AnswerList(env, "Pixel 8", "iPhone", false /* changesBox */);
+    TEST_EQUAL(env.m_engine.GetStatus().m_peerRole, PeerRole::Following, ());
+    MarkCar(env, -450);
+    BoxCar car(env, -450, true /* accelerometer */);
+    car.SpeedUpAndBrake();
+    StartForwardToldBackward(env, car);
+
+    // A told place is where the car is. A calculated one has the mistake of the leader, 15 m less than the follower's.
+    bool const told = source != 'M' && source != 'W';
+    double const placeEast = told ? car.East() : East(env.Last().m_position) + 15;
+    esp32::Peer peer;
+    peer.m_kind = source == 'M' ? 'S' : 'A';
+    peer.m_latE7 = static_cast<int32_t>(std::lround(At(placeEast, 0).m_lat * 1e7));
+    peer.m_lonE7 = static_cast<int32_t>(std::lround(At(placeEast, 0).m_lon * 1e7));
+    peer.m_headingCdeg = 9000;
+    peer.m_accuracyDm = 150;
+    peer.m_source = source;
+    auto const command = esp32::PeerCommand(peer);
+    env.m_engine.OnEsp32BleBytes(BoxLine("NGX,1," + command.substr(std::string("PEER,").size())));
+    // The car is still told backward: in 1 s it drives 3 m back from there.
+    car.Drive(1, 0, 0);
+    TestAlmostEqualAbs(East(env.Last().m_position), placeEast - 3, 1);
+
+    // The way changes: after a calculated place both phones are moved for all the way since the start.
+    car.Drive(3, 1, 0);
+    car.Drive(5, 0, 0);
+    TEST(env.m_engine.GetTripLine().find(" back=0") != std::string::npos, (source, env.m_engine.GetTripLine()));
+    TestAlmostEqualAbs(East(env.Last().m_position), car.East() + (told ? 0 : 15), 7);
+  }
 }
 
 UNIT_TEST(NoGps_Engine_PeerAnchorIsCarriedByTheBoxOfTheFollower)

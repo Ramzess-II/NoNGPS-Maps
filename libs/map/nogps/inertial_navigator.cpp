@@ -113,6 +113,7 @@ void InertialNavigator::OnGpsPosition(Fix const & gps)
 {
   DropOtherMarks();
   EndFollowingApart();
+  m_direction.StartSegment();
   m_deadReckoning.SetPosition(gps.m_position);
   SetRoadPoint(gps.m_position);
   m_turning = false;
@@ -172,7 +173,7 @@ void InertialNavigator::SetRoadPosition(ms::LatLon const & position, double bear
   StartRoughStretch(0);
 }
 
-void InertialNavigator::SetMarkOnRoad(ms::LatLon const & position, double bearingDeg)
+void InertialNavigator::SetMarkOnRoad(ms::LatLon const & position, double bearingDeg, bool told)
 {
   // The rest of the turn the car is making: from where it looks to along the road, the way it was turning.
   std::optional<double> restOfTurn;
@@ -185,6 +186,8 @@ void InertialNavigator::SetMarkOnRoad(ms::LatLon const & position, double bearin
       restOfTurn = rest;
   }
   DropOtherMarks();
+  if (told)
+    m_direction.StartSegment();
   SetRoadPosition(position, bearingDeg);
   // The user marks by eye, not as precisely as the roads tell.
   m_roughStretch.reset();
@@ -229,6 +232,7 @@ void InertialNavigator::OnPositionCorrected(ms::LatLon const & position, double 
   m_speedScale.OnCorrection(appliedM);
   m_storage.Set(Storage::kSpeedScale, m_speedScale.Get());
   LOG(LINFO, ("Corrected by", std::round(appliedM), "m, speed scale =", m_speedScale.Get()));
+  m_direction.StartSegment();
   SetRoadPosition(position, bearingDeg);
   // The user corrects by eye, not as precisely as the roads tell.
   m_roughStretch.reset();
@@ -508,6 +512,7 @@ void InertialNavigator::SetPosition(ms::LatLon const & position, double distance
 {
   DropOtherMarks();
   EndFollowingApart();
+  m_direction.StartSegment();
   m_steadyRoad.reset();
   m_roughStretch.reset();
   m_deadReckoning.SetPosition(position, distanceSinceFixM);
@@ -518,6 +523,15 @@ void InertialNavigator::SetPosition(ms::LatLon const & position, double distance
   // Without GPS and marks the car looks along its road either way, the user turns it around if it is wrong.
   if (auto const road = m_roads.Snap(position, {}, kMaxSnapRadiusM))
     SetHeading(road->m_bearingDeg, HeadingSource::Road);
+}
+
+void InertialNavigator::TurnAround(double headingDeg)
+{
+  // The other roads were the car's way, not the other one.
+  DropOtherMarks();
+  // Counted along the new heading, the segment driven along the old one would move the mark the wrong way.
+  m_direction.StartSegment();
+  SetHeading(headingDeg, HeadingSource::Road);
 }
 
 void InertialNavigator::SetHeading(double headingDeg, HeadingSource source)
@@ -976,13 +990,13 @@ void InertialNavigator::MoveStartSegment(int turned)
 {
   double const heading = m_deadReckoning.GetHeading();
   if (m_offRoadCar)
-    m_offRoadCar = Move(*m_offRoadCar, heading, turned * m_direction.GetStartM());
+    m_offRoadCar = Move(*m_offRoadCar, heading, turned * m_direction.GetSegmentM());
   else if (m_deadReckoning.IsReady() && !m_roadLost)
-    m_deadReckoning.MoveTo(Move(m_deadReckoning.GetPosition(), heading, turned * m_direction.GetStartMarkM()));
+    m_deadReckoning.MoveTo(Move(m_deadReckoning.GetPosition(), heading, turned * m_direction.GetSegmentMarkM()));
   for (auto & mark : m_otherMarks)
   {
     auto & reckoning = mark.m_deadReckoning;
-    reckoning.MoveTo(Move(reckoning.GetPosition(), reckoning.GetHeading(), turned * m_direction.GetStartM()));
+    reckoning.MoveTo(Move(reckoning.GetPosition(), reckoning.GetHeading(), turned * m_direction.GetSegmentM()));
   }
 }
 
@@ -1381,7 +1395,7 @@ void InertialNavigator::OnMotion(double yawDeltaDeg, double dtSec, int64_t times
     othersStepM = step;
     if (back)
     {
-      m_direction.AddStartMarkM(distance);
+      m_direction.AddSegmentMarkM(distance);
       m_deadReckoning.ReverseBy(distance);
       m_pathMatcher.Reset();
       m_roughStretch.reset();
@@ -1390,7 +1404,7 @@ void InertialNavigator::OnMotion(double yawDeltaDeg, double dtSec, int64_t times
     {
       if (!WaitAhead(rotatedDeg, distance))
       {
-        m_direction.AddStartMarkM(distance);
+        m_direction.AddSegmentMarkM(distance);
         m_deadReckoning.AdvanceBy(distance);
         if (m_turning)
           m_turnEnd = Move(m_turnEnd, m_deadReckoning.GetHeading(), distance);
