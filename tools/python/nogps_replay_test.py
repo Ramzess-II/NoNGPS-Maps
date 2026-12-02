@@ -53,7 +53,7 @@ def make_log():
     header = 'LOGFMT 2 ms=%d phone=Pixel_7-a3f9 trip=180000 app=2026.11.22-3-Google build=26112203 commit=abcdef12 ' \
              'om=2026.10.27-10' % (MIDNIGHT + at('18:00:00.000'))
     lines = [header,
-             plain('18:00:00.200', 'initNativePlatform', 'Apk path = /data/app/x'),
+             plain('18:00:00.100', 'initNativePlatform', 'Apk path = /data/app/x'),
              line('18:00:00.200', 'Start', 'ACTION start ms=@ Start'),
              line('18:00:00.250', 'LogCalibration', 'CALIBRATION ms=@ car=AAAA scale=0.997 factor=1000.0:1100.0 '
                   'unit=0.0:783.1:0'),
@@ -131,7 +131,7 @@ class ReplayInputTest(unittest.TestCase):
         for record in db:
             kinds.setdefault(record[0], []).append(record)
         start = at('18:00:00.200')
-        self.assertIn('S %d 2' % start, kinds['S'])
+        self.assertIn('S %d 2' % (start - 100), kinds['S'])
         self.assertIn('S %d 1' % start, kinds['S'])
         self.assertIn('S %d 0' % at('18:00:20.800'), kinds['S'])
         self.assertEqual(kinds['T'], ['T %d 48.41 35.07' % at('18:00:05.200')])

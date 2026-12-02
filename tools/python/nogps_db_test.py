@@ -222,13 +222,15 @@ class ImportTest(unittest.TestCase):
             'SELECT payload FROM action WHERE kind = ? ORDER BY ms', (kind,))]
 
     def test_the_start_of_the_application_is_a_key_of_the_next_start(self):
-        # The plain line has no time: the file order tells which start it belongs to.
+        # The plain line has no ms=: the file order tells which start it belongs to, and its clock when it was.
         plain = '11-22 18:00:00.100 (main) D/OrganicMaps: OrganicMaps.java:168 initNativePlatform(): Apk path = /x'
-        start = lambda ms: core('Start', 'ACTION start ms=%d Start' % ms)
-        self.run_import([HEADER, plain, start(T0 + 100), start(T0 + 200),
+        start = lambda ms, clock: ('11-22 18:00:00.%03d (main) I/OMcore: nogps/engine.cpp:1 Start(): '
+                                   'ACTION start ms=%d Start' % (clock, ms))
+        self.run_import([HEADER, plain, start(T0 + 150, 150), start(T0 + 200, 200),
                          '11-22 18:00:00.300 (main) I/OMcore: nogps/x.cpp:1 s(): iOS started, detected CPU cores',
-                         start(T0 + 300)])
-        self.assertEqual(self.action_keys('start'), [{'launch': '1'}, {}, {'launch': '1'}])
+                         start(T0 + 350, 350)])
+        self.assertEqual(self.action_keys('start'),
+                         [{'launch': str(T0 + 100)}, {}, {'launch': str(T0 + 300)}])
 
     def test_the_points_of_a_route_are_a_key_of_the_route_being_built(self):
         route = lambda ms, state: core('SetState', 'ACTION route ms=%d Route state = %s was NoValidRoute' % (ms, state))

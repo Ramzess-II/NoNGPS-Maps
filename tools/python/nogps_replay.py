@@ -875,7 +875,9 @@ def collect_db(path, day):
             ms = local(r['ms'])
             if ms is None:
                 continue
-            fields = {'ms': ms, 'src': r['src'], 'bf': '%X' % (r['box_flags'] or 0)}
+            fields = {'ms': ms, 'src': r['src']}
+            if r['box_flags'] is not None:
+                fields['bf'] = '%X' % r['box_flags']
             for key, column in (('speed', 'speed_kmh'), ('spoofed', 'spoofed'), ('road', 'road'), ('link', 'link')):
                 if r[column] is not None:
                     fields[key] = str(r[column])
@@ -915,8 +917,10 @@ def collect_db(path, day):
             kind, text = r['kind'], r['text']
             if kind == 'start':
                 if keys.get('launch'):
-                    src.started.append(ms)
-                    src.actions.append((ms, 0, 'S %d 2' % ms, False))
+                    began = local(int(keys['launch']))
+                    began = ms if began is None else began
+                    src.started.append(began)
+                    src.actions.append((began, 0, 'S %d 2' % began, False))
                 src.actions.append((ms, 1, 'S %d 1' % ms, False))
             elif kind == 'stop':
                 src.actions.append((ms, 1, 'S %d 0' % ms, False))
