@@ -42,7 +42,9 @@ struct RoutePoint
   // What the user sees of the point, empty if it has none.
   std::string m_name;
 
-  bool operator==(RoutePoint const &) const = default;
+  // Equal as the other phone gets it: to 1e-7 degrees. With -ffast-math the division of the line's degrees x 1e7 may
+  // differ from the original in the last bit.
+  bool operator==(RoutePoint const & rhs) const;
 };
 
 /// The route of a phone as it is shared with the other phone: the points, not the line.

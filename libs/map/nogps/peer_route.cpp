@@ -71,6 +71,13 @@ std::string DebugPrint(RouteMode mode)
   UNREACHABLE();
 }
 
+bool RoutePoint::operator==(RoutePoint const & rhs) const
+{
+  auto const e7 = [](double degrees) { return std::llround(degrees * 1e7); };
+  return e7(m_position.m_lat) == e7(rhs.m_position.m_lat) && e7(m_position.m_lon) == e7(rhs.m_position.m_lon) &&
+         m_name == rhs.m_name;
+}
+
 std::string DebugPrint(PeerRouteState const & state)
 {
   std::ostringstream out;
