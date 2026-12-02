@@ -638,7 +638,7 @@ private:
   /// \returns true if the maneuvering car has driven along the road far enough to be put on it.
   bool IsRoadConfirmed(RoadPoint const & road, double headingDeg);
   // The car is on the road: the maneuver is over.
-  void PutOnRoad(ms::LatLon const & point, double bearingDeg);
+  void PutOnRoad(ms::LatLon const & point, double bearingDeg, bool aside = false);
   double DistanceWithLag(double dtSec);
   // Rotates the car, following its turn at a crossing if |trackTurn|.
   // \returns what the car is rotated by, see AbsorbMarkTurn().

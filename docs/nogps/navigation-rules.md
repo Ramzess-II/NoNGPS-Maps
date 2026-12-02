@@ -224,6 +224,9 @@
 - Медленная машина, до 20 км/ч (`kMaxManeuverSpeedMps`): на дорогу в 10–20 м сбоку сразу не ставится
   (`kMaxManeuverSnapM`, в журнале `snapwhy=WAIT`). Ставится, когда проедет вдоль неё 15 м без поворота больше 15°
   (`kRoadConfirmM`, `kMaxRoadConfirmTurnDeg`). Так машину во дворе не бросает на улицу за домами.
+  Курс такої машини при постановці на дорогу далі за `kMaxManeuverSnapM` не замінюється курсом дороги, якщо
+  відрізняється від неї більше ніж на `kMaxHeadingPullDiffDeg`: дорога може бути чужою; курс підтягне звичайна
+  прив'язка.
 
 ## 3. Развилки
 
@@ -240,6 +243,8 @@
 
 - Поворот начинается, когда машина вращается быстрее 10°/с (`kTurnStartRateDeg`). Заканчивается, когда вращается
   медленнее 4°/с целую секунду (`kTurnEndRateDeg`, `kTurnEndCalmNs`).
+  Зупинка навігації (`InertialNavigator::Stop`) скидає незавершений поворот без зіставлення: після старту він не
+  переноситься на перехрестя. Перезапуск під час руху (інше джерело) поворот не скидає.
 - В момент начала запоминаются курс «до», место и стояла ли метка на дороге (`m_turnFromRoad`). Пока идёт
   поворот, сход с дороги не считается.
 - Поворот начинается с дороги, по которой машина ровно ехала (с 17 октября, `kTurnFromRoadM`,
@@ -1383,7 +1388,7 @@
     `mark_switched_by_way`, `far_mark_taken`, `mark_switched_road_lost`, `mark_switched_turn`,
     `mark_switched_stand_lost`, `mark_switched_by_user`;
   - `ACTION <назва>`: що відтворення виконує знову: `start`, `stop`, `ble_state` (рядок `Bluetooth = … bond lost = 0|1`, дія `L`, де прапорець — останнє поле),
-    `box_info` (рядок `Box <id> firmware = …`, дія `I`), `gps_off` (`disabled=`, `by=`), `manual`
+    `box_info` (рядок `Box <id> firmware = …`, дія `I`), `box_factory_reset` (повне скидання коробки, пише `Esp32Source::FactoryReset()`; лише зберігається), `gps_off` (`disabled=`, `by=`), `manual`
     (`enabled=`, `by=`), `tap` (`by=`), `reverse`, `switch_mark`, `shift` (`m=`), `restore_car`, `route` і `route_follow` (рядок `Route state = <стан> was <попередній>`; пише `RoutingManager` годинником рушія через `Engine::LogRouteAction`: `route` — маршрут будується, перебудовується, знятий, завершений або без стеження, `route_follow` — користувач їде за маршрутом). `by=` каже, хто
     перемкнув: `user`, а решта (`core`, `gps_back`, `network_back`, `restore`, `box`, `tap`, `gps_mark`, `peer`) —
     ядро саме. У `tap` `by=` каже, хто поставив позначку: `user` або `tap` — користувач на карті, `gps_mark` — тап

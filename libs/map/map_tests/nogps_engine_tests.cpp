@@ -5040,6 +5040,35 @@ UNIT_TEST(NoGps_Engine_TripLineHasCompass)
   TEST(env.m_engine.GetTripLine().find(" cmp=") == std::string::npos, ());
 }
 
+UNIT_TEST(NoGps_Engine_TurnUnfinishedAtStopIsNotMatchedAfterStart)
+{
+  Env env(true /* inertial */);
+  MarkCar(env, 177 - 112);
+  env.Drive(10'000, 36, 0);
+  // The car turns left at a crossing, the navigation stops before the turn is over.
+  env.Drive(3000, 36, -30);
+  TEST(env.m_engine.GetTripLine().find(" turning=1 ") != std::string::npos, (env.m_engine.GetTripLine()));
+  env.m_engine.Stop();
+  env.m_clock.Advance(26 * 60 * 1000);
+  env.m_engine.Start();
+  // The turn is gone before the calm gyroscope would end it and match it to a crossing.
+  env.Drive(100, 0, 0);
+  TEST(env.m_engine.GetTripLine().find(" turning=0 ") != std::string::npos, (env.m_engine.GetTripLine()));
+  TEST_EQUAL(TripField(env, "turn"), "NaN", ());
+}
+
+UNIT_TEST(NoGps_Engine_TurnIsKeptWhenNavigationRestartsWhileDriving)
+{
+  Env env(true /* inertial */);
+  MarkCar(env, 177 - 112);
+  env.Drive(10'000, 36, 0);
+  env.Drive(1000, 36, -30);
+  // The adapter is changed in the middle of the turn: the inertial navigator starts again.
+  env.m_engine.SetElm327Address("other");
+  env.Drive(100, 36, -30);
+  TEST(env.m_engine.GetTripLine().find(" turning=1 ") != std::string::npos, (env.m_engine.GetTripLine()));
+}
+
 UNIT_TEST(NoGps_Engine_TripLineTellsWhyCarIsNotOnRoad)
 {
   PieceRoads roads({{-2000, 0, 3000, 0}}, {});
@@ -5220,6 +5249,35 @@ UNIT_TEST(NoGps_Engine_FastCarComesBackToRoadFarAside)
   TestAlmostEqualAbs(North(env.Last().m_position), -55, 0.5);
   TestAlmostEqualAbs(*env.Last().m_bearingDeg, 90, 0.5);
   TEST(!env.m_delegate.HasEvent(Event::RoadLost), ());
+}
+
+UNIT_TEST(NoGps_Engine_ManeuveringCarPutOnRoadAsideKeepsItsHeading)
+{
+  // A short street, and a street going east 45 m north of it. The car leaves the first one slowly, 25 degrees to the
+  // left of the second, and comes within 20 m of it.
+  PieceRoads roads({{-300, 0, 10, 0}, {-300, 45, 600, 45}}, {});
+  Env env(true /* inertial */, &roads);
+  MarkCar(env, 0);
+  env.Drive(1000, 9, -25);
+  env.Drive(36000, 9, 0);
+  // It is put on the street 10-20 m aside, but the street is not what the car heads along: its heading stays.
+  TEST(env.m_engine.GetTripLine().find("snapwhy=ROAD") != std::string::npos, (env.m_engine.GetTripLine()));
+  TestAlmostEqualAbs(*env.Last().m_bearingDeg, 65, 3);
+}
+
+UNIT_TEST(NoGps_Engine_ManeuveringCarPutOnRoadByRegularSnapKeepsHeading)
+{
+  // A short street, and a street going east 18 m north of it: the car leaves the first one slowly, 20 degrees to the
+  // left of the second. The regular snapping puts it on the second one after 15 m along it, not at once.
+  PieceRoads roads({{-300, 0, 10, 0}, {-300, 18, 600, 18}}, {});
+  Env env(true /* inertial */, &roads);
+  MarkCar(env, 0);
+  env.Drive(1000, 9, -20);
+  env.Drive(24000, 9, 0);
+  // It is on the street, its heading stays: the pulling to the street waits kMaxAsideOnRoadM along it, it doesn't
+  // go on from the aside state of the street the car left.
+  TEST(env.Last().m_position.m_lat > 50.45 + 17 * 9e-6, (env.Last().m_position));
+  TestAlmostEqualAbs(*env.Last().m_bearingDeg, 70, 1);
 }
 
 UNIT_TEST(NoGps_Engine_ManeuveringCarIsNotThrownToRoadAside)
