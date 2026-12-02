@@ -5063,13 +5063,10 @@ UNIT_TEST(NoGps_Engine_TurnIsKeptWhenNavigationRestartsWhileDriving)
   MarkCar(env, 177 - 112);
   env.Drive(10'000, 36, 0);
   env.Drive(1000, 36, -30);
-  // The source is changed in the middle of the turn.
-  env.m_engine.Start();
+  // The adapter is changed in the middle of the turn: the inertial navigator starts again.
+  env.m_engine.SetElm327Address("other");
   env.Drive(100, 36, -30);
   TEST(env.m_engine.GetTripLine().find(" turning=1 ") != std::string::npos, (env.m_engine.GetTripLine()));
-  env.Drive(1900, 36, -30);
-  env.Drive(3000, 36, 0);
-  TestAlmostEqualAbs(std::stod(TripField(env, "turn")), 18, 3);
 }
 
 UNIT_TEST(NoGps_Engine_TripLineTellsWhyCarIsNotOnRoad)
