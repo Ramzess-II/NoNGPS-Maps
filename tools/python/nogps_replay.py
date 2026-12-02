@@ -979,7 +979,7 @@ def add_db(src, path, day):
         if links and not conn.execute("SELECT COUNT(*) FROM action WHERE kind = 'ble_state'").fetchone()[0]:
             src.notes.append('%s has a box connected and no ble_state: the build of the log did not tag the box lines, '
                              'the day is driven without the box' % path)
-        src.gps_signals = [local(r['ms']) for r in conn.execute(
+        src.gps_signals += [local(r['ms']) for r in conn.execute(
             "SELECT DISTINCT ms FROM event WHERE name = 'gps_signal' ORDER BY ms") if local(r['ms']) is not None]
         for r in conn.execute('SELECT DISTINCT ms, car, scale, tbl, rough, factor, lag, accel FROM calibration '
                               'ORDER BY ms'):

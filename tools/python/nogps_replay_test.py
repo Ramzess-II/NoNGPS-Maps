@@ -205,6 +205,36 @@ class ReplayInputTest(unittest.TestCase):
             src = nogps_replay.collect_db(databases, day)
             self.assertEqual([t['ms'] for t in src.trips], [expected])
 
+    def test_the_gps_signals_of_both_databases_of_a_day_are_kept(self):
+        day22 = nogps_db.local_ms(DAY, '000000') - OFFSET_MS
+        prefix = '11-%d %s (main) I/OMcore: nogps/engine.cpp:1 %s(): '
+
+        def line(date, clock, what, body):
+            h, m, rest = clock.split(':')
+            ms = day22 + (((date - 22) * 24 + int(h)) * 60 + int(m)) * 60000 + int(float(rest) * 1000)
+            return (prefix % (date, clock, what)) + body % ms
+        trip = ('TRIP ms=%d src=INERTIAL pos=48.410000,35.070000 acc=10 bear=90 age=0.1 spoofed=0 gpsst=GOOD '
+                'speed=36 link=BLE/CONNECTED bf=17 markAge=3.5 hdg=90/GYRO road=1')
+        signal = 'EVENT gps_signal ms=%d from=GOOD to=NONE GPS signal GOOD -> NONE'
+        for date, name, start in ((22, '233000', '23:30:00.000'), (23, '000500', '00:05:00.000')):
+            header = ('LOGFMT 2 ms=%d phone=Pixel_7-a3f9 trip=%s app=2026.11.22-3-Google build=26112203 '
+                      'commit=abcdef12 om=2026.10.27-10'
+                      % (day22 + at(start) + (date - 22) * 86400000, name))
+            # Both signals are after midnight, the first one in the file of the 22nd.
+            clock = '00:10:00.500' if date == 22 else '00:20:00.500'
+            lines = [header, line(date, '23:59:58.500', 'LogTrip', trip) if date == 22 else
+                     line(date, clock, 'LogTrip', trip), line(23, clock, 'LogStateChanges', signal)]
+            folder = os.path.join(self.dir.name, 'logs/Pixel_7-a3f9/2026-11-%d' % date)
+            os.makedirs(folder)
+            with open(os.path.join(folder, name + '.log'), 'w', encoding='utf-8') as f:
+                f.write('\n'.join(lines) + '\n')
+        nogps_db.import_tree([os.path.join(self.dir.name, 'logs')], os.path.join(self.dir.name, 'db'))
+        path = os.path.join(self.dir.name, 'logs/Pixel_7-a3f9/2026-11-23/000500.log')
+        databases = nogps_replay.db_of(os.path.join(self.dir.name, 'db'), 'Pixel_7-a3f9', [path], '11-23')
+        self.assertEqual(len(databases), 2)
+        src = nogps_replay.collect_db(databases, '11-23')
+        self.assertEqual(len(src.gps_signals), 2)
+
     def test_a_day_of_another_date_is_refused(self):
         self.write_log(make_log())
         ((db, _),) = nogps_db.import_tree([os.path.join(self.dir.name, 'logs')], os.path.join(self.dir.name, 'db'))
