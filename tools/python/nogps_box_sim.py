@@ -30,9 +30,14 @@ What it doesn't simulate, and why:
   and no "display only" capability; so no drop of a link that stays unencrypted and no BT_UNSECURE event, and the
   write queue of BLE-5 is the radio's, not ours;
 - any motion: no speed, no turns, no jolts;
-- the firmware update, the car values and the places of two phones: NGI tells the abilities "BLE RADIO_OFF" and no
-  more, so the application doesn't update the box, and CAR_GET, CAR_SET and PEER get ERR,UNKNOWN as from any box that doesn't know
+- the firmware update and the car values: NGI tells the abilities "BLE RADIO_OFF PEER" and no more, so the
+  application doesn't update the box, and CAR_GET and CAR_SET get ERR,UNKNOWN as from any box that doesn't know
   them (the application reads only OTA from the abilities);
+- the places of two phones: PEER is relayed as the box does (section 9.7), the line of a phone goes to the others as
+  NGX,1,<payload> and not back, with no NGA, only from a phone that has sent HELLO, and only a printable payload of
+  1-200 characters without '*' and '$'. The simulator reads none of it, but for the route messages of the panel's
+  second phone, see below. The place lines of PEER (kinds A, S, C and G) are relayed and not answered; the box has
+  no motion for the application to carry them over;
 - the phones: a phone is bonded here at its first HELLO, by its name, as the firmware bonds it at pairing, with an
   address made from the name, as the system gives the simulator none. BT_PAIR,<code> sets the pairing flag of the
   advertisement and nothing closes it: no window of 120 s, no code asked from the phone, and bare BT_PAIR gets
@@ -46,6 +51,15 @@ What it doesn't simulate, and why:
 - FACTORY_RESET: the leader gets OK, and half a second later the box is new -- no bond, no key, the pairing window
   open, every link dropped. The other phone gets ERR,BUSY. The box doesn't restart: the program keeps its panel
   state.
+
+The panel's "second phone" is a phone of the box that isn't there: it stands in the list of the phones (BT_LIST) as
+"Sim phone", so that the application on the only real phone has someone to share a route with (it needs two phones to
+lead). It speaks the route messages of section 9.7, PEER,RS/RP/RA/RQ, the way PeerRoute does: it assembles a state
+from its RS and RP lines, answers it with RA (the panel's "acknowledge" off keeps the answer back, to see the
+application send it again), takes it when its revision is newer, and answers RQ with its own state, a query or RA. The
+panel sets what its own state is, and "Send" gives it the next revision and sends it to the phones. What it doesn't do:
+a second real phone on the radio hears the relayed lines and is the application's own business; the simulated one is
+not a real link, so it has no role, no session and no drive: the stamp of its state is the time of the computer.
 
 The box proves itself as section 9.5 says: AUTH_SET takes a key of a phone, AUTH answers with the proof of it. A key
 outlives the program in the file of --keys, as the firmware keeps it in NVS over a restart: otherwise the application,
@@ -83,6 +97,7 @@ advertise, send, disconnect and on_event all happen on the thread that runs run(
 """
 
 import argparse
+import base64
 import collections
 import hashlib
 import hmac
@@ -145,7 +160,15 @@ OBD_ERRORS = {'NO_ADAPTER': 'NO_ADAPTER', 'NO_CAR': 'NO_CAR', 'NO_DATA': 'NO_SPE
 OBD_PROTOCOL = 'ISO 15765-4 (CAN 11/500)'
 # The abilities of NGI: the lines of the box itself. The application reads OTA and RADIO_OFF from this field (9.6);
 # the simulator doesn't take a firmware, and its panel's "radio off" does what RADIO_OFF promises (PWR-6).
-ABILITIES = 'BLE RADIO_OFF'
+ABILITIES = 'BLE RADIO_OFF PEER'
+# Section 9.7: the longest payload of PEER the box relays, and the name of the simulated second phone of the panel.
+MAX_PEER_PAYLOAD = 200
+SIM_PHONE_NAME = 'Sim phone'
+# The route messages of the panel's second phone, as PeerRoute does them: the points of a state at most, the router
+# types, and the modes of a route: ended, planned, navigating.
+MAX_ROUTE_POINTS = 10
+ROUTE_ROUTERS = 5
+ROUTE_MODES = 'EPN'
 # BLE-12: the box keeps this many phones. Section 9.5: a code of BT_PAIR is 6 digits.
 MAX_BONDS = 4
 CODE_DIGITS = 6
@@ -220,6 +243,133 @@ def notifications(data, size):
     """\returns the line cut into notifications: BLE-4, TX is a stream of bytes and a long line is split."""
     size = max(1, size)
     return [data[i:i + size] for i in range(0, len(data), size)]
+
+
+def route_digest(revision, router, mode, start_point, points):
+    """The digest of a route state, as PeerRoute::Digest does it: FNV-1a of the numbers (8 bytes each, little endian)
+    and the names (their length, then the bytes). The points are (lat_e7, lon_e7, name)."""
+    value = 2166136261
+
+    def add(byte):
+        nonlocal value
+        value = ((value ^ byte) * 16777619) & 0xFFFFFFFF
+
+    def number(n):
+        for byte in (n & 0xFFFFFFFFFFFFFFFF).to_bytes(8, 'little'):
+            add(byte)
+
+    for n in (revision, router, ord(mode), 1 if start_point else 0, len(points)):
+        number(n)
+    for lat, lon, name in points:
+        number(lat)
+        number(lon)
+        encoded = name.encode('utf-8')
+        number(len(encoded))
+        for byte in encoded:
+            add(byte)
+    return value
+
+
+def route_name(name):
+    """The name of a point in a line: base64url of UTF-8 without the padding, cut to 96 bytes at a character."""
+    raw = name.encode('utf-8')[:96]
+    raw = raw.decode('utf-8', 'ignore').encode('utf-8')
+    return base64.urlsafe_b64encode(raw).decode('ascii').rstrip('=')
+
+
+def route_name_from(text):
+    """\returns the name of a point from its line, None if it isn't base64url of UTF-8 of at most 96 bytes."""
+    try:
+        if not text:
+            return ''
+        if len(text) % 4 == 1 or len(text) > 128 or not text.replace('-', 'a').replace('_', 'a').isalnum():
+            return None
+        raw = base64.urlsafe_b64decode(text + '=' * (-len(text) % 4))
+        return raw.decode('utf-8') if len(raw) <= 96 and all(c >= 0x20 for c in raw) else None
+    except (ValueError, UnicodeDecodeError):
+        return None
+
+
+class SimPhone:
+    """The second phone of the panel (see the top): its own route state, and what it has heard of the other phones."""
+
+    def __init__(self):
+        self.on = False
+        # Answers a state with RA. Off, the application sends the state again.
+        self.acknowledge = True
+        self.revision = 0
+        self.stamp_s = 0
+        self.router = 0
+        self.mode = 'E'
+        self.start_point = False
+        # (lat_e7, lon_e7, name)
+        self.points = []
+        # Revision -> {'header': (stamp, router, mode, start, count), 'points': {index: (lat, lon, name)}}.
+        self.heard = {}
+        # The last state taken from a phone, for the panel.
+        self.taken = None
+
+    def digest(self):
+        return route_digest(self.revision, self.router, self.mode, self.start_point, self.points)
+
+    def state_lines(self):
+        """The payloads of PEER that tell this state: the header and a point each."""
+        lines = ['RS,%d,%d,%d,%s,%d,%d' % (self.revision, self.stamp_s, self.router, self.mode,
+                                          1 if self.start_point else 0, len(self.points))]
+        for index, (lat, lon, name) in enumerate(self.points):
+            lines.append('RP,%d,%d,%d,%d,%s' % (self.revision, index, lat, lon, route_name(name)))
+        return lines
+
+    def hear(self, fields):
+        """One route message of a phone. \returns the payloads to answer it with, as (payload) strings: the state
+        lines, an RQ or an RA."""
+        try:
+            kind, numbers = fields[0], fields[1:]
+            if kind == 'RS' and len(numbers) == 6:
+                revision, stamp, router, mode, start, count = int(numbers[0]), int(numbers[1]), int(numbers[2]), \
+                    numbers[3], int(numbers[4]), int(numbers[5])
+                if (revision < 1 or stamp < 0 or not 0 <= router < ROUTE_ROUTERS or mode not in list(ROUTE_MODES)
+                        or start not in (0, 1) or not 0 <= count <= MAX_ROUTE_POINTS
+                        or (count != 0 or start) and mode == 'E' or mode != 'E' and count < 1 + start):
+                    return []
+                self.heard.setdefault(revision, {'header': None, 'points': {}})['header'] = (
+                    stamp, router, mode, start, count)
+                return self.complete(revision)
+            if kind == 'RP' and len(numbers) == 5:
+                revision, index, lat, lon = (int(n) for n in numbers[:4])
+                name = route_name_from(numbers[4])
+                if (revision < 1 or not 0 <= index < MAX_ROUTE_POINTS or name is None or abs(lat) > 900000000
+                        or abs(lon) > 1800000000):
+                    return []
+                self.heard.setdefault(revision, {'header': None, 'points': {}})['points'][index] = (lat, lon, name)
+                return self.complete(revision)
+            if kind == 'RQ' and len(numbers) == 2:
+                revision, digest = int(numbers[0]), int(numbers[1])
+                if revision < self.revision or (revision == self.revision and self.revision and digest != self.digest()):
+                    return self.state_lines()
+                if revision > self.revision:
+                    return ['RQ,%d,%d' % (self.revision, self.digest() if self.revision else 0)]
+                return ['RA,%d' % self.revision]
+        except ValueError:
+            pass
+        return []
+
+    def complete(self, revision):
+        got = self.heard[revision]
+        header = got['header']
+        if not header or any(i not in got['points'] for i in range(header[4])):
+            return []
+        del self.heard[revision]
+        stamp, router, mode, start, count = header
+        points = [got['points'][i] for i in range(count)]
+        # The same revision with another state: the bigger digest wins, on both phones.
+        digest = route_digest(revision, router, mode, bool(start), points)
+        if revision > self.revision or (revision == self.revision and digest > self.digest()):
+            self.revision, self.stamp_s, self.router, self.mode = revision, stamp, router, mode
+            self.start_point, self.points = bool(start), points
+            self.taken = {'revision': revision, 'router': router, 'mode': mode, 'start_point': bool(start),
+                          'points': [{'lat': lat / 1e7, 'lon': lon / 1e7, 'name': name} for lat, lon, name in points]}
+        return ['RA,%d' % revision] if self.acknowledge else []
 
 
 class State:
@@ -389,6 +539,8 @@ class Box:
         self.radio_off_at = None
         # The number of the next event of the journal that is sent, see event().
         self.event_number = 0
+        # The second phone of the panel, see the top.
+        self.sim_phone = SimPhone()
 
     def time_ms(self):
         """Section 9.3: the time of the box since it started, which overflows in 49 days."""
@@ -455,6 +607,10 @@ class Box:
                 phone.info_sent = True
                 self.queue(phone, self.state.info())
             return
+        if name == 'PEER':
+            # The box relays it before the commands and answers nothing, not even ERR,BUSY.
+            self.relay_peer(phone, ','.join(rest))
+            return
         if name == 'STATUS':
             self.queue(phone, self.state.status())
             return
@@ -482,6 +638,42 @@ class Box:
             self.queue(phone, line('NGA,%s,%s' % (command_id, self.auth(phone, rest))))
             return
         self.queue(phone, line('NGA,%s,ERR,UNKNOWN' % command_id))
+
+    def relay_peer(self, phone, payload):
+        """Section 9.7: the payload of a phone that has sent HELLO goes to the other phones as NGX,1,<payload>, if it is
+        1-200 characters of printable ASCII without '*' and '$'. The box doesn't read it; the simulated second phone
+        of the panel does and answers route messages to the sender."""
+        if not phone.hello_at or not 1 <= len(payload) <= MAX_PEER_PAYLOAD:
+            return
+        if any(not 0x20 <= ord(c) <= 0x7E or c in '*$' for c in payload):
+            return
+        relayed = line('NGX,1,' + payload)
+        for other in self.phones.values():
+            if other is not phone and other.subscribed:
+                self.queue(other, relayed)
+        if self.sim_phone.on:
+            for answer in self.sim_phone.hear(payload.split(',')):
+                self.queue(phone, line('NGX,1,' + answer))
+
+    def send_sim_phone_state(self):
+        """The simulated second phone tells its state to the phones, with the revision after the one it has."""
+        sim_phone = self.sim_phone
+        sim_phone.revision += 1
+        sim_phone.stamp_s = int(time.time())
+        for payload in sim_phone.state_lines():
+            for phone in self.phones.values():
+                if phone.subscribed:
+                    self.queue(phone, line('NGX,1,' + payload))
+
+    def sync_sim_phone(self):
+        """The simulated second phone is in the list of the phones while it is on."""
+        address = bond_address(SIM_PHONE_NAME)
+        if self.sim_phone.on:
+            self.bonds.setdefault(address, {'name': SIM_PHONE_NAME, 'unix_s': int(time.time()),
+                                            'hello_at': self.clock(), 'sim': True})
+        else:
+            self.bonds.pop(address, None)
+        self.sync_adv()
 
     def bond(self, phone):
         """Section 9.5: the box remembers the phone, its name and time, for BT_LIST; a full box bonds no fifth."""
@@ -584,7 +776,8 @@ class Box:
 
     def forget(self, address, drop_after=0):
         """The phone is gone from the list with its key (9.5) and its link is dropped, after its OK if it asks."""
-        del self.bonds[address]
+        if self.bonds.pop(address).get('sim'):
+            self.sim_phone.on = False
         for name in [n for n in self.auth_keys if bond_address(n) == address]:
             del self.auth_keys[name]
         for phone in list(self.phones.values()):
@@ -600,6 +793,7 @@ class Box:
         """Everything the box keeps in NVS is erased and it starts as new: no phone, no key, every link dropped, the
         pairing window open as after a power-on of a box with no phones."""
         self.bonds.clear()
+        self.sim_phone.on = False
         self.auth_keys.clear()
         self.reset_at = None
         self.state.recovery_window = False
@@ -792,6 +986,12 @@ class Box:
                 'recovery_window': state.recovery_window,
                 'resetting': self.reset_at is not None,
                 'radio_going_off': self.radio_off_at is not None,
+                'sim_phone': {'on': self.sim_phone.on, 'acknowledge': self.sim_phone.acknowledge,
+                              'revision': self.sim_phone.revision, 'router': self.sim_phone.router,
+                              'mode': self.sim_phone.mode, 'start_point': self.sim_phone.start_point,
+                              'points': [{'lat': lat / 1e7, 'lon': lon / 1e7, 'name': name}
+                                         for lat, lon, name in self.sim_phone.points],
+                              'taken': self.sim_phone.taken},
                 'bonds': [{'address': address, 'name': bond['name'], 'unix_s': bond['unix_s'],
                            'connected': any(self.address_of(p) == address for p in self.phones.values())}
                           for address, bond in self.bonds.items()],
@@ -828,12 +1028,38 @@ class Box:
             if state.box_id != box_id:
                 # Another id is another box: it has the keys of that id, and those of the old one stay in the file.
                 self.auth_keys = self.load_keys()
+            self.panel_set_sim_phone(values.get('sim_phone') or {})
             if 'legacy_name' in values:
                 state.legacy_name = bool(values['legacy_name'])
             if 'advertising' in values:
                 state.advertising = bool(values['advertising'])
             self.status_dirty = True
         return self.panel_state()
+
+    def panel_set_sim_phone(self, values):
+        """The fields of the second phone: on, acknowledge, router, mode, start_point and points (lat, lon, name)."""
+        sim_phone = self.sim_phone
+        if 'acknowledge' in values:
+            sim_phone.acknowledge = bool(values['acknowledge'])
+        if 'router' in values:
+            sim_phone.router = max(0, min(ROUTE_ROUTERS - 1, int(values['router'])))
+        if values.get('mode') in list(ROUTE_MODES):
+            sim_phone.mode = values['mode']
+        if 'start_point' in values:
+            sim_phone.start_point = bool(values['start_point'])
+        if 'points' in values:
+            sim_phone.points = [(round(float(p['lat']) * 1e7), round(float(p['lon']) * 1e7), str(p.get('name', '')))
+                                for p in values['points'][:MAX_ROUTE_POINTS]]
+        if sim_phone.mode == 'E':
+            sim_phone.points, sim_phone.start_point = [], False
+        elif not sim_phone.points:
+            sim_phone.mode = 'E'
+        elif len(sim_phone.points) < 2:
+            sim_phone.start_point = False
+        if 'on' in values and bool(values['on']) != sim_phone.on:
+            sim_phone.on = bool(values['on'])
+            sim_phone.heard.clear()
+            self.sync_sim_phone()
 
     def quick_power_ons(self):
         """BLE-16: 3 quick power-ons of a box that has phones open the recovery window, code 123456. A box with no
@@ -870,6 +1096,8 @@ class Box:
                 self.quick_power_ons()
             elif action == 'factory_reset':
                 self.factory_reset()
+            elif action == 'sim_phone_send' and self.sim_phone.on:
+                self.send_sim_phone_state()
             elif action in ('key_missing', 'prev_boot', 'repair', 'bt_boot'):
                 self.link_event(action, label)
             elif action == 'forget_keys':

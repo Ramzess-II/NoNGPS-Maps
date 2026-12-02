@@ -152,7 +152,7 @@ class Lines(unittest.TestCase):
         self.assertEqual([got[0], got[1], got[2], got[4], got[5], got[6]],
                          ['NGI', '1', '0.6.0', 'esp32s3', 's3zero', 'S1'])
         # The simulator takes no firmware, and its panel's "radio off" keeps the promise of RADIO_OFF.
-        self.assertEqual(got[11], 'BLE RADIO_OFF')
+        self.assertEqual(got[11], 'BLE RADIO_OFF PEER')
 
     def test_the_name_fits_the_advertisement(self):
         made, _, _ = box(box_id='S')
@@ -238,10 +238,10 @@ class Commands(unittest.TestCase):
     def test_a_command_the_box_hasnt_got(self):
         made, radio, _ = box()
         connect(made)
-        for number, text in ((7, 'PEER,1,2'), (8, 'CAR_GET,spd_scale'), (9, 'OTA_BEGIN,1,2,3')):
+        for number, text in ((8, 'CAR_GET,spd_scale'), (9, 'OTA_BEGIN,1,2,3')):
             made.on_event('write', PHONE, command(number, text))
         made.tick()
-        self.assertEqual([fields(raw)[2:] for raw in radio.lines('NGA')], [['ERR', 'UNKNOWN']] * 3)
+        self.assertEqual([fields(raw)[2:] for raw in radio.lines('NGA')], [['ERR', 'UNKNOWN']] * 2)
 
     def answers(self, made, radio):
         made.tick()
@@ -748,6 +748,50 @@ class Session(unittest.TestCase):
         made.tick()
         self.assertEqual(radio.lines('NGD'), [])
 
+    def test_peer_is_relayed_to_the_other_phone_and_not_answered(self):
+        """Section 9.7: PEER,<payload> goes to the other phones as NGX,1,<payload>, with no NGA and not back."""
+        made, radio, _ = box()
+        connect(made)
+        add_phone(made)
+        made.tick()
+        radio.sent.clear()
+        made.on_event('write', PHONE, command(2, 'PEER,A,123456,501234567,305234567,9050,50,T'))
+        made.on_event('write', PHONE, command(3, 'PEER,RP,7,0,501234567,-301234567,0JrQuNGX0LI'))
+        made.tick()
+        got = {}
+        for phone_id, data in radio.sent:
+            got[phone_id] = got.get(phone_id, b'') + data
+        other = [raw for raw in got[OTHER].decode('ascii').split('\r\n') if raw[1:4] == 'NGX']
+        self.assertEqual([fields(raw) for raw in other],
+                         [['NGX', '1', 'A', '123456', '501234567', '305234567', '9050', '50', 'T'],
+                          ['NGX', '1', 'RP', '7', '0', '501234567', '-301234567', '0JrQuNGX0LI']])
+        self.assertNotIn(b'NGX', got.get(PHONE, b''))
+        self.assertNotIn(b'NGA', got.get(PHONE, b''))
+
+    def test_peer_is_not_relayed_when_the_box_would_not_take_it(self):
+        made, radio, _ = box()
+        connect(made)
+        add_phone(made)
+        made.tick()
+        radio.sent.clear()
+        # Too long, empty, with the separators of a line.
+        for number, text in ((2, 'PEER,' + 'x' * 201), (3, 'PEER'), (4, 'PEER,a*b'), (5, 'PEER,a$b')):
+            made.on_event('write', PHONE, command(number, text))
+        made.tick()
+        self.assertEqual(radio.lines('NGX'), [])
+        # The longest one goes.
+        made.on_event('write', PHONE, command(7, 'PEER,' + 'x' * 200))
+        made.tick()
+        self.assertEqual(len(radio.lines('NGX')), 1)
+
+    def test_peer_of_a_phone_that_has_not_said_hello_is_not_relayed(self):
+        made, radio, _ = box()
+        connect(made)
+        add_phone(made, hello=False)
+        made.on_event('write', OTHER, command(2, 'PEER,RA,1'))
+        made.tick()
+        self.assertEqual(radio.lines('NGX'), [])
+
     def test_two_phones_hear_the_same_data_line(self):
         """Section 9.7: both phones hear the same NGD, so its totals are one moment for both."""
         made, radio, _ = box()
@@ -1060,6 +1104,170 @@ class WindowsRadioTest(unittest.TestCase):
     def test_default_radio_of_each_platform(self):
         self.assertEqual([sim.default_radio(p) for p in ('darwin', 'linux', 'win32', 'freebsd')],
                          ['macos', 'linux', 'windows', 'fake'])
+
+
+def add_phone(made, hello=True):
+    made.on_event('connect', OTHER, 'Other')
+    made.on_event('subscribe', OTHER, 182)
+    if hello:
+        made.on_event('write', OTHER, command(1, 'HELLO,Other,1794680000'))
+
+
+def sim_phone_box(**values):
+    """A box with one phone and the panel's second phone on."""
+    made, radio, clock = box()
+    connect(made)
+    made.panel_set({'sim_phone': dict({'on': True}, **values)})
+    made.tick()
+    radio.sent.clear()
+    return made, radio, clock
+
+
+def routes(radio):
+    """The route lines the phone has heard, without the NGX,1 in front."""
+    return [fields(raw)[2:] for raw in radio.lines('NGX')]
+
+
+STATE = {'router': 2, 'mode': 'N', 'start_point': True,
+         'points': [{'lat': 50.45, 'lon': 30.52, 'name': 'Київ'}, {'lat': 50.0, 'lon': 36.25, 'name': ''}]}
+
+
+class SimPhone(unittest.TestCase):
+    def test_it_is_a_phone_of_the_box_while_it_is_on(self):
+        made, radio, _ = sim_phone_box()
+        made.on_event('write', PHONE, command(2, 'BT_LIST'))
+        made.tick()
+        rows = fields(radio.lines('NGA')[0])[3].split(';')
+        self.assertEqual([r.split('|')[1] for r in rows], ['Test phone', sim.SIM_PHONE_NAME])
+        made.panel_set({'sim_phone': {'on': False}})
+        self.assertEqual(len(made.bonds), 1)
+
+    def test_forgetting_it_turns_it_off(self):
+        made, _, _ = sim_phone_box()
+        made.panel_action('forget_bond', sim.bond_address(sim.SIM_PHONE_NAME))
+        self.assertFalse(made.sim_phone.on)
+
+    def test_the_panel_sends_its_state_in_the_lines_of_the_protocol(self):
+        made, radio, _ = sim_phone_box(**STATE)
+        made.panel_action('sim_phone_send', '')
+        made.tick()
+        self.assertEqual(routes(radio), [
+            ['RS', '1', routes(radio)[0][2], '2', 'N', '1', '2'],
+            ['RP', '1', '0', '504500000', '305200000', '0JrQuNGX0LI'],
+            ['RP', '1', '1', '500000000', '362500000', '']])
+        self.assertTrue(int(routes(radio)[0][2]) > 0)
+        # The next one has the next revision.
+        radio.sent.clear()
+        made.panel_action('sim_phone_send', '')
+        made.tick()
+        self.assertEqual(routes(radio)[0][1], '2')
+
+    def test_a_state_of_the_phone_is_answered_and_taken(self):
+        made, radio, _ = sim_phone_box()
+        for number, text in ((2, 'PEER,RS,4,1794685760,1,P,0,1'), (3, 'PEER,RP,4,0,501234567,-301234567,0JrQuNGX0LI')):
+            made.on_event('write', PHONE, command(number, text))
+        made.tick()
+        self.assertEqual(routes(radio), [['RA', '4']])
+        self.assertEqual(made.panel_state()['sim_phone']['taken'],
+                         {'revision': 4, 'router': 1, 'mode': 'P', 'start_point': False,
+                          'points': [{'lat': 50.1234567, 'lon': -30.1234567, 'name': 'Київ'}]})
+        # The same again, and an older one, are answered and not taken: the same revision stays.
+        radio.sent.clear()
+        made.on_event('write', PHONE, command(4, 'PEER,RS,4,1794685760,1,P,0,1'))
+        made.on_event('write', PHONE, command(5, 'PEER,RP,4,0,501234567,-301234567,0JrQuNGX0LI'))
+        made.tick()
+        self.assertEqual(routes(radio), [['RA', '4']])
+
+    def test_points_may_come_before_the_header(self):
+        made, radio, _ = sim_phone_box()
+        made.on_event('write', PHONE, command(2, 'PEER,RP,4,1,500000000,362500000,'))
+        made.on_event('write', PHONE, command(3, 'PEER,RP,4,0,501234567,-301234567,0JrQuNGX0LI'))
+        made.tick()
+        self.assertEqual(routes(radio), [])
+        made.on_event('write', PHONE, command(4, 'PEER,RS,4,1794685760,0,N,0,2'))
+        made.tick()
+        self.assertEqual(routes(radio), [['RA', '4']])
+
+    def test_it_keeps_the_answer_back_when_the_panel_says_so(self):
+        made, radio, _ = sim_phone_box(acknowledge=False)
+        made.on_event('write', PHONE, command(2, 'PEER,RS,4,1794685760,0,E,0,0'))
+        made.tick()
+        self.assertEqual(routes(radio), [])
+        self.assertEqual(made.panel_state()['sim_phone']['taken']['revision'], 4)
+
+    def test_bad_values_are_not_taken(self):
+        made, radio, _ = sim_phone_box()
+        for text in ('PEER,RS,0,1794685760,0,P,0,1', 'PEER,RS,4,1794685760,9,P,0,1', 'PEER,RS,4,1794685760,0,X,0,1',
+                     'PEER,RS,4,1794685760,0,P,0,0', 'PEER,RS,4,1794685760,0,E,0,1', 'PEER,RS,4,1794685760,0,P,0,11',
+                     'PEER,RP,4,0,910000000,0,', 'PEER,RP,4,10,5,5,', 'PEER,RP,4,0,5,5,a', 'PEER,RP,4,0,5,5,!!!!'):
+            made.on_event('write', PHONE, command(2, text))
+        made.on_event('write', PHONE, command(3, 'PEER,RP,4,0,5,5,'))
+        made.tick()
+        self.assertEqual(routes(radio), [])
+        self.assertIsNone(made.panel_state()['sim_phone']['taken'])
+
+    def test_a_query_is_answered_by_the_revision(self):
+        made, radio, _ = sim_phone_box(**STATE)
+        made.panel_action('sim_phone_send', '')
+        made.tick()
+        radio.sent.clear()
+        digest = made.sim_phone.digest()
+        # The phone is behind: it gets the state.
+        made.on_event('write', PHONE, command(2, 'PEER,RQ,0,0'))
+        made.tick()
+        self.assertEqual([r[0] for r in routes(radio)], ['RS', 'RP', 'RP'])
+        # The same revision and state: in sync. Another state with the same revision: the state is sent again.
+        radio.sent.clear()
+        made.on_event('write', PHONE, command(3, 'PEER,RQ,1,%d' % digest))
+        made.on_event('write', PHONE, command(4, 'PEER,RQ,1,%d' % (digest + 1)))
+        made.tick()
+        self.assertEqual([r[0] for r in routes(radio)], ['RA', 'RS', 'RP', 'RP'])
+        # The phone is ahead: the simulated one asks, so that it is sent the state.
+        radio.sent.clear()
+        made.on_event('write', PHONE, command(5, 'PEER,RQ,9,5'))
+        made.tick()
+        self.assertEqual(routes(radio), [['RQ', '1', str(digest)]])
+
+    def test_equal_revisions_are_settled_like_the_application_does(self):
+        # The same value as NoGps_PeerRoute_DigestIsTheOneOfTheSimulator in map_tests.
+        points = [(504500000, 305200000, 'Київ'), (500000000, 362500000, '')]
+        self.assertEqual(sim.route_digest(3, 2, 'N', True, points), 2451685175)
+        made, radio, _ = sim_phone_box(**STATE)
+        made.panel_action('sim_phone_send', '')
+        made.tick()
+        radio.sent.clear()
+        # The same revision, a state with a bigger digest wins; the one with a smaller doesn't.
+        mine = made.sim_phone.digest()
+        other = [(1, 1, 'a')]
+        wins = sim.route_digest(1, 0, 'N', False, other) > mine
+        made.on_event('write', PHONE, command(2, 'PEER,RS,1,1794685760,0,N,0,1'))
+        made.on_event('write', PHONE, command(3, 'PEER,RP,1,0,1,1,YQ'))
+        made.tick()
+        self.assertEqual(made.sim_phone.points == [(1, 1, 'a')], wins)
+        # Either way it is answered.
+        self.assertEqual(routes(radio), [['RA', '1']])
+
+    def test_the_names_of_the_points_are_cut_to_the_line(self):
+        long_name = 'ї' * 100
+        made, radio, _ = sim_phone_box(mode='N', points=[{'lat': 1, 'lon': 2, 'name': long_name}])
+        made.panel_action('sim_phone_send', '')
+        made.tick()
+        for raw in radio.lines('NGX'):
+            self.assertLessEqual(len(raw[raw.index('NGX,1,') + 6:raw.rindex('*')]), sim.MAX_PEER_PAYLOAD)
+        self.assertEqual(sim.route_name_from(sim.route_name(long_name)), 'ї' * 48)
+
+    def test_a_state_of_the_panel_is_made_valid(self):
+        made, _, _ = sim_phone_box(mode='N', points=[], router=9)
+        state = made.panel_state()['sim_phone']
+        # No points is no route; a router that is not one is the last.
+        self.assertEqual((state['mode'], state['points'], state['router']), ('E', [], 4))
+
+    def test_it_does_not_answer_while_it_is_off(self):
+        made, radio, _ = box()
+        connect(made)
+        made.on_event('write', PHONE, command(2, 'PEER,RS,4,1794685760,0,E,0,0'))
+        made.tick()
+        self.assertEqual(radio.lines('NGX'), [])
 
 
 if __name__ == '__main__':
