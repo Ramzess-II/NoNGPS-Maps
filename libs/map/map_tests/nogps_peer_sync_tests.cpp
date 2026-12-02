@@ -202,6 +202,20 @@ UNIT_TEST(NoGps_PeerSync_SegmentIsToldOnlyWithASwitchOfTheRoad)
   TEST(!leader.MakeMessage(PeerRole::Leading, PeerTrigger::PlaceSet, box.m_nowMs, place)->m_segmentDm, ());
 }
 
+UNIT_TEST(NoGps_PeerSync_SegmentGrowsWithWayDrivenSinceTheLine)
+{
+  PeerSync sync;
+  Box box;
+  box.Drive(sync, 1000, 10, 0);
+  auto peer = At0(*sync.GetDistMm(), 'A', 'W');
+  peer.m_segmentDm = 245;
+  // The line comes 0.5 s later: the car has driven 5 m on, the segment of the leader is as much longer.
+  box.Drive(sync, 500, 10, 0);
+  auto const place = sync.OnReceived(PeerRole::Following, peer);
+  TEST(place && place->m_segmentM, ());
+  TEST_ALMOST_EQUAL_ABS(*place->m_segmentM, 24.5 + 5.0, 0.1, ());
+}
+
 UNIT_TEST(NoGps_PeerSync_DistanceIsTakenAtTheMomentOfThePlace)
 {
   PeerSync sync;

@@ -145,6 +145,9 @@ std::optional<PeerPlace> PeerSync::OnReceived(PeerRole role, esp32::Peer const &
   {
     double const distM = (m_samples[i].m_distMm - m_samples[i - 1].m_distMm) / 1000.0;
     double const yawDeg = (m_samples[i].m_yawMdeg - m_samples[i - 1].m_yawMdeg) / 1000.0;
+    // The segment of the mark grows with the way driven, like the position.
+    if (place.m_segmentM)
+      *place.m_segmentM += distM;
     if (heading)
     {
       place.m_position = Move(place.m_position, *heading + yawDeg / 2, distM);
