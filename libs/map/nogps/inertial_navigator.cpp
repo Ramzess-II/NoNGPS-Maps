@@ -1109,6 +1109,8 @@ void InertialNavigator::PutOnRoad(ms::LatLon const & point, double bearingDeg, b
   // it later.
   if (!aside || std::fabs(AngleDiff(bearingDeg, m_deadReckoning.GetHeading())) <= DeadReckoning::kMaxHeadingPullDiffDeg)
     SetHeading(bearingDeg, HeadingSource::Road);
+  else
+    m_deadReckoning.SetHeading(m_deadReckoning.GetHeading());  // Forgets the aside state of the road left behind.
   // The steady road follows the heading the car has, as it is the one the car drives steadily.
   m_steadyRoad =
       SteadyRoad{m_deadReckoning.GetHeading(), point, m_pathM, m_clock.NowMs(), m_rotationDeg, m_speedKmh, m_speedKmh};

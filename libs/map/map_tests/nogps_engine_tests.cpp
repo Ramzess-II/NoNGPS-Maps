@@ -5236,6 +5236,21 @@ UNIT_TEST(NoGps_Engine_ManeuveringCarPutOnRoadAsideKeepsItsHeading)
   TestAlmostEqualAbs(*env.Last().m_bearingDeg, 65, 3);
 }
 
+UNIT_TEST(NoGps_Engine_ManeuveringCarPutOnRoadByRegularSnapKeepsHeading)
+{
+  // A short street, and a street going east 18 m north of it: the car leaves the first one slowly, 20 degrees to the
+  // left of the second. The regular snapping puts it on the second one after 15 m along it, not at once.
+  PieceRoads roads({{-300, 0, 10, 0}, {-300, 18, 600, 18}}, {});
+  Env env(true /* inertial */, &roads);
+  MarkCar(env, 0);
+  env.Drive(1000, 9, -20);
+  env.Drive(24000, 9, 0);
+  // It is on the street, its heading stays: the pulling to the street waits kMaxAsideOnRoadM along it, it doesn't
+  // go on from the aside state of the street the car left.
+  TEST(env.Last().m_position.m_lat > 50.45 + 17 * 9e-6, (env.Last().m_position));
+  TestAlmostEqualAbs(*env.Last().m_bearingDeg, 70, 1);
+}
+
 UNIT_TEST(NoGps_Engine_ManeuveringCarIsNotThrownToRoadAside)
 {
   // A street going east and a street going south from it at 30 m. The map doesn't tell that they cross: the turn
