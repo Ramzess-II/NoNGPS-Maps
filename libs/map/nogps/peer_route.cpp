@@ -141,7 +141,8 @@ void PeerRoute::Reset(int64_t keepSinceS)
 {
   m_driveStartS.reset();
   Clear();
-  if (m_current.m_header.m_stampS <= keepSinceS)
+  // A state taken from the other phone is stamped by its clock: it is not kept.
+  if (!m_currentIsLocal || m_current.m_header.m_stampS <= keepSinceS)
     m_current = {};
 }
 
@@ -214,6 +215,7 @@ bool PeerRoute::Change(PeerRouteState const & state, int64_t nowMs, int64_t unix
   if (!m_enabled || m_applying)
     return false;
   m_current = MakeWire(state, m_current.m_header.m_revision + 1, unixS);
+  m_currentIsLocal = true;
   LOG(LINFO, ("Route changed here, revision =", m_current.m_header.m_revision, DebugPrint(state)));
   if (!IsActive())
     return false;
@@ -351,6 +353,7 @@ void PeerRoute::OnComplete(Wire wire)
   if (!newer)
     return;
   m_current = std::move(wire);
+  m_currentIsLocal = false;
   if (m_inFlight != 0 && m_inFlight <= m_current.m_header.m_revision)
   {
     m_inFlight = 0;

@@ -88,7 +88,7 @@ public:
   /// it is known, a state older than the box is of an earlier drive and is dropped.
   void SetDriveStart(int64_t unixS, int64_t nowMs);
   bool HasDriveStart() const { return m_driveStartS.has_value(); }
-  /// A new drive, the box has restarted: nothing of the earlier one stays, except a route changed after
+  /// A new drive, the box has restarted: nothing of the earlier one stays, except a route changed here after
   /// `keepSinceS` (Unix seconds, the last data of the earlier drive): it was planned before the box started, and
   /// SetDriveStart() restamps it.
   void Reset(int64_t keepSinceS = std::numeric_limits<int64_t>::max());
@@ -146,6 +146,8 @@ private:
 
   // The newest state this phone knows, made here or taken from the other phone.
   Wire m_current;
+  // m_current was made here: only such a state is on this phone's clock, so only it can outlive a box restart.
+  bool m_currentIsLocal = false;
   Assembly m_assembly;
 
   // The messages waiting to go, and when the next one may.

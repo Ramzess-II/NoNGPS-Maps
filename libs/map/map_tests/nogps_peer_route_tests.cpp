@@ -573,6 +573,18 @@ UNIT_TEST(NoGps_PeerRoute_RoutePlannedBetweenDrivesSurvivesBoxRestart)
   TEST_EQUAL(link.m_a.m_route.GetRevision(), 0, ());
 }
 
+UNIT_TEST(NoGps_PeerRoute_RouteTakenFromOtherPhoneDoesNotSurviveBoxRestart)
+{
+  Link link;
+  link.Change(link.m_a, Started({P(1, 1)}));
+  link.Run(3000);
+  TEST_EQUAL(link.m_b.m_route.GetRevision(), 1, ());
+  // The route of A is stamped by A's clock and is newer than the last data B saw: B must not make it its own.
+  link.m_b.m_route.Reset(0);
+  link.m_b.m_route.SetDriveStart(kDriveStartS, link.m_nowMs);
+  TEST_EQUAL(link.m_b.m_route.GetRevision(), 0, ());
+}
+
 UNIT_TEST(NoGps_PeerRoute_NoEcho)
 {
   Link link;
