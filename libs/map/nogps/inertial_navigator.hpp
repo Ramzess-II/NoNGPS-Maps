@@ -395,7 +395,8 @@ public:
   void SetRoadPosition(ms::LatLon const & position, double bearingDeg, bool keepHeading = false);
   /// The user has marked the car on a road, the mark looks along it. A car turning at that moment is turning
   /// into the marked road: the rest of its turn is not a turn away from that road.
-  void SetMarkOnRoad(ms::LatLon const & position, double bearingDeg);
+  /// \param told the place is told, e.g. by the user, and not calculated by the other phone, whose segment goes on.
+  void SetMarkOnRoad(ms::LatLon const & position, double bearingDeg, bool told = true);
   /// The user has corrected the lag of the calculated position along the road.
   /// \param appliedM the distance the position was moved by, negative if it was moved back.
   void OnPositionCorrected(ms::LatLon const & position, double bearingDeg, double appliedM);
@@ -424,6 +425,8 @@ public:
   /// position was, e.g. where the trip before has ended.
   void SetPosition(ms::LatLon const & position, double distanceSinceFixM = 0,
                    double accuracyM = DeadReckoning::kBaseAccuracyM);
+  /// The user has turned the car around where it is. \param headingDeg the direction it looks at now.
+  void TurnAround(double headingDeg);
   /// \param headingDeg the direction the car looks at, clockwise from the north.
   void SetHeading(double headingDeg, HeadingSource source);
   /// \returns where the car that has left the roads maneuvering is by the calculation: it is followed apart, its
@@ -541,7 +544,7 @@ public:
   /// The user shows the car on the next of the other roads, the road it was shown on becomes one of them.
   /// \returns false if there are no other roads.
   bool SwitchMark();
-  /// The user has told where the car is, e.g. has turned it around: the other roads are forgotten.
+  /// The place of the car is told, or the user has turned it around: the other roads are forgotten.
   void DropOtherMarks();
 
 private:
@@ -678,6 +681,8 @@ private:
     ms::LatLon m_turnEnd;
     double m_turnFromBearing = 0;
     bool m_turnFromRoad = true;
+    // What of the segment of the shown mark it has, see DirectionTracker::MarkSegment.
+    DirectionTracker::MarkSegment m_segment;
   };
   // A place a turn may have put the car at, and how far it was moved to a crossing for that.
   struct TurnPlace
