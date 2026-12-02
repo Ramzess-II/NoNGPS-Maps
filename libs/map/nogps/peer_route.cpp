@@ -137,11 +137,12 @@ void PeerRoute::SetDriveStart(int64_t unixS, int64_t nowMs)
     SendQuery(nowMs);
 }
 
-void PeerRoute::Reset()
+void PeerRoute::Reset(int64_t keepSinceS)
 {
   m_driveStartS.reset();
   Clear();
-  m_current = {};
+  if (m_current.m_header.m_stampS <= keepSinceS)
+    m_current = {};
 }
 
 PeerRoute::Wire PeerRoute::MakeWire(PeerRouteState const & state, uint32_t revision, int64_t stampS)

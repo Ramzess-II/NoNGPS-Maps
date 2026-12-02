@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <limits>
 #include <optional>
 #include <string>
 #include <vector>
@@ -87,8 +88,10 @@ public:
   /// it is known, a state older than the box is of an earlier drive and is dropped.
   void SetDriveStart(int64_t unixS, int64_t nowMs);
   bool HasDriveStart() const { return m_driveStartS.has_value(); }
-  /// A new drive, the box has restarted: nothing of the earlier one stays.
-  void Reset();
+  /// A new drive, the box has restarted: nothing of the earlier one stays, except a route changed after
+  /// `keepSinceS` (Unix seconds, the last data of the earlier drive): it was planned before the box started, and
+  /// SetDriveStart() restamps it.
+  void Reset(int64_t keepSinceS = std::numeric_limits<int64_t>::max());
 
   /// The user has changed the route on this phone: it is the newest state now.
   /// \returns true if it was sent, false if it only waits for the link or the switch or this is a change that the

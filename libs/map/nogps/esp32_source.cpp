@@ -828,8 +828,8 @@ void Esp32Source::OnData(esp32::Data const & data)
   if (m_hasLast && data.m_timeMs < m_lastTimeMs && m_lastTimeMs - data.m_timeMs < kBoxTimeWrapMs / 2)
   {
     m_peer.Reset();
-    // A route of the drive before it is not the route of this one.
-    m_route.Reset();
+    // A route of the drive before it is not the route of this one, but one planned since its last data is.
+    m_route.Reset((m_clock.UnixNowMs() - (now - lastDataMs)) / 1000);
   }
   if (!m_route.HasDriveStart())
   {

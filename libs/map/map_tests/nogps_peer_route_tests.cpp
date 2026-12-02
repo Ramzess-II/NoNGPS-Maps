@@ -558,6 +558,21 @@ UNIT_TEST(NoGps_PeerRoute_StateOfAnEarlierDriveIsNeverApplied)
   TEST_EQUAL(link.m_b.m_route.GetRevision(), 0, ());
 }
 
+UNIT_TEST(NoGps_PeerRoute_RoutePlannedBetweenDrivesSurvivesBoxRestart)
+{
+  Link link;
+  link.SetRoles(PeerRole::None, PeerRole::None);
+  link.m_a.m_route.SetDriveStart(kDriveStartS - 10'000, link.m_nowMs);
+  // The first drive ended at kDriveStartS - 5000, a route is planned after it, the box restarts.
+  link.m_a.m_route.Change(Started({P(1, 1)}), link.m_nowMs, kDriveStartS - 100);
+  link.m_a.m_route.Reset(kDriveStartS - 5000);
+  link.m_a.m_route.SetDriveStart(kDriveStartS, link.m_nowMs);
+  TEST_EQUAL(link.m_a.m_route.GetRevision(), 1, ());
+  // A route of the drive before is dropped.
+  link.m_a.m_route.Reset(kDriveStartS + 5000);
+  TEST_EQUAL(link.m_a.m_route.GetRevision(), 0, ());
+}
+
 UNIT_TEST(NoGps_PeerRoute_NoEcho)
 {
   Link link;
