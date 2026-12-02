@@ -1004,7 +1004,8 @@ void InertialNavigator::MoveStartSegment(int turned)
   for (auto & mark : m_otherMarks)
   {
     auto & reckoning = mark.m_deadReckoning;
-    reckoning.MoveTo(Move(reckoning.GetPosition(), reckoning.GetHeading(), turned * m_direction.GetSegmentM()));
+    reckoning.MoveTo(
+        Move(reckoning.GetPosition(), reckoning.GetHeading(), turned * m_direction.GetSegmentM(mark.m_segment)));
   }
 }
 
@@ -2393,6 +2394,7 @@ void InertialNavigator::TakeOtherMark(size_t index, bool keepShown, std::string_
   CHECK_LESS(index, m_otherMarks.size(), ());
   auto const taken = m_otherMarks[index];
   m_otherMarks.erase(m_otherMarks.begin() + index);
+  auto const shownSegment = m_direction.SwapMarkSegment(taken.m_segment);
   if (keepShown)
   {
     OtherMark shown;
@@ -2406,6 +2408,7 @@ void InertialNavigator::TakeOtherMark(size_t index, bool keepShown, std::string_
     shown.m_turnEnd = m_turnEnd;
     shown.m_turnFromBearing = m_turnFromBearing;
     shown.m_turnFromRoad = m_turnFromRoad;
+    shown.m_segment = shownSegment;
     m_otherMarks.push_back(shown);
   }
   EndFollowingApart();

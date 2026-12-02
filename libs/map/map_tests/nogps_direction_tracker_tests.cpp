@@ -89,6 +89,28 @@ UNIT_TEST(NoGps_DirectionTracker_MarkSegmentStartsCarSegment)
   TEST_EQUAL(env.m_tracker.GetSegmentCarM(), 5, ());
 }
 
+UNIT_TEST(NoGps_DirectionTracker_SwappedMarksKeepTheirSegments)
+{
+  Env env;
+  env.m_tracker.OnSpeed(3, 0);
+  env.m_tracker.AddStartM(24);
+  env.m_tracker.AddSegmentMarkM(24);
+  // The shown mark is shifted: its segment starts anew, the one of the other marks goes on.
+  env.m_tracker.StartMarkSegment();
+  env.m_tracker.AddStartM(6);
+  env.m_tracker.AddSegmentMarkM(6);
+  DirectionTracker::MarkSegment other;
+  TEST_EQUAL(env.m_tracker.GetSegmentMarkM(), 6, ());
+  TEST_EQUAL(env.m_tracker.GetSegmentM(other), 30, ());
+  auto const old = env.m_tracker.SwapMarkSegment(other);
+  TEST_EQUAL(env.m_tracker.GetSegmentMarkM(), 30, ());
+  TEST_EQUAL(env.m_tracker.GetSegmentM(old), 6, ());
+  // A segment that starts anew for all the marks is whole for each.
+  env.m_tracker.StartSegment();
+  env.m_tracker.AddStartM(4);
+  TEST_EQUAL(env.m_tracker.GetSegmentM(old), 4, ());
+}
+
 UNIT_TEST(NoGps_DirectionTracker_StandAndFastDriveForward)
 {
   Env env;

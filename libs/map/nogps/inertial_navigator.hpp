@@ -681,6 +681,8 @@ private:
     ms::LatLon m_turnEnd;
     double m_turnFromBearing = 0;
     bool m_turnFromRoad = true;
+    // What of the segment of the shown mark it has, see DirectionTracker::MarkSegment.
+    DirectionTracker::MarkSegment m_segment;
   };
   // A place a turn may have put the car at, and how far it was moved to a crossing for that.
   struct TurnPlace

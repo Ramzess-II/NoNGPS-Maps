@@ -99,6 +99,23 @@ public:
   /// The segment that is counted the other way when the way changes: driven since the start, or since the place of
   /// the car was told after it, either way, and how far the mark of the car was moved for that.
   double GetSegmentM() const { return m_segmentM; }
+  /// How much of the segment a mark that is not the shown one has: the shown one may be restarted by a shift alone.
+  struct MarkSegment
+  {
+    double m_cutM = 0;
+    int m_epoch = 0;
+  };
+  double GetSegmentM(MarkSegment const & mark) const
+  {
+    return mark.m_epoch == m_epoch ? m_segmentM - mark.m_cutM : m_segmentM;
+  }
+  /// The shown mark and another one change places: each keeps its own segment. Returns the segment of the shown one.
+  MarkSegment SwapMarkSegment(MarkSegment const & other)
+  {
+    MarkSegment const shown{m_segmentM - m_segmentMarkM, m_epoch};
+    m_segmentMarkM = GetSegmentM(other);
+    return shown;
+  }
   double GetSegmentMarkM() const { return m_segmentMarkM; }
   /// The segment of the car followed apart: it starts where the place of the car was told last, as the car does.
   double GetSegmentCarM() const { return m_segmentM - m_segmentCarFromM; }
@@ -169,6 +186,8 @@ private:
   // See GetSegmentM().
   double m_segmentM = 0;
   double m_segmentMarkM = 0;
+  // Counts the segments that started anew for all the marks.
+  int m_epoch = 0;
   // Of m_segmentM, what was driven before the mark of the car was last told.
   double m_segmentCarFromM = 0;
   // The segment since the start: the speed felt at its start, m/s with the sign, its top speed and when it was
