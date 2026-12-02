@@ -111,6 +111,19 @@ UNIT_TEST(NoGps_DirectionTracker_SwappedMarksKeepTheirSegments)
   TEST_EQUAL(env.m_tracker.GetSegmentM(old), 4, ());
 }
 
+UNIT_TEST(NoGps_DirectionTracker_SegmentOfTheShownMarkIsSet)
+{
+  Env env;
+  env.m_tracker.OnSpeed(3, 0);
+  env.m_tracker.AddStartM(6);
+  env.m_tracker.AddSegmentMarkM(6);
+  // The other phone has driven the shown mark for 24 m since it was told: so does this one now, and the car with it.
+  env.m_tracker.SetSegmentMarkM(24);
+  TEST_EQUAL(env.m_tracker.GetSegmentMarkM(), 24, ());
+  TEST_EQUAL(env.m_tracker.GetSegmentCarM(), 24, ());
+  TEST_EQUAL(env.m_tracker.GetSegmentM(env.m_tracker.GetMarkSegment()), 24, ());
+}
+
 UNIT_TEST(NoGps_DirectionTracker_SwappedMarkTakesTheCarSegment)
 {
   Env env;

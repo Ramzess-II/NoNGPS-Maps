@@ -211,6 +211,9 @@ struct Peer
   // What set the place, one letter: G GPS, M the manual mode, T a tap on the map, R a reversal, W a switch to
   // another road.
   char m_source = 'G';
+  // Decimeters, only with the source W: how far the mark of the car now shown is moved when the way changes, see
+  // DirectionTracker::GetSegmentMarkM(). The other phone has its own segment, which is not the one of this mark.
+  std::optional<int> m_segmentDm;
 
   bool operator==(Peer const &) const = default;
 };

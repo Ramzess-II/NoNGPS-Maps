@@ -121,6 +121,11 @@ public:
     return shown;
   }
   double GetSegmentMarkM() const { return m_segmentMarkM; }
+  void SetSegmentMarkM(double meters)
+  {
+    m_segmentMarkM = meters;
+    m_segmentCarFromM = m_segmentM - meters;
+  }
   /// The segment of the shown mark, and of the car followed apart, to give to a mark made from either.
   MarkSegment GetMarkSegment() const { return {m_segmentM - m_segmentMarkM, m_epoch}; }
   MarkSegment GetCarSegment() const { return {m_segmentCarFromM, m_epoch}; }
