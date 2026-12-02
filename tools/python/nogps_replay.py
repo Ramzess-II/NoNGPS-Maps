@@ -35,7 +35,7 @@ A day is a date of the phone's local time, MM-DD: an iOS line has none, so it is
 plus the "Time Zone:" next to it.
 
   nogps_replay.py input logs --day 10-11 -o nogps-replay-in.txt [--no-taps] [--no-route] [--from HH:MM]
-      [--to HH:MM] [--fresh]
+      [--to HH:MM] [--fresh] [--db <databases>]
       makes the file to drive from the trip logs of a day: the rotation, the speed and the acceleration of the
       sensor box, the marks and the buttons of the user, the routes the user asked for. --no-taps leaves only the
       mark each trip starts with, --no-route drives without the routes. Where the application started anew has
@@ -43,19 +43,27 @@ plus the "Time Zone:" next to it.
       a tap: a tap would put it on a road. --fresh drives the trip as the first one: the file begins with "D <day>
       fresh", and the speed scale and tables of settings.ini are not taken. Logs of several phones make a file
       each, <name>-<phone>.<ext>.
+      --db makes the file from the SQLite databases of `nogps_logs.py import` (<databases>/<phone>-<yyyy-MM-dd>.sqlite)
+      instead of the text of the logs, which still tell the day folders: it reads the tables and the keys of the
+      lines, not their sentences. The databases are of nogps_db.SCHEMA_VERSION: import the logs again for a new one.
+      A time differs from the text one by a millisecond or so: the text has the clock of the line, the database
+      the ms= of it. A day of a build that did not tag the box lines is driven without the box, which is told. Where
+      the box changes in a day, the file has a K record of each box before its I record (also from the text): a day
+      driven in two cars is replayed with the calibration of each.
 
   nogps_replay.py compare logs/<phone> --day 10-11 --replay nogps-replay-out.txt
       how far the mark was from GPS on the trip and how far it is driven again, where GPS was seen. The first line
       says which set the day is in.
 
   nogps_replay.py run logs --tool build-<name>-o2/nogps_replay_tool --data_path <maps> [--settings <ini>]
-      [--day MM-DD ...] [-j N] -o <folder> [--no-taps] [--no-route] [--fresh] [--any-maps]
+      [--day MM-DD ...] [-j N] -o <folder> [--no-taps] [--no-route] [--fresh] [--any-maps] [--db <databases>]
       makes the input of every day of the logs, or of the days given, drives them with nogps_replay_tool, N at a time,
       and prints a line of compare a day, the held-out days and the days rules were made from apart, with the
       seconds of all the days of each set. The inputs, the outputs, the log of the tool and the full compare of
       every day are written to the folder <output>/<phone>. A day is not driven when the version of the maps it was
       driven on (the MAPS line of its log) is not the one of --data_path: the roads would differ. --any-maps drives
-      it anyway. A line tells when the logs come from other builds than the checkout the tool is built from.
+      it anyway. --db makes the inputs from the databases, as for input; the compare still reads the text of the
+      logs. A line tells when the logs come from other builds than the checkout the tool is built from.
 
   nogps_replay.py days logs
       the days of the logs with the seconds of TRIP lines and the set of each: "held out" (never used to set a rule)
@@ -74,6 +82,7 @@ import concurrent.futures
 import contextlib
 import datetime
 import io
+import json
 import math
 import os
 import re
@@ -81,6 +90,7 @@ import subprocess
 import sys
 import time
 
+import nogps_db
 import nogps_trip_log
 
 MAPS_LINE = re.compile(r'^MAPS (?:ms=\d+ )?version=(\S+)')
@@ -388,65 +398,115 @@ def moves_by(fields):
     return False
 
 
+# The line of a box the application hears is followed by its CALIBRATION line within this time.
+BOX_CALIBRATION_MS = 5000
+DAY_MS = 86_400_000
 # The values of a CALIBRATION line the replay takes. The unit is left out: the GYRO lines carry the car speed the
 # phone has already multiplied by it, a replay that took it would multiply it again.
 CALIBRATION_KEYS = ('scale', 'table', 'rough', 'factor', 'lag', 'accel')
 
 
-def car_calibration(others, first, data_start):
-    """The record "K <ms> car=<id> key=value..." of the last CALIBRATION line the log wrote before the box data of
-    the file begins (the car still stands then, and the lines after the box connects come in that time), or None.
-    The file begins at |first|; a line of the day before it is the state the car was left in. What the line does
-    not carry is not in the record: the car has not learned it, and the replay takes the default."""
-    lines = [(ms, text) for ms, text, _ in others if text.startswith('CALIBRATION ') and ms <= data_start]
-    if not lines:
+def calibration_record(ms, fields):
+    """The record "K <ms> car=<id> key=value..." of the CALIBRATION |fields| (the values as the line has them). What
+    the fields do not carry is not in the record: the car has not learned it, and the replay takes the default."""
+    return 'K %d %s' % (ms, ' '.join(['car=' + fields['car']] + ['%s=%s' % (k, fields[k]) for k in CALIBRATION_KEYS
+                                      if k in fields]))
+
+
+def car_calibration(calibrations, first, data_start):
+    """The record of the last of the |calibrations| [(ms, fields)] the log wrote before the box data of the file
+    begins (the car still stands then, and the lines after the box connects come in that time), or None. The file
+    begins at |first|; a line of the day before it is the state the car was left in."""
+    lines = [fields for ms, fields in calibrations if ms <= data_start]
+    if not lines or 'car' not in lines[-1]:
         return None
-    fields = dict(FIELD.findall(' ' + lines[-1][1]))
-    if 'car' not in fields:
+    return calibration_record(first, lines[-1])
+
+
+def box_calibration(calibrations, box, ms):
+    """The fields of the CALIBRATION line the car of |box| has when the box is heard at |ms|: the line written when
+    it connects, a moment after, else the last one before."""
+    mine = [(c_ms, fields) for c_ms, fields in calibrations if fields.get('car') == box]
+    after = [fields for c_ms, fields in mine if 0 <= c_ms - ms <= BOX_CALIBRATION_MS]
+    before = [fields for c_ms, fields in mine if c_ms < ms]
+    return after[0] if after else before[-1] if before else None
+
+
+class Source:
+    """What the input of a day is made from, whether the logs or the database have it: the TRIP lines as dictionaries
+    of the fields the input takes (the text of the log, with the time as ms of the day), and
+    - started: when the application was started;
+    - actions: what the application and the user did, [(ms, order at the same time, the record, done by the user)];
+    - routes: [(ms, the points the user asked a route through or None, the route is followed or closed)];
+    - restores: where the application started anew has found the car it kept, [(ms, the kept car as it was written)];
+    - gyro_lines: [(ms, [(rotation of the part, the speed of the car, what the lost lines had) for 5 parts])];
+    - accel_lines: [(ms, [(h1, h2, up, jolt) of 5 parts as numbers])];
+    - gps_signals: when the state of GPS changed;
+    - boxes: [(ms, box id)] heard;
+    - gps_switches: when the user switched GPS off or on, [(ms, 'set', switched off)]; the text log has more:
+      (ms, 'other', None) for a line of the switch that tells nothing and (ms, 'ignoring', None) for GPS that was
+      ignored while it was off;
+    - calibrations: [(ms, the key=value of a CALIBRATION line)]."""
+
+    def __init__(self, trips):
+        self.trips = trips
+        self.started = []
+        self.actions = []
+        self.routes = []
+        self.restores = []
+        self.gyro_lines = []
+        self.accel_lines = []
+        self.gps_signals = []
+        self.boxes = []
+        self.gps_switches = []
+        self.calibrations = []
+        self.total_before = None
+        self.notes = []
+
+    def add_gyro(self, ms, total, deltas, speeds):
+        """A GYRO line: the total rotation since the start and the rotation and the speed of its 5 parts."""
+        if len(deltas) != 5 or len(speeds) != 5:
+            return
+        # The parts are rounded to 0.01 degrees and the total is not: what the rounding has lost in a second
+        # is given back, so the heading doesn't drift over an hour.
+        if self.gyro_lines and 900 <= ms - self.gyro_lines[-1][0] <= 1300 and self.total_before is not None:
+            lost = total - self.total_before - sum(deltas)
+            if abs(lost) <= 0.2:
+                deltas = [d + lost / 5 for d in deltas]
+        # What the car has rotated since the previous line, if a line between them is lost.
+        between = total - sum(deltas) - self.total_before if self.total_before is not None else 0
+        self.total_before = total
+        self.gyro_lines.append((ms, [(d, v, between if i == 0 else 0) for i, (d, v) in enumerate(zip(deltas, speeds))]))
+
+
+def accel_value(text):
+    try:
+        h1, h2, up, jolt = [float(v) for v in text.split(',')]
+    except ValueError:
         return None
-    parts = ['car=' + fields['car']] + ['%s=%s' % (k, fields[k]) for k in CALIBRATION_KEYS if k in fields]
-    return 'K %d %s' % (first, ' '.join(parts))
+    return round(h1 * 1000), round(h2 * 1000), round(up * 1000), round(jolt * 1000)
 
 
-def make_input(args):
-    trips, others, started = read(args.logs, args.day)
-    start = parse_clock(args.start) if args.start else 0
-    end = parse_clock(args.end) if args.end else 86_400_000
-
-    gyro_lines = []
-    accel_lines = []
-    # What the application and the user did: (ms, order at the same time, the record, done by the user).
-    actions = [(ms, 0, 'S %d 2' % ms, False) for ms in started]
-    total_before = None
+def collect_text(trips, others, started):
+    """The Source of the lines read() has given."""
+    src = Source(trips)
+    src.started = started
+    actions = src.actions
+    actions.extend((ms, 0, 'S %d 2' % ms, False) for ms in started)
+    accel_lines = src.accel_lines
     by_itself_ms = None
-    # The routes: (ms, the points the user asked a route through or None, the route is followed or closed).
-    routes = []
+    routes = src.routes
     asked_ms = None
-    # Where the application started anew has found the car it kept: (ms, the kept car as it was written).
-    restores = []
+    restores = src.restores
     for ms, text, function in others:
         if text.startswith('GYRO '):
             parts = text.split()
-            deltas = [float(p) for p in parts[2:7]]
-            speeds = [int(p) for p in parts[7:12]]
-            if len(deltas) != 5 or len(speeds) != 5:
-                continue
-            # The parts are rounded to 0.01 degrees and the total is not: what the rounding has lost in a second
-            # is given back, so the heading doesn't drift over an hour.
-            total = float(parts[1])
-            if gyro_lines and 900 <= ms - gyro_lines[-1][0] <= 1300 and total_before is not None:
-                lost = total - total_before - sum(deltas)
-                if abs(lost) <= 0.2:
-                    deltas = [d + lost / 5 for d in deltas]
-            # What the car has rotated since the previous line, if a line between them is lost.
-            between = total - sum(deltas) - total_before if total_before is not None else 0
-            total_before = total
-            gyro_lines.append((ms, [(d, v, between if i == 0 else 0) for i, (d, v) in enumerate(zip(deltas, speeds))]))
+            src.add_gyro(ms, float(parts[1]), [float(p) for p in parts[2:7]], [int(p) for p in parts[7:12]])
         elif text.startswith('ACCB_BEFORE '):
             parts = text.split()
-            accel_lines.append((ms - int(parts[1]) * 1000, parts[2:7]))
+            accel_lines.append((ms - int(parts[1]) * 1000, [accel_value(v) for v in parts[2:7]]))
         elif text.startswith('ACCB '):
-            accel_lines.append((ms, text.split()[1:6]))
+            accel_lines.append((ms, [accel_value(v) for v in text.split()[1:6]]))
         elif function == 'Start' and text == 'Start':
             actions.append((ms, 1, 'S %d 1' % ms, False))
         elif function == 'Stop' and text == 'Stop':
@@ -458,8 +518,14 @@ def make_input(args):
             actions.append((ms, 2, 'L %d %s %s' % (ms, text.split()[2], lost), False))
         elif function == 'OnInfo' and BOX_INFO.match(text):
             actions.append((ms, 2, 'I %d %s' % (ms, BOX_INFO.match(text).group(1)), False))
+            src.boxes.append((ms, BOX_INFO.match(text).group(1)))
         elif function == 'SetGpsDisabled' and GPS_OFF.match(text):
             actions.append((ms, 3, 'X %d %s' % (ms, GPS_OFF.match(text).group(1)), False))
+            src.gps_switches.append((ms, 'set', GPS_OFF.match(text).group(1) == '1'))
+        elif function == 'SetGpsDisabled':
+            src.gps_switches.append((ms, 'other', None))
+        elif text.startswith('GPS is disabled, ignoring'):
+            src.gps_switches.append((ms, 'ignoring', None))
         elif text.startswith('Entering the manual mode') or text.startswith('GPS is trusted again'):
             by_itself_ms = ms
         elif function == 'SetManualMode' and MANUAL.match(text):
@@ -498,6 +564,26 @@ def make_input(args):
             asked_ms = None
         elif function == 'EnableFollowMode' and text.split()[-1] in ('OnRoute', 'RouteNotStarted'):
             routes.append((ms, None, True))
+    # What the log tells about GPS and the car, besides the actions above.
+    for ms, text, function in others:
+        if text.startswith('GPS signal '):
+            src.gps_signals.append(ms)
+        elif text.startswith('CALIBRATION '):
+            src.calibrations.append((ms, dict(FIELD.findall(' ' + text))))
+    return src
+
+
+def make_input(args):
+    trips, others, started = read(args.logs, args.day)
+    build_input(args, collect_text(trips, others, started))
+
+
+def build_input(args, src):
+    """Writes the input file of args.day, args.output, made from the Source |src|."""
+    trips, started, actions, routes, restores = src.trips, src.started, src.actions, src.routes, src.restores
+    gyro_lines, accel_lines = src.gyro_lines, src.accel_lines
+    start = parse_clock(args.start) if args.start else 0
+    end = parse_clock(args.end) if args.end else 86_400_000
     if args.no_route:
         routes = []
     for ms, points, follow in routes:
@@ -518,7 +604,7 @@ def make_input(args):
     # The last GPS position given and the number of the TRIP line it is from.
     last_fix = None
     # GPS changed or the application started anew while the car stood: GPS did not go on as it was.
-    breaks = sorted([ms for ms, text, _ in others if text.startswith('GPS signal ')] + started)
+    breaks = sorted(src.gps_signals + started)
     for k, f in enumerate(trips):
         value = f.get('gps')
         if not value or f.get('spoofed') == '1':
@@ -561,15 +647,8 @@ def make_input(args):
         actions.append((at, 4, 'G %d %s' % (round(at), rest), False))
     accel_lines.sort(key=lambda x: x[0])
 
-    def accel_value(text):
-        try:
-            h1, h2, up, jolt = [float(v) for v in text.split(',')]
-        except ValueError:
-            return None
-        return round(h1 * 1000), round(h2 * 1000), round(up * 1000), round(jolt * 1000)
-
     gyro = slices_of(gyro_lines, lambda v: v)
-    accel = slices_of(accel_lines, accel_value)
+    accel = slices_of(accel_lines, lambda v: v)
     accel_times = [a[0] for a in accel]
     trip_times = [f['ms'] for f in trips]
     # The car kept is given with the start that has found it, as old as the first trip line after it tells.
@@ -672,11 +751,11 @@ def make_input(args):
         if first <= ms <= end and not (by_user and args.no_taps):
             records.append((ms, order, text))
 
-    calibration = car_calibration(others, first, data_start)
+    calibration = car_calibration(src.calibrations, first, data_start)
     if calibration:
         # Before the start of the application: the engine reads it from the storage when it is made.
         records.append((first, -5, calibration))
-    args.calibration_source = 'log %s' % calibration.split()[2][len('car='):] if calibration else 'settings'
+    cars = [calibration.split()[2][len('car='):]] if calibration else []
     # What the navigation was like when the file begins, unless the application is started right then.
     if not any(first <= ms <= first + 10_000 for ms in started):
         i = min(bisect.bisect_left(trip_times, first), len(trips) - 1)
@@ -698,19 +777,18 @@ def make_input(args):
             lost = [r[2].split()[-1] for r in actions if r[2].startswith('L ') and r[0] <= first]
             records.append((first, -3, 'L %d CONNECTED %s' % (first, lost[-1] if lost else '0')))
             # The box the application has heard before the file begins.
-            box = [BOX_INFO.match(text).group(1) for ms, text, function in others
-                   if function == 'OnInfo' and ms <= first and BOX_INFO.match(text)]
+            box = [id_ for ms, id_ in src.boxes if ms <= first]
             if box:
                 records.append((first, -3, 'I %d %s' % (first, box[-1])))
         # GPS switched off stays so: since the choice is kept after a restart too. On October 19 it was switched off
         # the day before, and the first GPS position came minutes after the file begins.
         disabled = None
-        for ms, text, function in others:
-            if function == 'SetGpsDisabled' and ms <= first and GPS_OFF.match(text):
-                disabled = GPS_OFF.match(text).group(1) == '1'
-            elif disabled is None and ms >= first and function == 'SetGpsDisabled':
+        for ms, kind, switched in src.gps_switches:
+            if kind == 'set' and ms <= first:
+                disabled = switched
+            elif disabled is None and ms >= first and kind in ('set', 'other'):
                 break
-            elif disabled is None and ms >= first and text.startswith('GPS is disabled, ignoring'):
+            elif disabled is None and ms >= first and kind == 'ignoring':
                 disabled = True
         if disabled:
             records.append((first, -2, 'X %d 1' % first))
@@ -737,6 +815,19 @@ def make_input(args):
             if followed:
                 records.append((first, 1, 'F %d 1' % first))
 
+    # A day driven with two boxes: the car of each box learned its own values, they are taken before its I record.
+    for ms, order, text in sorted((r for r in records if r[2].startswith('I ')), key=lambda r: (r[0], r[1])):
+        box = text.split()[2]
+        if cars and box != cars[-1]:
+            fields = box_calibration(src.calibrations, box, ms)
+            if fields:
+                records.append((ms, order - 0.5, calibration_record(ms, fields)))
+                cars.append(box)
+        elif not cars:
+            cars.append(box)
+    with_log = [r[2].split()[2][len('car='):] for r in records if r[2].startswith('K ')]
+    args.calibration_source = 'log %s' % ','.join(dict.fromkeys(with_log)) if with_log else 'settings'
+
     records.sort(key=lambda r: (r[0], r[1]))
     with open(args.output, 'w', encoding='ascii', newline='\n') as f:
         f.write('D %s%s\n' % (args.day, ' fresh' if getattr(args, 'fresh', False) else ''))
@@ -747,6 +838,161 @@ def make_input(args):
           'GPS switched %d, manual mode %d, starts %d, routes asked for %d' % (
               args.output, kinds['B'] * SLICE_MS / 3.6e6, kinds['J'], kinds['G'], kinds['T'], kinds['R'], kinds['P'],
               kinds['M'], kinds['X'], kinds['A'], kinds['S'], kinds['N']))
+
+
+def fix_text(fix):
+    """The "lat,lon/accuracy/km/h/course/age/accuracy of the course" of a fix row, as the log writes it."""
+    def value(v):
+        return '-' if v is None else repr(v)
+    return '%r,%r/%s/%s/%s/%s/%s' % (fix['lat'], fix['lon'], value(fix['acc_m']), value(fix['kmh']),
+                                     value(fix['bearing']), value(fix['age_s']), value(fix['bearing_acc_deg']))
+
+
+def collect_db(path, day):
+    """The Source of the day |day| (MM-DD) of the database |path| of a phone-day (nogps_db.py): the tables and the
+    keys of the lines, no sentence but the ones of ble_state, box_info and restore_car, which have no keys. The time of
+    a row is UTC; the day and the ms of the day are the phone's local ones, by the offset its logs tell. The rows
+    of a line that two files of the day have both are one."""
+    conn = nogps_db.open_db(path)
+    with contextlib.closing(conn):
+        date = conn.execute('SELECT MIN(day) FROM file').fetchone()[0]
+        if date is None or date[5:] != day:
+            raise ValueError('%s is not of the day %s' % (path, day))
+        offset = nogps_db.utc_offset_ms(date, [(r['name'], r['header_ms']) for r in conn.execute(
+            'SELECT name, header_ms FROM file')])
+        if offset is None:
+            raise ValueError('%s: no file of the day tells the local time of the phone' % path)
+        midnight = nogps_db.local_ms(date, '000000') - offset
+
+        def local(ms):
+            return ms - midnight if 0 <= ms - midnight < DAY_MS else None
+
+        fixes = {(r['ms'], r['kind']): r for r in conn.execute(
+            'SELECT DISTINCT ms, kind, lat, lon, acc_m, kmh, bearing, bearing_acc_deg, age_s FROM fix')}
+        trips = []
+        for r in conn.execute('SELECT DISTINCT ms, src, lat, lon, speed_kmh, mark_age_s, hdg, hdg_src, spoofed, road, '
+                              'link, box_flags FROM sample ORDER BY ms'):
+            ms = local(r['ms'])
+            if ms is None:
+                continue
+            fields = {'ms': ms, 'src': r['src'], 'bf': '%X' % (r['box_flags'] or 0)}
+            for key, column in (('speed', 'speed_kmh'), ('spoofed', 'spoofed'), ('road', 'road'), ('link', 'link')):
+                if r[column] is not None:
+                    fields[key] = str(r[column])
+            if r['lat'] is not None:
+                fields['pos'] = '%r,%r' % (r['lat'], r['lon'])
+            if r['mark_age_s'] is not None:
+                fields['markAge'] = repr(r['mark_age_s'])
+            if r['hdg_src'] is not None:
+                fields['hdg'] = '%s/%s' % ('-' if r['hdg'] is None else repr(r['hdg']), r['hdg_src'])
+            for kind in ('gps', 'fused'):
+                if (r['ms'], kind) in fixes:
+                    fields[kind] = fix_text(fixes[r['ms'], kind])
+            trips.append(fields)
+        src = Source(trips)
+
+        sensors = collections.defaultdict(dict)
+        for r in conn.execute("SELECT DISTINCT kind, ms, slice, v1, v2, v3, v4 FROM sensor "
+                              "WHERE kind IN ('gyro', 'accb') ORDER BY ms, slice"):
+            if local(r['ms']) is not None:
+                sensors[r['kind'], local(r['ms'])][r['slice']] = r
+        for (kind, ms), parts in sorted(sensors.items(), key=lambda item: item[0][1]):
+            rows = [parts[i] for i in range(5) if i in parts]
+            if len(rows) != 5:
+                continue
+            if kind == 'gyro':
+                src.add_gyro(ms, rows[0]['v3'], [r['v1'] for r in rows], [int(r['v2']) for r in rows])
+            else:
+                src.accel_lines.append((ms, [tuple(round(r[v] * 1000) for v in ('v1', 'v2', 'v3', 'v4'))
+                                             for r in rows]))
+
+        followed = False
+        for r in conn.execute('SELECT DISTINCT ms, kind, payload, text FROM action ORDER BY ms'):
+            ms = local(r['ms'])
+            if ms is None:
+                continue
+            keys = json.loads(r['payload'])
+            kind, text = r['kind'], r['text']
+            if kind == 'start':
+                if keys.get('launch'):
+                    src.started.append(ms)
+                    src.actions.append((ms, 0, 'S %d 2' % ms, False))
+                src.actions.append((ms, 1, 'S %d 1' % ms, False))
+            elif kind == 'stop':
+                src.actions.append((ms, 1, 'S %d 0' % ms, False))
+            elif kind == 'ble_state':
+                lost = '1' if text.endswith('bond lost = 1') else '0'
+                src.actions.append((ms, 2, 'L %d %s %s' % (ms, text.split()[2], lost), False))
+            elif kind == 'box_info':
+                src.actions.append((ms, 2, 'I %d %s' % (ms, BOX_INFO.match(text).group(1)), False))
+                src.boxes.append((ms, BOX_INFO.match(text).group(1)))
+            elif kind == 'gps_off':
+                src.actions.append((ms, 3, 'X %d %s' % (ms, keys['disabled']), False))
+                src.gps_switches.append((ms, 'set', keys['disabled'] == '1'))
+            elif kind == 'manual':
+                # The navigation turns the manual mode on and off by itself too, and does it again here.
+                if keys['by'] not in ('core', 'gps_back'):
+                    src.actions.append((ms, 3, 'A %d %s' % (ms, keys['enabled']), False))
+            elif kind == 'tap':
+                src.actions.append((ms, 6, 'T %d %s %s' % (ms, keys['tap_lat'], keys['tap_lon']), True))
+                src.actions.append((ms, 6, 'H %d %s' % (ms, keys['bearing']), True))
+            elif kind == 'restore_car':
+                src.restores.append((ms, text.split(' = ', 1)[1].split(',')))
+            elif kind == 'reverse':
+                src.actions.append((ms, 6, 'R %d' % ms, True))
+            elif kind == 'switch_mark':
+                src.actions.append((ms, 6, 'W %d' % ms, True))
+            elif kind == 'shift':
+                src.actions.append((ms, 6, 'M %d %s' % (ms, keys['m']), True))
+            elif kind == 'route':
+                # A route the user asks for is built, a route the car has left is rebuilt: the latter is done again by
+                # the route of the trip driven again.
+                state = text.split()[3]
+                if state == 'RouteBuilding':
+                    followed = False
+                    if 'points' in keys:
+                        src.routes.append((ms, [tuple(p.split(',')) for p in keys['points'].split(';')], False))
+                elif state == 'NoValidRoute':
+                    src.routes.append((ms, None, False))
+            elif kind == 'route_follow' and not followed and text.endswith(' was RouteNotStarted'):
+                # The user starts to follow the route; the rebuilt one is followed again by itself.
+                followed = True
+                src.routes.append((ms, None, True))
+
+        links = conn.execute("SELECT COUNT(*) FROM sample WHERE link LIKE '%/CONNECTED'").fetchone()[0]
+        if links and not conn.execute("SELECT COUNT(*) FROM action WHERE kind = 'ble_state'").fetchone()[0]:
+            src.notes.append('%s has a box connected and no ble_state: the build of the log did not tag the box lines, '
+                             'the day is driven without the box' % path)
+        src.gps_signals = [local(r['ms']) for r in conn.execute(
+            "SELECT DISTINCT ms FROM event WHERE name = 'gps_signal' ORDER BY ms") if local(r['ms']) is not None]
+        for r in conn.execute('SELECT DISTINCT ms, car, scale, tbl, rough, factor, lag, accel FROM calibration '
+                              'ORDER BY ms'):
+            if local(r['ms']) is None:
+                continue
+            fields = {'car': r['car'] or '-'}
+            for key, column in (('scale', 'scale'), ('table', 'tbl'), ('rough', 'rough'), ('factor', 'factor'),
+                                ('lag', 'lag'), ('accel', 'accel')):
+                if r[column] is not None:
+                    fields[key] = str(r[column])
+            src.calibrations.append((local(r['ms']), fields))
+    return src
+
+
+def db_of(folder, phone, logs, day):
+    """The database of |day| (MM-DD) of |phone| in |folder|, as `nogps_logs.py import` writes it: the day folder of
+    the logs tells the date."""
+    date = dates_of(logs).get(day)
+    if not date:
+        raise ValueError('the day %s is not in a day folder of the logs, the database has no name' % day)
+    return os.path.join(folder, nogps_db.db_name(phone, date))
+
+
+def make_input_db(args, path):
+    """make_input() from the database |path| of the phone-day instead of the text logs."""
+    src = collect_db(path, args.day)
+    for note in src.notes:
+        print('note:', note, file=sys.stderr)
+    build_input(args, src)
 
 
 def meters(a, b):
@@ -949,7 +1195,13 @@ def run_day(args, day):
     day_args = argparse.Namespace(logs=args.logs, day=day, start=args.start, end=args.end, output=base + '-in.txt',
                                   no_taps=args.no_taps, no_route=args.no_route, fresh=args.fresh)
     with contextlib.redirect_stdout(io.StringIO()):
-        make_input(day_args)
+        if getattr(args, 'db', None):
+            try:
+                make_input_db(day_args, db_of(args.db, args.phone, args.logs, day))
+            except (ValueError, OSError) as e:
+                return day, None, str(e), None
+        else:
+            make_input(day_args)
     source = getattr(day_args, 'calibration_source', None)
     if not os.path.exists(day_args.output):
         return day, None, 'no box data', source
@@ -1039,6 +1291,8 @@ def run(args):
     print('driven in %.0f s, the files are in %s' % (time.monotonic() - started, args.output))
 
 
+DB_HELP = ('the folder of the databases of nogps_logs.py import: the input is made from them, the tables and the keys, '
+           'and not from the text of the logs, which still tell the maps and the trip to compare with')
 LOGS_HELP = 'the trip logs of the application: files or a folder of them, logs or logs/<phone>'
 
 
@@ -1063,6 +1317,7 @@ def main():
     sub.add_argument('--no-route', action='store_true', help='without the routes the user asked for')
     sub.add_argument('--fresh', action='store_true', help='drive the trips as the first ones: no speed scale or '
                                                           'tables from the settings')
+    sub.add_argument('--db', help=DB_HELP)
     sub.add_argument('--any-maps', action='store_true', help='drive a day logged on maps of another version')
     sub.add_argument('--change', type=float, default=15, help='meters that count as a change')
     for name in ('input', 'compare'):
@@ -1076,6 +1331,7 @@ def main():
             sub.add_argument('--no-taps', action='store_true', help='only the mark every trip starts with')
             sub.add_argument('--no-route', action='store_true', help='without the routes the user asked for')
             sub.add_argument('--fresh', action='store_true', help='drive the trip as the first one')
+            sub.add_argument('--db', help=DB_HELP)
         else:
             sub.add_argument('--replay', required=True, help='nogps-replay-out.txt of the application')
             sub.add_argument('--change', type=float, default=15, help='meters that count as a change')
@@ -1097,12 +1353,19 @@ def main():
         elif args.command == 'run':
             print('phone', phone)
             phone_args.output = os.path.join(args.output, phone)
+            phone_args.phone = phone
             run(phone_args)
         elif args.command == 'input':
             if len(by_phone) > 1:
                 stem, ext = os.path.splitext(args.output)
                 phone_args.output = '%s-%s%s' % (stem, phone, ext)
-            make_input(phone_args)
+            if args.db:
+                try:
+                    make_input_db(phone_args, db_of(args.db, phone, paths, args.day))
+                except (ValueError, OSError) as e:
+                    parser.error(str(e))
+            else:
+                make_input(phone_args)
         else:
             compare(phone_args)
 
