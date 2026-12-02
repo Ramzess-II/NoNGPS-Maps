@@ -235,6 +235,31 @@ class ReplayInputTest(unittest.TestCase):
         src = nogps_replay.collect_db(databases, '11-23')
         self.assertEqual(len(src.gps_signals), 2)
 
+    def test_a_day_folder_that_cannot_tell_the_offset_borrows_the_one_of_the_day_before(self):
+        day22 = nogps_db.local_ms(DAY, '000000') - OFFSET_MS
+        prefix = '11-%d %s (main) I/OMcore: nogps/engine.cpp:1 %s(): '
+        trip = ('TRIP ms=%d src=INERTIAL pos=48.410000,35.070000 acc=10 bear=90 age=0.1 spoofed=0 gpsst=GOOD '
+                'speed=36 link=BLE/CONNECTED bf=17 markAge=3.5 hdg=90/GYRO road=1')
+        # The 23rd holds only the continued file, named by the start of the trip on the 22nd: its name and its ms
+        # are far apart, so that day alone tells no offset.
+        for date, name, start, ms in ((22, '233000', '23:30:00.000', day22 + at('23:30:00.000')),
+                                      (23, '233000', '23:30:00.000', day22 + 86400000)):
+            header = ('LOGFMT 2 ms=%d phone=Pixel_7-a3f9 trip=%s app=2026.11.22-3-Google build=26112203 '
+                      'commit=abcdef12 om=2026.10.27-10' % (ms, name))
+            lines = [header]
+            if date == 23:
+                lines.append((prefix % (23, '00:00:02.500', 'LogTrip')) + trip % (day22 + 86400000 + 2500))
+            folder = os.path.join(self.dir.name, 'logs/Pixel_7-a3f9/2026-11-%d' % date)
+            os.makedirs(folder)
+            with open(os.path.join(folder, name + '.log'), 'w', encoding='utf-8') as f:
+                f.write('\n'.join(lines) + '\n')
+        nogps_db.import_tree([os.path.join(self.dir.name, 'logs')], os.path.join(self.dir.name, 'db'))
+        path = os.path.join(self.dir.name, 'logs/Pixel_7-a3f9/2026-11-23/233000.log')
+        for day in ('11-23',):
+            databases = nogps_replay.db_of(os.path.join(self.dir.name, 'db'), 'Pixel_7-a3f9', [path], day)
+            src = nogps_replay.collect_db(databases, day)
+            self.assertEqual([t['ms'] for t in src.trips], [at('00:00:02.500')])
+
     def test_a_day_of_another_date_is_refused(self):
         self.write_log(make_log())
         ((db, _),) = nogps_db.import_tree([os.path.join(self.dir.name, 'logs')], os.path.join(self.dir.name, 'db'))

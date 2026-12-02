@@ -856,13 +856,27 @@ def collect_db(paths, day):
     have no keys. The time of a row is UTC; the day and the ms of the day are the phone's local ones, by the offset
     its logs tell. The rows of a line that two files of the day have both are one."""
     src = Source([])
-    for path in paths:
-        add_db(src, path, day)
+    offsets = [db_offset(path) for path in paths]
+    known = next((o for o in offsets if o is not None), None)
+    if known is None:
+        raise ValueError('no file of the days %s tells the local time of the phone' % ', '.join(paths))
+    for path, offset in zip(paths, offsets):
+        add_db(src, path, day, known if offset is None else offset)
     return src
 
 
-def add_db(src, path, day):
-    """The rows of the day |day| of the database |path| into |src|."""
+def db_offset(path):
+    """The offset of the phone's local time from UTC by the logs of the database |path|, None when none tells it: a
+    day folder that only holds the after-midnight part of a trip has no log named by its start."""
+    conn = nogps_db.open_db(path)
+    with contextlib.closing(conn):
+        return nogps_db.utc_offset_ms(conn.execute('SELECT MIN(day) FROM file').fetchone()[0],
+                                      [(r['name'], r['header_ms']) for r in conn.execute(
+                                          'SELECT name, header_ms FROM file')])
+
+
+def add_db(src, path, day, offset):
+    """The rows of the day |day| of the database |path| into |src|, by the phone's UTC |offset| in ms."""
     conn = nogps_db.open_db(path)
     with contextlib.closing(conn):
         date = conn.execute('SELECT MIN(day) FROM file').fetchone()[0]
@@ -870,11 +884,6 @@ def add_db(src, path, day):
             date = (datetime.date.fromisoformat(date) + datetime.timedelta(days=1)).isoformat()
         if date is None or date[5:] != day:
             raise ValueError('%s is not of the day %s' % (path, day))
-        offset = nogps_db.utc_offset_ms(conn.execute('SELECT MIN(day) FROM file').fetchone()[0],
-                                        [(r['name'], r['header_ms']) for r in conn.execute(
-                                            'SELECT name, header_ms FROM file')])
-        if offset is None:
-            raise ValueError('%s: no file of the day tells the local time of the phone' % path)
         midnight = nogps_db.local_ms(date, '000000') - offset
 
         def local(ms):
