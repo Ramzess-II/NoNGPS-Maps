@@ -1929,6 +1929,36 @@ void Engine::SetGpsDisabled(bool disabled)
   SetGpsDisabled(disabled, "user");
 }
 
+void Engine::ShareRoute(PeerRouteState const & state)
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+  if (auto * box = GetBox())
+    box->SendPeerRoute(state);
+}
+
+bool Engine::IsRouteShared() const
+{
+  return m_storage.Get<bool>(Storage::kShareRoute, true);
+}
+
+void Engine::SetRouteShared(bool shared)
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+  LOG(LINFO, (LogHead(m_clock, "ACTION", "route_share"), "shared=" + std::to_string(shared)));
+  m_storage.Set(Storage::kShareRoute, shared);
+  if (auto * box = GetBox())
+    box->SyncPeerRoute();
+}
+
+void Engine::OnPeerRoute(PeerRouteState const & state, std::string const & senderName)
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+  if (!m_active)
+    return;
+  LOG(LINFO, (LogHead(m_clock, "ACTION", "route_peer"), "from=" + senderName, DebugPrint(state)));
+  m_delegate.OnPeerRoute(state, senderName);
+}
+
 void Engine::LogRouteAction(std::string_view name, std::string const & sentence) const
 {
   CHECK_THREAD_CHECKER(m_threadChecker, ());

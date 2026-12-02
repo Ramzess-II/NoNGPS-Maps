@@ -416,6 +416,16 @@ public:
   /// Ignores GPS as if it were jammed: the user drives by the sensor box where GPS works. It is kept after a
   /// restart, the map shows the choice.
   void SetGpsDisabled(bool disabled);
+
+  /// The user has changed the route on this phone (set, edited, started or ended it): the other phone on the box gets
+  /// the state, see PeerRoute. A route that the platform builds again, a stop that is passed, an arrival and a route
+  /// restored at launch are not changes of the user. Nothing is sent without another phone on the box, with the switch
+  /// off or while the platform takes a state of the other phone, see Delegate::OnPeerRoute().
+  void ShareRoute(PeerRouteState const & state);
+  /// The switch "Share the route", on by default. Off, this phone neither sends nor applies routes: the shared place
+  /// is not affected.
+  bool IsRouteShared() const;
+  void SetRouteShared(bool shared);
   /// "ACTION |name| ms=<unix ms> |sentence|" in the trip log: what the routing of the user does, written with the
   /// clock of the engine as the routing library can't reach it. See RoutingManager::SetRouteLogListener().
   void LogRouteAction(std::string_view name, std::string const & sentence) const;
@@ -530,6 +540,8 @@ private:
   void OnBoxLink(bool linked);
   void OnSprint(SprintTimer::Result const & result) override;
   void OnPeerPlace(PeerPlace const & place) override;
+  void OnPeerRoute(PeerRouteState const & state, std::string const & senderName) override;
+  bool IsPeerRouteShared() const override { return IsRouteShared(); }
   void OnJolt(double joltMs2, int speedKmh) override;
 
   static PositionSource SourceOf(Fix const & fix);

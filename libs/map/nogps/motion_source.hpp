@@ -10,6 +10,7 @@
 namespace nogps
 {
 struct PeerPlace;
+struct PeerRouteState;
 
 /// What the sensor box knows about the car besides its speed. The box asks the car for the engine speed and
 /// ELM327 for the voltage only while the car stands, not to delay the speed. -1 is unknown.
@@ -133,6 +134,12 @@ public:
 
     /// The other phone on the box has sent its place, carried to now, see PeerSync.
     virtual void OnPeerPlace(PeerPlace const & /* place */) {}
+
+    /// The other phone on the box has changed the route, and all of its state has come, see PeerRoute. `senderName`
+    /// is the name of the other phone, empty if the box doesn't tell it.
+    virtual void OnPeerRoute(PeerRouteState const & /* state */, std::string const & /* senderName */) {}
+    /// The switch "Share the route" is on: with it off this phone neither sends nor takes routes.
+    virtual bool IsPeerRouteShared() const { return true; }
   };
 
   virtual ~MotionSource() = default;

@@ -7275,14 +7275,14 @@ public:
     Relay(m_follower, m_leader, m_followerRelayed);
   }
 
-  /// What the phone has sent with PEER: the payload.
+  /// What the phone has sent with PEER: the payload of its places, not of its routes (the kind of one is two letters).
   static std::vector<std::string> Sent(Env const & env)
   {
     std::vector<std::string> payloads;
     for (auto const & line : env.m_delegate.m_esp32BleSent)
     {
       auto const fields = esp32::Parse(line);
-      if (!fields || fields->size() < 4 || (*fields)[2] != "PEER")
+      if (!fields || fields->size() < 4 || (*fields)[2] != "PEER" || (*fields)[3].size() != 1)
         continue;
       std::string payload = (*fields)[3];
       for (size_t i = 4; i < fields->size(); ++i)
@@ -7336,6 +7336,44 @@ UNIT_TEST(NoGps_Engine_PeerRolesFollowTheBox)
   phones.m_follower.m_engine.OnEsp32BleBytes(BoxLine("NGE,1,5,100,I,PHONE_LOST,BC:D0:74:A9:71:92"));
   phones.AnswerList(phones.m_follower, "Pixel 8", "iPhone", true);
   TEST_EQUAL(phones.m_follower.m_engine.GetStatus().m_peerRole, PeerRole::Leading, ());
+}
+
+UNIT_TEST(NoGps_Engine_PeerRouteReachesTheOtherPhone)
+{
+  TwoPhones phones;
+  auto & leader = phones.m_leader;
+  auto & follower = phones.m_follower;
+  TEST(leader.m_engine.IsRouteShared(), ());
+  phones.Drive(500, 0, 0);
+
+  PeerRouteState route;
+  route.m_mode = RouteMode::Navigating;
+  route.m_points = {{{50.45, 30.52}, "Київ"}, {{50.0, 36.25}, "Харків"}};
+  leader.m_engine.ShareRoute(route);
+  phones.Drive(2000, 0, 0);
+  TEST_EQUAL(follower.m_delegate.m_peerRoutes.size(), 1, ());
+  TEST(follower.m_delegate.m_peerRoutes[0].first == route, ());
+  TEST_EQUAL(follower.m_delegate.m_peerRoutes[0].second, "Pixel 8", ());
+  // Nothing of it comes back to the one that sent it.
+  TEST(leader.m_delegate.m_peerRoutes.empty(), ());
+
+  // The other one answers with a route of its own: either phone changes it.
+  PeerRouteState back;
+  back.m_mode = RouteMode::Ended;
+  follower.m_engine.ShareRoute(back);
+  phones.Drive(2000, 0, 0);
+  TEST_EQUAL(leader.m_delegate.m_peerRoutes.size(), 1, ());
+  TEST(leader.m_delegate.m_peerRoutes[0].first == back, ());
+
+  // The switch is off on a phone: it takes nothing and sends nothing, and the switch is kept.
+  follower.m_engine.SetRouteShared(false);
+  TEST(!follower.m_engine.IsRouteShared(), ());
+  leader.m_engine.ShareRoute(route);
+  phones.Drive(10'000, 0, 0);
+  TEST_EQUAL(follower.m_delegate.m_peerRoutes.size(), 1, ());
+  follower.m_engine.ShareRoute(route);
+  phones.Drive(5000, 0, 0);
+  TEST_EQUAL(leader.m_delegate.m_peerRoutes.size(), 1, ());
 }
 
 UNIT_TEST(NoGps_Engine_PeerNothingForAPhoneAlone)

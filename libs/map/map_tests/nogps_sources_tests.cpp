@@ -44,7 +44,14 @@ public:
   void OnThisPhoneRemoved() override { ++m_thisPhoneRemoved; }
   void OnBoxRefused() override { ++m_boxRefused; }
   void OnBoxFactoryReset(std::string const & error) override { m_factoryResets.push_back(error); }
+  void OnPeerRoute(PeerRouteState const & state, std::string const & senderName) override
+  {
+    m_peerRoutes.emplace_back(state, senderName);
+  }
+  bool IsPeerRouteShared() const override { return m_routeShared; }
 
+  std::vector<std::pair<PeerRouteState, std::string>> m_peerRoutes;
+  bool m_routeShared = true;
   std::vector<int> m_speeds;
   double m_yawDeg = 0;
   double m_dtSec = 0;
@@ -1176,6 +1183,24 @@ UNIT_TEST(NoGps_Esp32Source_ListsAndForgetsPhones)
 
 namespace
 {
+// The route messages this phone has sent to the other one: what follows "PEER,".
+std::vector<std::string> PeerRouteSent(UpdatedBox const & box)
+{
+  std::vector<std::string> sent;
+  for (auto const & line : box.m_delegate.m_esp32BleSent)
+  {
+    auto const fields = esp32::Parse(line);
+    TEST(fields && fields->size() >= 3, (line));
+    if ((*fields)[2] != "PEER" || fields->size() < 4 || (*fields)[3].size() != 2)
+      continue;
+    std::string payload = (*fields)[3];
+    for (size_t i = 4; i < fields->size(); ++i)
+      payload += "," + (*fields)[i];
+    sent.push_back(payload);
+  }
+  return sent;
+}
+
 size_t CountSent(UpdatedBox const & box, std::string_view command)
 {
   size_t count = 0;
@@ -2343,5 +2368,84 @@ UNIT_TEST(NoGps_Esp32Source_AsksInfoBeforeProof)
   TEST(std::any_of(box.delegate.m_esp32BleSent.begin(), box.delegate.m_esp32BleSent.end(),
                    [](std::string const & line) { return line.find(",INFO*") != std::string::npos; }),
        ());
+}
+
+namespace
+{
+// The box has this phone and a Pixel 8, and this phone changes it: it leads. A data line tells when the box started.
+void ListTwoPhones(PhonesBox & box)
+{
+  TEST_EQUAL(box.LastCommand().second, "BT_LIST", ());
+  box.Accept(",BC:D0:74:A9:71:92|SM-G970F|1794685760|1;D0:56:FB:11:00:88|Pixel 8|1794685760|0,1");
+  box.Line("NGD,1,5,5080,1500,0,0,36,0,17");
+}
+}  // namespace
+
+UNIT_TEST(NoGps_Esp32Source_SharesTheRoute)
+{
+  PhonesBox box;
+  ListTwoPhones(box);
+  // A phone that can reach the other one asks for its revision first.
+  TEST_EQUAL(PeerRouteSent(box), std::vector<std::string>{"RQ,0,0"}, ());
+
+  PeerRouteState route;
+  route.m_mode = RouteMode::Navigating;
+  route.m_points = {{{50.45, 30.52}, "Київ"}, {{50.0, 36.25}, ""}};
+  TEST(box.m_source.SendPeerRoute(route), ());
+  // The lines go one gap apart, the first one a gap after the query.
+  TEST_EQUAL(PeerRouteSent(box).size(), 1, ());
+  for (int i = 0; i < 3; ++i)
+    box.m_clock.Advance(kPeerRouteLineGapMs);
+  auto const sent = PeerRouteSent(box);
+  TEST_EQUAL(sent.size(), 4, ());
+  TEST(sent[1].starts_with("RS,1,"), (sent[1]));
+  TEST(sent[1].ends_with(",0,N,0,2"), (sent[1]));
+  TEST_EQUAL(sent[2], "RP,1,0,504500000,305200000,0JrQuNGX0LI", ());
+  TEST_EQUAL(sent[3], "RP,1,1,500000000,362500000,", ());
+
+  // The other phone has a newer state: it is taken, with its name.
+  int64_t const unixS = box.m_clock.UnixNowMs() / 1000;
+  box.Line("NGX,1,RS,2," + std::to_string(unixS) + ",1,P,0,1");
+  TEST(box.m_listener.m_peerRoutes.empty(), ());
+  box.Line("NGX,1,RP,2,0,501234567,-301234567,0JrQuNGX0LI");
+  TEST_EQUAL(box.m_listener.m_peerRoutes.size(), 1, ());
+  auto const & [state, name] = box.m_listener.m_peerRoutes[0];
+  TEST_EQUAL(name, "Pixel 8", ());
+  TEST(state.m_mode == RouteMode::Planned, ());
+  TEST_EQUAL(state.m_router, 1, ());
+  TEST_EQUAL(state.m_points.size(), 1, ());
+  TEST_EQUAL(state.m_points[0].m_name, "Київ", ());
+
+  // A line that is a place and not a route doesn't reach it.
+  box.Line("NGX,1,A,123456,501234567,-301234567,9050,50,T");
+  TEST_EQUAL(box.m_listener.m_peerRoutes.size(), 1, ());
+}
+
+UNIT_TEST(NoGps_Esp32Source_RouteSwitchAndLink)
+{
+  PhonesBox box;
+  ListTwoPhones(box);
+  box.m_listener.m_routeShared = false;
+  box.m_source.SyncPeerRoute();
+  PeerRouteState route;
+  route.m_mode = RouteMode::Planned;
+  route.m_points = {{{50.0, 36.25}, ""}};
+  size_t const sent = PeerRouteSent(box).size();
+  TEST(!box.m_source.SendPeerRoute(route), ());
+  int64_t const unixS = box.m_clock.UnixNowMs() / 1000;
+  box.Line("NGX,1,RS,9," + std::to_string(unixS) + ",0,P,0,1");
+  box.Line("NGX,1,RP,9,0,501234567,-301234567,");
+  box.m_clock.Advance(5000);
+  TEST(box.m_listener.m_peerRoutes.empty(), ());
+  TEST_EQUAL(PeerRouteSent(box).size(), sent, ());
+
+  // On again: the phones compare revisions. The link is lost: nothing is sent into it.
+  box.m_listener.m_routeShared = true;
+  box.m_source.SyncPeerRoute();
+  TEST_GREATER(PeerRouteSent(box).size(), sent, ());
+  box.m_source.OnBleState(BleState::Searching);
+  size_t const lost = PeerRouteSent(box).size();
+  box.m_clock.Advance(10'000);
+  TEST_EQUAL(PeerRouteSent(box).size(), lost, ());
 }
 }  // namespace nogps_sources_tests

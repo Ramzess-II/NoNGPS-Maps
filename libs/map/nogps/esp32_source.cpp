@@ -34,6 +34,10 @@ Esp32Source::Esp32Source(Delegate & delegate, Scheduler & scheduler, Clock const
   , m_clock(clock)
   , m_listener(listener)
   , m_helloTimer(scheduler)
+  , m_route([this](esp32::PeerRouteMessage const & message)
+{ Send(esp32::PeerRouteCommand(message), m_nextCommandId++); },
+            [this](PeerRouteState const & state) { m_listener.OnPeerRoute(state, GetOtherPhoneName()); })
+  , m_routeTimer(scheduler)
   , m_update(*this, scheduler, clock)
 {}
 
@@ -77,6 +81,8 @@ void Esp32Source::Stop()
   m_boxValues.clear();
   m_hellosWithoutInfo = 0;
   m_peer.Reset();
+  m_route.Reset();
+  m_routeTimer.Stop();
   m_update.Reset();
   ForgetAuth();
   ForgetCarRequests();
@@ -137,6 +143,7 @@ void Esp32Source::SendHello()
     LOG(LWARNING, ("No reply to the removal of", m_forget->m_address));
     m_forget.reset();
   }
+  SyncPeerRoute();
   m_helloTimer.Start(kHelloIntervalMs, [this] { SendHello(); });
 }
 
@@ -330,6 +337,7 @@ bool Esp32Source::OnPhonesReply(esp32::Reply const & reply)
       m_readOnly = !m_phones->m_changesBox;
     else
       LOG(LWARNING, ("The box has not listed its phones, error =", reply.m_error));
+    SyncPeerRoute();
     return true;
   }
   if (m_forget && reply.m_id == m_forget->m_id)
@@ -447,6 +455,7 @@ void Esp32Source::OnBleState(BleState state, bool bondLost, std::string const & 
     m_shakeLogged.clear();
     m_hellosWithoutInfo = 0;
     m_peer.Reset();
+    SyncPeerRoute();
     m_update.OnLinkLost();
     ForgetCarRequests();
     // The reply is lost with the link: the car is not known to be forgotten.
@@ -538,6 +547,11 @@ void Esp32Source::OnLine(std::string_view text)
   if (auto const reply = esp32::ParseReply(*fields))
   {
     OnReply(*reply);
+    return;
+  }
+  if (auto const route = esp32::ParsePeerRoute(*fields))
+  {
+    OnPeerRoute(*route);
     return;
   }
   if (auto const peer = esp32::ParsePeer(*fields))
@@ -812,7 +826,17 @@ void Esp32Source::OnData(esp32::Data const & data)
   }
   // The box has restarted, its totals start anew: the places carried by them are lost.
   if (m_hasLast && data.m_timeMs < m_lastTimeMs && m_lastTimeMs - data.m_timeMs < kBoxTimeWrapMs / 2)
+  {
     m_peer.Reset();
+    // A route of the drive before it is not the route of this one.
+    m_route.Reset();
+  }
+  if (!m_route.HasDriveStart())
+  {
+    SyncPeerRoute();
+    m_route.SetDriveStart((m_clock.UnixNowMs() - data.m_timeMs) / 1000, now);
+    ArmRouteTimer();
+  }
   m_peer.OnBoxData(now, data.m_distMm, data.m_yawMdeg);
   m_speedKmh = data.m_speedKmh;
   if (data.m_speedKmh >= 0)
@@ -927,6 +951,53 @@ bool Esp32Source::SendPeer(PeerTrigger trigger, PeerOutPlace const & place)
     return false;
   Send(esp32::PeerCommand(*peer), m_nextCommandId++);
   return true;
+}
+
+std::string Esp32Source::GetOtherPhoneName() const
+{
+  if (!m_phones)
+    return {};
+  for (auto const & phone : m_phones->m_phones)
+    if (!phone.m_thisPhone)
+      return phone.m_name;
+  return {};
+}
+
+bool Esp32Source::SendPeerRoute(PeerRouteState const & state)
+{
+  SyncPeerRoute();
+  bool const sent = m_route.Change(state, m_clock.NowMs(), m_clock.UnixNowMs() / 1000);
+  ArmRouteTimer();
+  return sent;
+}
+
+void Esp32Source::SyncPeerRoute()
+{
+  int64_t const now = m_clock.NowMs();
+  m_route.SetEnabled(m_listener.IsPeerRouteShared(), now);
+  m_route.SetRole(GetPeerRole(), now);
+  ArmRouteTimer();
+}
+
+void Esp32Source::OnPeerRoute(esp32::PeerRouteMessage const & message)
+{
+  m_route.OnMessage(message, m_clock.NowMs());
+  ArmRouteTimer();
+}
+
+void Esp32Source::ArmRouteTimer()
+{
+  auto const wake = m_route.NextWakeMs(m_clock.NowMs());
+  if (!wake)
+  {
+    m_routeTimer.Stop();
+    return;
+  }
+  m_routeTimer.Start(*wake, [this]
+  {
+    m_route.Pump(m_clock.NowMs());
+    ArmRouteTimer();
+  });
 }
 
 void Esp32Source::OnPeer(esp32::Peer const & peer)

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "map/nogps/peer_route.hpp"
+
 #include "geometry/latlon.hpp"
 
 #include <cstdint>
@@ -160,6 +162,13 @@ public:
   virtual bool Esp32BoxMustProveItself() { return true; }
   /// The model of the phone, e.g. "Pixel 8": the sensor box shows it in the list of its phones.
   virtual std::string GetPhoneName() { return {}; }
+
+  /// The other phone on the box has changed the route: the whole state, with the name of that phone. The platform
+  /// shows it and starts what the state says through its own controller, as the user would. What it changes by it is
+  /// not told back to Engine::ShareRoute(): while this runs, PeerRoute drops a change as the echo of this state, and
+  /// one made later, e.g. when the route is built, is the platform's to keep out. Not called while the switch of
+  /// Engine::SetRouteShared() is off. A platform that doesn't show it yet does nothing.
+  virtual void OnPeerRoute(PeerRouteState const & /* state */, std::string const & /* senderName */) {}
 
   /// The position to show and to navigate by.
   virtual void OnPosition(Fix const & fix) = 0;

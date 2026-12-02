@@ -107,12 +107,17 @@ public:
   std::string GetPhoneName() override { return m_phoneName; }
   void OnPosition(nogps::Fix const & fix) override { m_positions.push_back(fix); }
   void OnEvent(nogps::Event event) override { m_events.push_back(event); }
+  void OnPeerRoute(nogps::PeerRouteState const & state, std::string const & senderName) override
+  {
+    m_peerRoutes.emplace_back(state, senderName);
+  }
 
   bool HasEvent(nogps::Event event) const
   {
     return std::find(m_events.begin(), m_events.end(), event) != m_events.end();
   }
 
+  std::vector<std::pair<nogps::PeerRouteState, std::string>> m_peerRoutes;
   bool m_sensorsStarted = false;
   bool m_gyroscope = false;
   std::vector<std::string> m_elm327Connects;

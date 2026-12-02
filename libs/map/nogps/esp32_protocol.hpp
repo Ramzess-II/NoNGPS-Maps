@@ -215,6 +215,60 @@ struct Peer
   bool operator==(Peer const &) const = default;
 };
 
+// The route messages carried by PEER, see PeerRouteMessage: how many points a route has, its start and its finish
+// included, the longest name of a point in bytes of UTF-8, the router types (routing::RouterType: vehicle, pedestrian,
+// bicycle, transit, ruler) and the longest payload the box relays.
+int constexpr kMaxPeerRoutePoints = 10;
+size_t constexpr kMaxPeerRouteNameBytes = 96;
+int constexpr kPeerRouteRouterTypes = 5;
+size_t constexpr kMaxPeerPayload = 200;
+
+enum class PeerRouteKind
+{
+  // RS: the header of a route state, its points follow.
+  State,
+  // RP: one point of the state.
+  Point,
+  // RA: the state of this revision is dealt with, or the revisions are the same.
+  Ack,
+  // RQ: the revision and the digest of the state this phone has, asked after a reconnect.
+  Query,
+};
+
+/// What a phone tells the other phone about the route, see PeerRoute. Sent as "PEER,<kind>,..." and heard as
+/// "NGX,1,<kind>,...": a kind is two letters, so ParsePeer() and an older application drop it.
+///   RS,<rev>,<stamp_s>,<router>,<mode>,<start>,<count>
+///   RP,<rev>,<index>,<lat_e7>,<lon_e7>,<name>
+///   RA,<rev>
+///   RQ,<rev>,<digest>
+struct PeerRouteMessage
+{
+  PeerRouteKind m_kind = PeerRouteKind::Ack;
+  // Of the state, 0 is no state. Not 0 for State and Point.
+  uint32_t m_revision = 0;
+
+  // State. The time of the change in seconds since the Unix epoch, on the clock of the sender.
+  int64_t m_stampS = 0;
+  int m_router = 0;
+  // E the route is ended, P planned, N navigating.
+  char m_mode = 'E';
+  // The first point is the start, otherwise the route starts from the position of the receiver.
+  bool m_startPoint = false;
+  // The points to come: 0 for an ended route, otherwise the finish and, in front of it, the stops and the start.
+  int m_count = 0;
+
+  // Point: the number, the place and the name in UTF-8, at most kMaxPeerRouteNameBytes long.
+  int m_index = 0;
+  int32_t m_latE7 = 0;
+  int32_t m_lonE7 = 0;
+  std::string m_name;
+
+  // Query: see PeerRoute::Digest().
+  uint32_t m_digest = 0;
+
+  bool operator==(PeerRouteMessage const &) const = default;
+};
+
 /// The values as the platforms show them with their units, empty if the box sends the field empty.
 using BoxValues = std::vector<std::pair<BoxValue, std::string>>;
 
@@ -242,6 +296,11 @@ std::string AuthProof(std::string_view keyHex, std::string_view nonceHex);
 std::string Command(int id, std::string_view command);
 /// \returns the command that sends the place to the other phone.
 std::string PeerCommand(Peer const & peer);
+/// \returns the command that sends a route message to the other phone, at most kMaxPeerPayload characters after
+/// "PEER,". The name of a point is base64url of UTF-8.
+std::string PeerRouteCommand(PeerRouteMessage const & message);
+/// \returns the name cut to kMaxPeerRouteNameBytes at the boundary of a character, with no control characters.
+std::string CutPeerRouteName(std::string_view name);
 /// \returns the hello with the name of the phone and its time, a plain one without the name.
 std::string Hello(std::string_view phoneName, int64_t unixMs);
 /// \returns the name of the phone the way the box takes it: printable ASCII without the separators of the lines and
@@ -267,6 +326,8 @@ bool IsFirmwareBefore(std::string_view version, std::string_view than);
 
 /// \returns the place of the other phone from an NGX line.
 std::optional<Peer> ParsePeer(Fields const & fields);
+/// \returns the route message of an NGX line, nothing if it is not one or a value is wrong.
+std::optional<PeerRouteMessage> ParsePeerRoute(Fields const & fields);
 /// \returns the progress of a firmware update from an NGO line.
 std::optional<UpdateProgress> ParseUpdateProgress(Fields const & fields);
 /// \returns the number of the last event of the box from an NGS line, if the box tells it.
