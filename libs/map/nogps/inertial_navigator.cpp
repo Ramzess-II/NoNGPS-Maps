@@ -2384,6 +2384,7 @@ void InertialNavigator::AddOtherMark(RoadPoint const & road, double headingDeg, 
   mark.m_turnFromBearing = mark.m_deadReckoning.GetHeading();
   mark.m_roadSincePathM = m_pathM;
   mark.m_far = far;
+  mark.m_segment = m_direction.GetMarkSegment();
   m_otherMarks.push_back(mark);
   LOG(LINFO, ("Other mark added", why, ",", std::round(AsideM(road.m_point, m_deadReckoning.GetPosition(), headingDeg)),
               "m aside of the shown one at", road.m_point, ", marks", m_otherMarks.size() + 1));
@@ -2394,6 +2395,7 @@ void InertialNavigator::TakeOtherMark(size_t index, bool keepShown, std::string_
   CHECK_LESS(index, m_otherMarks.size(), ());
   auto const taken = m_otherMarks[index];
   m_otherMarks.erase(m_otherMarks.begin() + index);
+  auto const carSegment = m_direction.GetCarSegment();
   auto const shownSegment = m_direction.SwapMarkSegment(taken.m_segment);
   if (keepShown)
   {
@@ -2408,7 +2410,8 @@ void InertialNavigator::TakeOtherMark(size_t index, bool keepShown, std::string_
     shown.m_turnEnd = m_turnEnd;
     shown.m_turnFromBearing = m_turnFromBearing;
     shown.m_turnFromRoad = m_turnFromRoad;
-    shown.m_segment = shownSegment;
+    // The car followed apart has driven its own way since it was told.
+    shown.m_segment = m_offRoadCar ? carSegment : shownSegment;
     m_otherMarks.push_back(shown);
   }
   EndFollowingApart();

@@ -111,6 +111,26 @@ UNIT_TEST(NoGps_DirectionTracker_SwappedMarksKeepTheirSegments)
   TEST_EQUAL(env.m_tracker.GetSegmentM(old), 4, ());
 }
 
+UNIT_TEST(NoGps_DirectionTracker_MarksMadeOfShownAndCarKeepTheirSegments)
+{
+  Env env;
+  env.m_tracker.OnSpeed(3, 0);
+  env.m_tracker.AddStartM(10);
+  env.m_tracker.AddSegmentMarkM(10);
+  // The shown mark is shifted and drives 8 m more.
+  env.m_tracker.StartMarkSegment();
+  env.m_tracker.AddStartM(8);
+  env.m_tracker.AddSegmentMarkM(8);
+  // A mark made of the shown one has its segment, not the whole one.
+  TEST_EQUAL(env.m_tracker.GetSegmentM(env.m_tracker.GetMarkSegment()), 8, ());
+  // The car was told with the shown mark: its segment is the same here, and goes on after a mark is shifted again.
+  TEST_EQUAL(env.m_tracker.GetSegmentM(env.m_tracker.GetCarSegment()), 8, ());
+  env.m_tracker.StartMarkSegment();
+  env.m_tracker.AddStartM(5);
+  TEST_EQUAL(env.m_tracker.GetSegmentM(env.m_tracker.GetCarSegment()), 5, ());
+  TEST_EQUAL(env.m_tracker.GetSegmentM(), 23, ());
+}
+
 UNIT_TEST(NoGps_DirectionTracker_StandAndFastDriveForward)
 {
   Env env;

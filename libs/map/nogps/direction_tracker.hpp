@@ -112,11 +112,14 @@ public:
   /// The shown mark and another one change places: each keeps its own segment. Returns the segment of the shown one.
   MarkSegment SwapMarkSegment(MarkSegment const & other)
   {
-    MarkSegment const shown{m_segmentM - m_segmentMarkM, m_epoch};
+    MarkSegment const shown = GetMarkSegment();
     m_segmentMarkM = GetSegmentM(other);
     return shown;
   }
   double GetSegmentMarkM() const { return m_segmentMarkM; }
+  /// The segment of the shown mark, and of the car followed apart, to give to a mark made from either.
+  MarkSegment GetMarkSegment() const { return {m_segmentM - m_segmentMarkM, m_epoch}; }
+  MarkSegment GetCarSegment() const { return {m_segmentCarFromM, m_epoch}; }
   /// The segment of the car followed apart: it starts where the place of the car was told last, as the car does.
   double GetSegmentCarM() const { return m_segmentM - m_segmentCarFromM; }
   void AddStartM(double meters)
