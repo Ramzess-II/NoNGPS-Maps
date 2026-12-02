@@ -1,0 +1,296 @@
+#!/usr/bin/env python3
+"""Tests of nogps_replay.py: the input made from the SQLite database is the one made from the text of the log."""
+
+import argparse
+import contextlib
+import io
+import os
+import tempfile
+import unittest
+
+import nogps_db
+import nogps_replay
+
+DAY = '2026-11-22'
+# The phone is at UTC+2: the clock of its log is 2 hours ahead of the ms= of the lines.
+OFFSET_MS = 2 * 3600_000
+MIDNIGHT = nogps_db.local_ms(DAY, '000000') - OFFSET_MS
+LOGGED = 'logs/Pixel_7-a3f9/%s/180000.log' % DAY
+
+
+def at(clock):
+    """The local time "HH:MM:SS.mmm" as ms of the day."""
+    h, m, rest = clock.split(':')
+    s, ms = rest.split('.')
+    return ((int(h) * 60 + int(m)) * 60 + int(s)) * 1000 + int(ms)
+
+
+def line(clock, function, body):
+    """A line of the core as Android writes it, with the ms= of the head at the same moment as the clock."""
+    return '11-22 %s (main) I/OMcore: nogps/engine.cpp:1 %s(): %s' % (clock, function, body.replace(
+        '@', str(MIDNIGHT + at(clock))))
+
+
+def plain(clock, function, body):
+    return '11-22 %s (main) D/OrganicMaps: OrganicMaps.java:168 %s(): %s' % (clock, function, body)
+
+
+def trip(second, gps=True):
+    clock = '18:00:%02d.500' % second
+    fix = 'gps=48.410000,35.070000/5.0/36.0/90.0/0.10/3.0 ' if gps else ''
+    return line(clock, 'LogTrip',
+                'TRIP ms=@ src=INERTIAL pos=48.410000,35.070000 acc=10 bear=90 age=0.1 %sspoofed=0 gpsst=GOOD '
+                'speed=36 link=BLE/CONNECTED bf=17 markAge=3.5 hdg=90/GYRO road=1' % fix)
+
+
+def box_data(second):
+    clock = '18:00:%02d.000' % second
+    return [line(clock, 'OnMotion', 'GYRO ms=@ %.2f 0.10 0.20 0.30 0.40 0.50 10 11 12 13 14' % (12.5 + 1.5 * second)),
+            line(clock, 'OnData', 'ACCB ms=@ ' + ' '.join(['0.10,0.00,9.80,0.5'] * 5))]
+
+
+def make_log():
+    header = 'LOGFMT 2 ms=%d phone=Pixel_7-a3f9 trip=180000 app=2026.11.22-3-Google build=26112203 commit=abcdef12 ' \
+             'om=2026.10.27-10' % (MIDNIGHT + at('18:00:00.000'))
+    lines = [header,
+             plain('18:00:00.100', 'initNativePlatform', 'Apk path = /data/app/x'),
+             line('18:00:00.200', 'Start', 'ACTION start ms=@ Start'),
+             line('18:00:00.250', 'LogCalibration', 'CALIBRATION ms=@ car=AAAA scale=0.997 factor=1000.0:1100.0 '
+                  'unit=0.0:783.1:0'),
+             line('18:00:00.300', 'OnBleState', 'ACTION ble_state ms=@ Bluetooth = CONNECTED bond lost = 0'),
+             line('18:00:00.320', 'OnInfo', 'ACTION box_info ms=@ Box AAAA firmware = 0.6.1 esp32s3 s3zero R1 '
+                  'updates = 1')]
+    for second in range(3, 21):
+        lines += box_data(second)
+        lines.append(trip(second))
+    lines += [
+        line('18:00:05.200', 'PutMark', 'ACTION tap ms=@ by=user tap = ms::LatLon(48.41, 35.07) location = '
+             'ms::LatLon(48.411, 35.071) bearing = 45 heading was = 40'),
+        line('18:00:06.200', 'SetGpsDisabled', 'ACTION gps_off ms=@ disabled=1 by=user GPS ignored by the user = 1'),
+        line('18:00:07.200', 'SetManualMode', 'ACTION manual ms=@ enabled=1 by=user Manual mode = 1'),
+        # The core turns the manual mode on by itself: the replay does it again, it is not an action.
+        line('18:00:08.200', 'X', 'EVENT manual_by_itself ms=@ Entering the manual mode: the road is lost'),
+        line('18:00:08.201', 'SetManualMode', 'ACTION manual ms=@ enabled=1 by=core Manual mode = 1'),
+        line('18:00:09.200', 'SetState', 'Routing session state: RouteBuilding'),
+        line('18:00:09.200', 'SetState', 'ACTION route ms=@ Route state = RouteBuilding was NoValidRoute'),
+        line('18:00:09.400', 'CalculateRoute', 'Calculating the route of direct length 1500 m. checkpoints: '
+             'Checkpoints(ms::LatLon(48.41, 35.07); ms::LatLon(48.42, 35.08); passed: 0) startDirection: x'),
+        line('18:00:10.200', 'EnableFollowMode', 'Routing enables a following mode, state = RouteNotStarted'),
+        line('18:00:10.200', 'SetState', 'ACTION route_follow ms=@ Route state = OnRoute was RouteNotStarted'),
+        # A rebuilt route is followed again by itself.
+        line('18:00:11.200', 'SetState', 'ACTION route ms=@ Route state = RouteRebuilding was OnRoute'),
+        line('18:00:11.800', 'SetState', 'ACTION route_follow ms=@ Route state = OnRoute was RouteNotStarted'),
+        line('18:00:12.200', 'Reverse', 'ACTION reverse ms=@ Reversed the car to 270'),
+        line('18:00:13.200', 'Shift', 'ACTION shift ms=@ m=-3 Moved the position by -3 m, bearing = 90'),
+        line('18:00:14.200', 'SwitchMark', 'ACTION switch_mark ms=@ Switching the mark'),
+        # The car of another box: its values are taken before its I record.
+        line('18:00:15.100', 'OnInfo', 'ACTION box_info ms=@ Box BBBB firmware = 0.6.1 esp32s3 s3zero R1 updates = 1'),
+        line('18:00:15.102', 'LogCalibration', 'CALIBRATION ms=@ car=BBBB table=1:2:3 factor=900.0:950.0'),
+        line('18:00:18.200', 'SetState', 'Routing session state: NoValidRoute'),
+        line('18:00:18.200', 'SetState', 'ACTION route ms=@ Route state = NoValidRoute was OnRoute'),
+        line('18:00:20.800', 'Stop', 'ACTION stop ms=@ Stop'),
+    ]
+    return lines
+
+
+class ReplayInputTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.path = os.path.join(self.dir.name, LOGGED)
+
+    def write_log(self, lines):
+        os.makedirs(os.path.dirname(self.path))
+        with open(self.path, 'w', encoding='utf-8') as f:
+            f.write('\n'.join(lines) + '\n')
+
+    def args(self, name, **kwargs):
+        return argparse.Namespace(logs=[self.path], day='11-22', start=None, end=None, no_taps=False, no_route=False,
+                                  fresh=False, output=os.path.join(self.dir.name, name), **kwargs)
+
+    def inputs(self, lines=None):
+        """The records made from the text and from the database of the same log."""
+        self.write_log(lines or make_log())
+        ((db, _),) = nogps_db.import_tree([os.path.join(self.dir.name, 'logs')], os.path.join(self.dir.name, 'db'))
+        text, db_args = self.args('text.txt'), self.args('db.txt')
+        with contextlib.redirect_stdout(io.StringIO()):
+            nogps_replay.make_input(text)
+            nogps_replay.make_input_db(db_args, db)
+        self.text_source, self.db_source = text.calibration_source, db_args.calibration_source
+        with open(text.output) as f, open(db_args.output) as g:
+            return f.read().splitlines(), g.read().splitlines()
+
+    def test_the_database_makes_the_input_of_the_text(self):
+        text, db = self.inputs()
+        self.assertEqual(db, text)
+        self.assertGreater(len(db), 100)
+
+    def test_records_of_what_the_user_did(self):
+        _, db = self.inputs()
+        kinds = {}
+        for record in db:
+            kinds.setdefault(record[0], []).append(record)
+        start = at('18:00:00.200')
+        self.assertIn('S %d 2' % (start - 100), kinds['S'])
+        self.assertIn('S %d 1' % start, kinds['S'])
+        self.assertIn('S %d 0' % at('18:00:20.800'), kinds['S'])
+        self.assertEqual(kinds['T'], ['T %d 48.41 35.07' % at('18:00:05.200')])
+        self.assertEqual(kinds['H'], ['H %d 45' % at('18:00:05.200')])
+        self.assertEqual(kinds['X'], ['X %d 1' % at('18:00:06.200')])
+        # The manual mode of the core is not an action of the user.
+        self.assertEqual(kinds['A'], ['A %d 1' % at('18:00:07.200')])
+        self.assertEqual(kinds['R'], ['R %d' % at('18:00:12.200')])
+        self.assertEqual(kinds['M'], ['M %d -3' % at('18:00:13.200')])
+        self.assertEqual(kinds['W'], ['W %d' % at('18:00:14.200')])
+
+    def test_the_route_of_the_user_is_asked_for_and_followed_once(self):
+        _, db = self.inputs()
+        routes = [r for r in db if r[0] in 'NF']
+        self.assertEqual(routes, ['N %d 48.41 35.07 48.42 35.08' % at('18:00:09.200'),
+                                  'F %d 1' % at('18:00:10.200'), 'F %d 0' % at('18:00:18.200')])
+
+    def test_no_route_leaves_the_routes_out(self):
+        self.write_log(make_log())
+        ((db, _),) = nogps_db.import_tree([os.path.join(self.dir.name, 'logs')], os.path.join(self.dir.name, 'db'))
+        args = self.args('no-route.txt', )
+        args.no_route = True
+        with contextlib.redirect_stdout(io.StringIO()):
+            nogps_replay.make_input_db(args, db)
+        with open(args.output) as f:
+            self.assertEqual([r for r in f.read().splitlines() if r[0] in 'NF'], [])
+
+    def test_a_file_that_goes_on_has_no_start_of_the_application(self):
+        lines = [l for l in make_log() if 'initNativePlatform' not in l]
+        text, db = self.inputs(lines)
+        self.assertEqual(db, text)
+        # The file begins as the application keeps the car, not with the start of the application.
+        self.assertNotIn('S %d 2' % at('18:00:00.200'), db)
+
+    def test_the_calibration_of_each_box_comes_before_its_box(self):
+        _, db = self.inputs()
+        box_b = at('18:00:15.100')
+        k = [i for i, r in enumerate(db) if r.startswith('K ')]
+        self.assertEqual([db[i].split()[2] for i in k], ['car=AAAA', 'car=BBBB'])
+        self.assertEqual(db[k[1]], 'K %d car=BBBB table=1:2:3 factor=900.0:950.0' % box_b)
+        self.assertEqual(db[k[1] + 1], 'I %d BBBB' % box_b)
+        # The first one is the car the file begins with, the unit of its speed is left out.
+        self.assertEqual(db[k[0]].split()[3:], ['scale=0.997', 'factor=1000.0:1100.0'])
+        self.assertEqual(self.db_source, 'log AAAA,BBBB')
+
+    def test_a_trip_across_midnight_is_in_both_days(self):
+        # The file of 23:30 on the 22nd goes on after midnight: its database is the one of the 22nd, and the 23rd has
+        # no folder of its own.
+        day22 = nogps_db.local_ms(DAY, '000000') - OFFSET_MS
+        night = '11-%d %s (main) I/OMcore: nogps/engine.cpp:1 LogTrip(): '
+
+        def late(date, clock, second):
+            h, m, rest = clock.split(':')
+            ms = day22 + (((date - 22) * 24 + int(h)) * 60 + int(m)) * 60000 + int(float(rest) * 1000)
+            return (night % (date, clock)) + ('TRIP ms=%d src=INERTIAL pos=48.410000,35.070000 acc=10 bear=90 age=0.1 '
+                                              'spoofed=0 gpsst=GOOD speed=36 link=BLE/CONNECTED bf=17 markAge=3.5 '
+                                              'hdg=90/GYRO road=1' % ms)
+        header = ('LOGFMT 2 ms=%d phone=Pixel_7-a3f9 trip=233000 app=2026.11.22-3-Google build=26112203 '
+                  'commit=abcdef12 om=2026.10.27-10' % (day22 + at('23:30:00.000')))
+        lines = [header, late(22, '23:59:58.500', 0), late(23, '00:00:02.500', 0)]
+        folder = os.path.join(self.dir.name, 'logs/Pixel_7-a3f9/%s' % DAY)
+        os.makedirs(folder)
+        path = os.path.join(folder, '233000.log')
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write('\n'.join(lines) + '\n')
+        nogps_db.import_tree([os.path.join(self.dir.name, 'logs')], os.path.join(self.dir.name, 'db'))
+        paths = nogps_replay.db_of(os.path.join(self.dir.name, 'db'), 'Pixel_7-a3f9', [path], '11-23')
+        self.assertEqual([os.path.basename(p) for p in paths], ['Pixel_7-a3f9-%s.sqlite' % DAY])
+        for day, expected in (('11-22', at('23:59:58.500')), ('11-23', at('00:00:02.500'))):
+            databases = nogps_replay.db_of(os.path.join(self.dir.name, 'db'), 'Pixel_7-a3f9', [path], day)
+            src = nogps_replay.collect_db(databases, day)
+            self.assertEqual([t['ms'] for t in src.trips], [expected])
+
+    def test_the_gps_signals_of_both_databases_of_a_day_are_kept(self):
+        day22 = nogps_db.local_ms(DAY, '000000') - OFFSET_MS
+        prefix = '11-%d %s (main) I/OMcore: nogps/engine.cpp:1 %s(): '
+
+        def line(date, clock, what, body):
+            h, m, rest = clock.split(':')
+            ms = day22 + (((date - 22) * 24 + int(h)) * 60 + int(m)) * 60000 + int(float(rest) * 1000)
+            return (prefix % (date, clock, what)) + body % ms
+        trip = ('TRIP ms=%d src=INERTIAL pos=48.410000,35.070000 acc=10 bear=90 age=0.1 spoofed=0 gpsst=GOOD '
+                'speed=36 link=BLE/CONNECTED bf=17 markAge=3.5 hdg=90/GYRO road=1')
+        signal = 'EVENT gps_signal ms=%d from=GOOD to=NONE GPS signal GOOD -> NONE'
+        for date, name, start in ((22, '233000', '23:30:00.000'), (23, '000500', '00:05:00.000')):
+            header = ('LOGFMT 2 ms=%d phone=Pixel_7-a3f9 trip=%s app=2026.11.22-3-Google build=26112203 '
+                      'commit=abcdef12 om=2026.10.27-10'
+                      % (day22 + at(start) + (date - 22) * 86400000, name))
+            # Both signals are after midnight, the first one in the file of the 22nd.
+            clock = '00:10:00.500' if date == 22 else '00:20:00.500'
+            lines = [header, line(date, '23:59:58.500', 'LogTrip', trip) if date == 22 else
+                     line(date, clock, 'LogTrip', trip), line(23, clock, 'LogStateChanges', signal)]
+            folder = os.path.join(self.dir.name, 'logs/Pixel_7-a3f9/2026-11-%d' % date)
+            os.makedirs(folder)
+            with open(os.path.join(folder, name + '.log'), 'w', encoding='utf-8') as f:
+                f.write('\n'.join(lines) + '\n')
+        nogps_db.import_tree([os.path.join(self.dir.name, 'logs')], os.path.join(self.dir.name, 'db'))
+        path = os.path.join(self.dir.name, 'logs/Pixel_7-a3f9/2026-11-23/000500.log')
+        databases = nogps_replay.db_of(os.path.join(self.dir.name, 'db'), 'Pixel_7-a3f9', [path], '11-23')
+        self.assertEqual(len(databases), 2)
+        src = nogps_replay.collect_db(databases, '11-23')
+        self.assertEqual(len(src.gps_signals), 2)
+
+    def test_a_day_folder_that_cannot_tell_the_offset_borrows_the_one_of_the_day_before(self):
+        day22 = nogps_db.local_ms(DAY, '000000') - OFFSET_MS
+        prefix = '11-%d %s (main) I/OMcore: nogps/engine.cpp:1 %s(): '
+        trip = ('TRIP ms=%d src=INERTIAL pos=48.410000,35.070000 acc=10 bear=90 age=0.1 spoofed=0 gpsst=GOOD '
+                'speed=36 link=BLE/CONNECTED bf=17 markAge=3.5 hdg=90/GYRO road=1')
+        # The 23rd holds only the continued file, named by the start of the trip on the 22nd: its name and its ms
+        # are far apart, so that day alone tells no offset.
+        for date, name, start, ms in ((22, '233000', '23:30:00.000', day22 + at('23:30:00.000')),
+                                      (23, '233000', '23:30:00.000', day22 + 86400000)):
+            header = ('LOGFMT 2 ms=%d phone=Pixel_7-a3f9 trip=%s app=2026.11.22-3-Google build=26112203 '
+                      'commit=abcdef12 om=2026.10.27-10' % (ms, name))
+            lines = [header]
+            if date == 23:
+                lines.append((prefix % (23, '00:00:02.500', 'LogTrip')) + trip % (day22 + 86400000 + 2500))
+            folder = os.path.join(self.dir.name, 'logs/Pixel_7-a3f9/2026-11-%d' % date)
+            os.makedirs(folder)
+            with open(os.path.join(folder, name + '.log'), 'w', encoding='utf-8') as f:
+                f.write('\n'.join(lines) + '\n')
+        nogps_db.import_tree([os.path.join(self.dir.name, 'logs')], os.path.join(self.dir.name, 'db'))
+        path = os.path.join(self.dir.name, 'logs/Pixel_7-a3f9/2026-11-23/233000.log')
+        for day in ('11-23',):
+            databases = nogps_replay.db_of(os.path.join(self.dir.name, 'db'), 'Pixel_7-a3f9', [path], day)
+            src = nogps_replay.collect_db(databases, day)
+            self.assertEqual([t['ms'] for t in src.trips], [at('00:00:02.500')])
+
+    def test_a_day_of_another_date_is_refused(self):
+        self.write_log(make_log())
+        ((db, _),) = nogps_db.import_tree([os.path.join(self.dir.name, 'logs')], os.path.join(self.dir.name, 'db'))
+        args = self.args('x.txt')
+        args.day = '11-24'
+        with self.assertRaisesRegex(ValueError, 'not of the day 11-24'):
+            nogps_replay.make_input_db(args, db)
+
+    def test_the_database_of_a_day_is_found_by_the_day_folder(self):
+        self.write_log(make_log())
+        path = nogps_replay.db_of('db', 'Pixel_7-a3f9', [self.path], '11-22')
+        self.assertEqual(path[-1], os.path.join('db', 'Pixel_7-a3f9-%s.sqlite' % DAY))
+        with self.assertRaises(ValueError):
+            nogps_replay.db_of('db', 'Pixel_7-a3f9', [self.path], '11-23')
+
+    def test_run_tells_a_day_that_has_no_database(self):
+        self.write_log(make_log())
+        out = os.path.join(self.dir.name, 'out')
+        os.makedirs(out)
+        args = self.args('unused.txt', tool='tool', data_path='maps', resources_path='data', settings=None,
+                         any_maps=True, db=os.path.join(self.dir.name, 'db'), phone='Pixel_7-a3f9', change=15)
+        args.output = out
+        day, stats, why, _ = nogps_replay.run_day(args, '11-22')
+        self.assertEqual((day, stats), ('11-22', None))
+        self.assertIn('Pixel_7-a3f9-%s.sqlite' % DAY, why)
+
+    def test_the_text_of_a_day_with_two_boxes_has_both_calibrations_too(self):
+        text, _ = self.inputs()
+        self.assertEqual([r.split()[2] for r in text if r.startswith('K ')], ['car=AAAA', 'car=BBBB'])
+        self.assertEqual(self.text_source, 'log AAAA,BBBB')
+
+
+if __name__ == '__main__':
+    unittest.main()

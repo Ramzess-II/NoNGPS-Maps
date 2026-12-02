@@ -8,9 +8,13 @@ a stable name (libs/map/nogps/log_line.hpp), and *fails* on a line it cannot map
 field that does not parse -- or on a LOGFMT it does not know, instead of skipping it. A parser that drifts from the
 core (#463) cannot go unseen.
 
-Not mapped: the ordinary lines of the application, which have no `ms=`; their sentences are not data. The routes the
-replay needs are in a log only as sentences without a time yet, so the tables below do not have them; the box id and
-the Bluetooth state and the route are tagged lines (ACTION box_info, box_factory_reset, ble_state, route, route_follow, route_share and route_peer) and go to `action`.
+Not mapped: the ordinary lines of the application, which have no `ms=`; their sentences are not data. Two of them
+the replay needs, and the importer takes them to the keys of the tagged line they belong to, in the order of the file
+(there is no time to match them by): the start of the application, `initNativePlatform()` on Android and "started,
+detected CPU cores" on iOS, is `launch=<ms of that line>` of the next `ACTION start`, and the points of a route the user asked for
+(`CalculateRoute()`: "Calculating the route ... checkpoints: ...") are `points=lat,lon;lat,lon` of the `ACTION route`
+that has the state RouteBuilding, when no other action of a route comes between them. The box id, the Bluetooth state
+and the route are tagged lines (ACTION box_info, box_factory_reset, ble_state, route, route_follow, route_share and route_peer) and go to `action`.
 
 Tables (times are unix ms, UTC, as the core writes them):
   file        one row per log file: the LOGFMT line, the maps (the first MAPS line)
@@ -25,7 +29,8 @@ Tables (times are unix ms, UTC, as the core writes them):
               ms is the end of the second a line has, slice 0..4 the part. ACCB_BEFORE is ACCB at ms - the seconds
               written in it
   calibration the CALIBRATION lines: what the car had learned, as the core serializes it
-  action      what the replay drives again -- start, stop, gps_off, manual, tap, reverse, switch_mark, shift,
+  action      what the replay drives again -- start (with launch=<ms of the start of the application> when the application was started), stop,
+              gps_off, manual, tap, reverse, switch_mark, shift,
               restore_car -- and what the box and the router tell about themselves: ble_state, box_info, box_factory_reset, route, route_follow, route_share, route_peer. payload is the JSON of the
               keys of the line, text its sentence
   rule        the rules that move the mark, event what happened to the state of the core: the same
@@ -46,7 +51,7 @@ from datetime import datetime, timezone
 
 import nogps_trip_log
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 # A pause between two TRIP lines that ends a trip: a standing car with the box connected writes one in 30 s, and
 # nogps_log.py ends a trip by the pause of STAND_SPLIT_S.
 TRIP_SPLIT_S = 300
@@ -86,6 +91,12 @@ KEY_VALUE = re.compile(r'^(\w+)=(\S*)$')
 LAT_LON = re.compile(r'ms::LatLon\((-?[\d.]+), (-?[\d.]+)\)')
 TAP = re.compile(r'tap = ms::LatLon\((-?[\d.]+), (-?[\d.]+)\) location = ms::LatLon\((-?[\d.]+), (-?[\d.]+)\) '
                  r'bearing = (-?[\d.]+)')
+# The plain lines the importer takes to the keys of the action they belong to, see the docstring.
+# The clock of a line: Android's "11-22 18:00:00.100 ", iOS's "I(1) 520.00789 " (seconds since the run started).
+CLOCK = re.compile(r'^(?:\d\d-\d\d (\d\d):(\d\d):(\d\d)\.(\d\d\d) |\w\(\d+\) (\d+\.\d+) )')
+LAUNCH_MARKERS = ('initNativePlatform()', ' started, detected CPU cores')
+CALCULATE_ROUTE = re.compile(r'CalculateRoute\(\): Calculating the route .*?checkpoints:(.*?)(?:startDirection|$)')
+ROUTE_BUILDING = 'Route state = RouteBuilding'
 MAPS_VERSION = re.compile(r'version=(\S+)$')
 # Every position of a log is written as a pair of numbers: "pos=10.0,20.0", "gps=10.0,20.0/5.0/...",
 # "ms::LatLon(10.0, 20.0)". An error quotes the line it could not map, so the pairs are taken out of it first.
@@ -392,15 +403,36 @@ def trip_starts(lines, bounds):
     return starts
 
 
+def clock_ms(raw):
+    """The ms of the clock a line begins with, None for a line without one."""
+    m = CLOCK.match(raw)
+    if not m:
+        return None
+    if m.group(5):
+        return round(float(m.group(5)) * 1000)
+    return ((int(m.group(1)) * 60 + int(m.group(2))) * 60 + int(m.group(3))) * 1000 + int(m.group(4))
+
+
 def read_file(path, data, header):
     """The mapped lines of a file: ImportError_ with the file, the line number and the line without its positions for
     the first that can't be."""
     lines = []
+    launched = None  # the clock of the line of the start of the application, until its first ACTION start
+    building = None  # the ACTION route of a route being built, which has no points yet
     for number_, raw in enumerate(data.decode('utf-8', errors='replace').split('\n'), 1):
         raw = raw.rstrip('\r')
         try:
             line = parse_line(raw)
             if line is None:
+                # The last one: a run that never reached its ACTION start gives nothing to the next run.
+                if any(marker in raw for marker in LAUNCH_MARKERS):
+                    launched = (clock_ms(raw),)
+                points = CALCULATE_ROUTE.search(raw)
+                if building and points:
+                    found = LAT_LON.findall(points.group(1))
+                    if len(found) >= 2:
+                        building.keys['points'] = ';'.join('%s,%s' % p for p in found)
+                        building = None
                 continue
             if line.tag == 'TRIP':
                 line.row, line.fixes = parse_trip(line.rest)
@@ -410,6 +442,14 @@ def read_file(path, data, header):
                 line.row = calibration_row(line)
             elif line.tag in ('ACTION', 'RULE', 'EVENT'):
                 line.keys, line.sentence = action_payload(line) if line.tag == 'ACTION' else split_keys(line.rest)
+                if line.tag == 'ACTION' and line.name == 'start' and launched is not None:
+                    # The plain line has no ms=: it is as far from the start as its clock is from the clock of the start.
+                    here = clock_ms(raw)
+                    gap = 0 if None in (here, launched[0]) else (here - launched[0] + 43_200_000) % 86_400_000 - 43_200_000
+                    line.keys['launch'] = str(line.ms - gap)
+                    launched = None
+                if line.tag == 'ACTION' and line.name in ('route', 'route_follow'):
+                    building = line if line.sentence.startswith(ROUTE_BUILDING) else None
             elif line.tag == 'MAPS':
                 if not MAPS_VERSION.match(line.rest):
                     raise ValueError('MAPS has no version=')

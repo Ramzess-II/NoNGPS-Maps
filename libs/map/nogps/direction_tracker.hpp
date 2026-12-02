@@ -62,8 +62,10 @@ public:
   // is told by what was felt till now, for longer. Summed for that long, a jerk or a slope tells the wrong way more
   // often: not after a start felt clearly forward (October 19 at 07:55:51, +1.4 m/s, then braking), nor with the stand
   // taken from before (October 15 at 09:47:12, the car then drove 85 m forward).
+  // The check ends 3 s after the start: on November 30 three cars driving forward were told backward 3.3-3.5 s after
+  // theirs by a late weak pull.
   static int constexpr kCrawlSpeedKmh = 5;
-  static int64_t constexpr kCrawlCheckBackMs = 4000;
+  static int64_t constexpr kCrawlCheckBackMs = 3000;
   static double constexpr kCrawlClearForwardMps = 0.5;
   // The stop of a slow segment is a clearer pull than its start: a car driving forward brakes with a pull backward,
   // and one driving backward with a pull forward. Where the start of a segment was not felt clearly, the way told by
@@ -119,6 +121,11 @@ public:
     return shown;
   }
   double GetSegmentMarkM() const { return m_segmentMarkM; }
+  void SetSegmentMarkM(double meters)
+  {
+    m_segmentMarkM = meters;
+    m_segmentCarFromM = m_segmentM - meters;
+  }
   /// The segment of the shown mark, and of the car followed apart, to give to a mark made from either.
   MarkSegment GetMarkSegment() const { return {m_segmentM - m_segmentMarkM, m_epoch}; }
   MarkSegment GetCarSegment() const { return {m_segmentCarFromM, m_epoch}; }

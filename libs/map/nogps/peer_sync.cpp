@@ -111,6 +111,8 @@ std::optional<esp32::Peer> PeerSync::MakeMessage(PeerRole role, PeerTrigger trig
   peer.m_accuracyDm = static_cast<int>(
       std::lround(std::clamp(place.m_accuracyM * 10, 0.0, static_cast<double>(esp32::kMaxPeerAccuracyDm))));
   peer.m_source = place.m_source;
+  if (place.m_segmentM && place.m_source == 'W')
+    peer.m_segmentDm = static_cast<int>(std::lround(std::max(0.0, *place.m_segmentM) * 10));
   return peer;
 }
 
@@ -134,6 +136,8 @@ std::optional<PeerPlace> PeerSync::OnReceived(PeerRole role, esp32::Peer const &
   place.m_source = peer.m_source;
   place.m_position = {peer.m_latE7 / 1e7, peer.m_lonE7 / 1e7};
   place.m_accuracyM = peer.m_accuracyDm / 10.0;
+  if (peer.m_segmentDm && peer.m_source == 'W')
+    place.m_segmentM = *peer.m_segmentDm / 10.0;
   std::optional<double> heading;
   if (peer.m_headingCdeg >= 0)
     heading = peer.m_headingCdeg / 100.0;
@@ -141,6 +145,9 @@ std::optional<PeerPlace> PeerSync::OnReceived(PeerRole role, esp32::Peer const &
   {
     double const distM = (m_samples[i].m_distMm - m_samples[i - 1].m_distMm) / 1000.0;
     double const yawDeg = (m_samples[i].m_yawMdeg - m_samples[i - 1].m_yawMdeg) / 1000.0;
+    // The segment of the mark grows with the way driven, like the position.
+    if (place.m_segmentM)
+      *place.m_segmentM += distM;
     if (heading)
     {
       place.m_position = Move(place.m_position, *heading + yawDeg / 2, distM);

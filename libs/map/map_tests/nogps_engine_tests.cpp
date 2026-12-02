@@ -6000,7 +6000,7 @@ UNIT_TEST(NoGps_Engine_CarStartingWithJerkBackDrivesForward)
 UNIT_TEST(NoGps_Engine_CarCrawlingBackAfterSmallRollIsFollowed)
 {
   PieceRoads roads({{-2000, 0, 3000, 0}}, {});
-  for (double pullAfterSec : {0.5, 2.0})
+  for (double pullAfterSec : {0.5, 1.5})
   {
     Env env(true /* inertial */, &roads);
     MarkCar(env, -450);
@@ -6063,6 +6063,31 @@ UNIT_TEST(NoGps_Engine_CarCrawlingForwardStaysForward)
   for (int i = 0; i < 40; ++i)
   {
     car.Drive(0.1, i < 30 ? 0 : 0.5, 0);
+    TEST(env.m_engine.GetTripLine().find(" back=0") != std::string::npos, (i, env.m_engine.GetTripLine()));
+  }
+  car.m_slopeMps2 = 0;
+  car.m_minReportedKmh = 0;
+  car.Drive(5, 0, 0);
+  TestAlmostEqualAbs(East(env.Last().m_position), car.East(), 3);
+}
+
+UNIT_TEST(NoGps_Engine_CarCrawlingForwardLatePullBackStaysForward)
+{
+  PieceRoads roads({{-2000, 0, 3000, 0}}, {});
+  Env env(true /* inertial */, &roads);
+  MarkCar(env, -450);
+  BoxCar car(env, -450, true /* accelerometer */);
+  car.SpeedUpAndBrake();
+
+  // The car creeps forward at 1 km/h, which it reports at once, and 2 s after its start a slope or a brake pulls the
+  // box backward, as on November 30 at 23:04:43: the pull is clear 3.3 s after the start, too late to tell a start.
+  car.m_minReportedKmh = 1;
+  car.Drive(1, 0.15, 0);
+  car.Drive(1, 0, 0);
+  car.m_slopeMps2 = -0.5;
+  for (int i = 0; i < 20; ++i)
+  {
+    car.Drive(0.1, 0, 0);
     TEST(env.m_engine.GetTripLine().find(" back=0") != std::string::npos, (i, env.m_engine.GetTripLine()));
   }
   car.m_slopeMps2 = 0;
@@ -7455,6 +7480,46 @@ UNIT_TEST(NoGps_Engine_PeerCalculatedPlaceKeepsSegmentOfFollower)
     TEST(env.m_engine.GetTripLine().find(" back=0") != std::string::npos, (source, env.m_engine.GetTripLine()));
     TestAlmostEqualAbs(East(env.Last().m_position), car.East() + (told ? 0 : 15), 7);
   }
+}
+
+UNIT_TEST(NoGps_Engine_PeerSwitchTakesSegmentOfLeader)
+{
+  PieceRoads roads({{-2000, 0, 3000, 0}}, {});
+  // The way changes after a switch of the mark: the follower moves it by the segment the leader tells, not by its own.
+  auto const run = [&roads](std::optional<int> segmentDm)
+  {
+    Env env(true /* inertial */, &roads);
+    env.m_engine.OnEsp32BleBytes(
+        BoxLine("NGI,1,0.6.0,2026-11-18T10:00,esp32s3,s3zero,C47D,4096,2031616,ota_0,VALID,BLE OTA,3"));
+    env.Drive(1000, 0, 0);
+    TwoPhones::AnswerList(env, "Pixel 8", "iPhone", false /* changesBox */);
+    TEST_EQUAL(env.m_engine.GetStatus().m_peerRole, PeerRole::Following, ());
+    MarkCar(env, -450);
+    BoxCar car(env, -450, true /* accelerometer */);
+    car.SpeedUpAndBrake();
+    StartForwardToldBackward(env, car);
+
+    esp32::Peer peer;
+    peer.m_kind = 'A';
+    peer.m_latE7 = static_cast<int32_t>(std::lround(At(East(env.Last().m_position) + 15, 0).m_lat * 1e7));
+    peer.m_lonE7 = static_cast<int32_t>(std::lround(At(East(env.Last().m_position) + 15, 0).m_lon * 1e7));
+    peer.m_headingCdeg = 9000;
+    peer.m_accuracyDm = 150;
+    peer.m_source = 'W';
+    peer.m_segmentDm = segmentDm;
+    auto const command = esp32::PeerCommand(peer);
+    env.m_engine.OnEsp32BleBytes(BoxLine("NGX,1," + command.substr(std::string("PEER,").size())));
+    car.Drive(1, 0, 0);
+    car.Drive(3, 1, 0);
+    car.Drive(5, 0, 0);
+    TEST(env.m_engine.GetTripLine().find(" back=0") != std::string::npos, (env.m_engine.GetTripLine()));
+    return East(env.Last().m_position);
+  };
+  double const own = run({});
+  double const told = run(100);
+  // The follower has counted the 23 m since the start, the leader shows 10 m: the way is turned, so the mark moves by
+  // twice the segment, 26 m less.
+  TestAlmostEqualAbs(told - own, 2 * (10 - 23), 6);
 }
 
 UNIT_TEST(NoGps_Engine_PeerAnchorIsCarriedByTheBoxOfTheFollower)

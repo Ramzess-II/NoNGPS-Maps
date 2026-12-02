@@ -50,6 +50,8 @@ struct PeerPlace
   ms::LatLon m_position;
   std::optional<double> m_bearingDeg;
   double m_accuracyM = 0;
+  // See esp32::Peer::m_segmentDm.
+  std::optional<double> m_segmentM;
 };
 
 /// The place of the car as the phone shows it.
@@ -60,6 +62,8 @@ struct PeerOutPlace
   double m_accuracyM = 0;
   // See esp32::Peer::m_source.
   char m_source = 'G';
+  // See esp32::Peer::m_segmentDm.
+  std::optional<double> m_segmentM;
   // How long ago the place was fixed: the distance of the box is taken at that moment.
   int64_t m_ageMs = 0;
 };

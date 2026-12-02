@@ -263,4 +263,25 @@ UNIT_TEST(NoGps_Replay_CalibrationOfLogFresh)
   TEST(log.find(" car=C47D") != std::string::npos, (log));
   TEST(log.find(" scale=1.1") == std::string::npos, (log));
 }
+
+UNIT_TEST(NoGps_Replay_CalibrationOfAnotherBoxMidDay)
+{
+  // The K record of a second box comes under the running engine: the engine takes the values of its car itself, when
+  // the box is heard, and the first car keeps its own.
+  std::string const input =
+      "D 11-02\n"
+      "K 36000000 car=C47D scale=1.1\n"
+      "I 36000000 C47D\n"
+      "S 36000000 2\n"
+      "C 36000000 53.9040184 27.5567595 90.0 1 60000\n"
+      "S 36000000 1\n"
+      "L 36000000 CONNECTED\n"
+      "J 36001000\n" +
+      Standing(36001000, 36003000) +
+      "K 36003000 car=42FD scale=1.05\n"
+      "I 36003000 42FD\n" +
+      Standing(36003000, 36005000) + "S 36005000 0\n";
+  auto const log = Drive(input);
+  TEST(log.find(" car=42FD scale=1.05") != std::string::npos, (log));
+}
 }  // namespace nogps_replay_tests

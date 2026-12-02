@@ -187,9 +187,13 @@ std::string Hello(std::string_view phoneName, int64_t unixMs)
 
 std::string PeerCommand(Peer const & peer)
 {
-  return "PEER," + std::string(1, peer.m_kind) + "," + std::to_string(peer.m_distMm) + "," +
-         std::to_string(peer.m_latE7) + "," + std::to_string(peer.m_lonE7) + "," + std::to_string(peer.m_headingCdeg) +
-         "," + std::to_string(peer.m_accuracyDm) + "," + std::string(1, peer.m_source);
+  auto command = "PEER," + std::string(1, peer.m_kind) + "," + std::to_string(peer.m_distMm) + "," +
+                 std::to_string(peer.m_latE7) + "," + std::to_string(peer.m_lonE7) + "," +
+                 std::to_string(peer.m_headingCdeg) + "," + std::to_string(peer.m_accuracyDm) + "," +
+                 std::string(1, peer.m_source);
+  if (peer.m_segmentDm)
+    command += "," + std::to_string(*peer.m_segmentDm);
+  return command;
 }
 
 namespace
@@ -530,7 +534,7 @@ std::optional<Phones> ParsePhones(Reply const & reply)
 
 std::optional<Peer> ParsePeer(Fields const & fields)
 {
-  // NGX,<version>,<kind>,<dist_mm>,<lat_e7>,<lon_e7>,<heading_cdeg>,<acc_dm>,<src>
+  // NGX,<version>,<kind>,<dist_mm>,<lat_e7>,<lon_e7>,<heading_cdeg>,<acc_dm>,<src>[,<segment_dm>]
   int version;
   if (!IsLine(fields, 9, "NGX") || !strings::to_int(fields[1], version) || version != kVersion ||
       fields[2].size() != 1 || fields[8].size() != 1 ||
@@ -546,6 +550,13 @@ std::optional<Peer> ParsePeer(Fields const & fields)
       !strings::to_int(fields[7], peer.m_accuracyDm))
   {
     return {};
+  }
+  if (fields.size() > 9)
+  {
+    int segmentDm;
+    if (!strings::to_int(fields[9], segmentDm) || segmentDm < 0)
+      return {};
+    peer.m_segmentDm = segmentDm;
   }
   // A wrong place is worse than none.
   if (peer.m_latE7 < -900'000'000 || peer.m_latE7 > 900'000'000 || peer.m_lonE7 < -1'800'000'000 ||

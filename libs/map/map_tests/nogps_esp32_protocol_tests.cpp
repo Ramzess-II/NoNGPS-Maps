@@ -439,6 +439,16 @@ UNIT_TEST(NoGps_PeerSync_PeerLineFormat)
   peer.m_headingCdeg = -1;
   TEST(*ParsePeer(*Parse(WithCrc("NGX,1,A,123456,501234567,-301234567,-1,50,T"))) == peer, ());
 
+  // The segment of the shown mark after a switch of the road: the line of an older app, without it, is the same.
+  peer.m_source = 'W';
+  peer.m_segmentDm = 245;
+  TEST_EQUAL(PeerCommand(peer), "PEER,A,123456,501234567,-301234567,-1,50,W,245", ());
+  TEST(*ParsePeer(*Parse(WithCrc("NGX,1,A,123456,501234567,-301234567,-1,50,W,245"))) == peer, ());
+  peer.m_segmentDm.reset();
+  TEST(*ParsePeer(*Parse(WithCrc("NGX,1,A,123456,501234567,-301234567,-1,50,W"))) == peer, ());
+  TEST(!ParsePeer(*Parse(WithCrc("NGX,1,A,1,5,5,100,10,W,-1"))), ());
+  TEST(!ParsePeer(*Parse(WithCrc("NGX,1,A,1,5,5,100,10,W,x"))), ());
+
   // What is not a place of a phone.
   for (auto const body :
        {"NGX,1,X,1,5,5,100,10,G", "NGX,2,A,1,5,5,100,10,G", "NGX,1,A,1,5,5,100,10", "NGX,1,A,x,5,5,100,10,G",
