@@ -1109,7 +1109,9 @@ void InertialNavigator::PutOnRoad(ms::LatLon const & point, double bearingDeg, b
   // it later.
   if (!aside || std::fabs(AngleDiff(bearingDeg, m_deadReckoning.GetHeading())) <= DeadReckoning::kMaxHeadingPullDiffDeg)
     SetHeading(bearingDeg, HeadingSource::Road);
-  m_steadyRoad = SteadyRoad{bearingDeg, point, m_pathM, m_clock.NowMs(), m_rotationDeg, m_speedKmh, m_speedKmh};
+  // The steady road follows the heading the car has, as it is the one the car drives steadily.
+  m_steadyRoad =
+      SteadyRoad{m_deadReckoning.GetHeading(), point, m_pathM, m_clock.NowMs(), m_rotationDeg, m_speedKmh, m_speedKmh};
 }
 
 void InertialNavigator::CheckBackOnRoad()
@@ -1143,7 +1145,8 @@ void InertialNavigator::CheckBackOnRoad()
   }
   LOG(LINFO, (LogHead(m_clock, "RULE", "back_on_road"), "The car drives along a road again", std::round(shift),
               "m aside, after", std::round(m_offRoadM), "m off the roads"));
-  PutOnRoad(road->m_point, Orient(road->m_bearingDeg, heading), shift > kMaxManeuverSnapM);
+  PutOnRoad(road->m_point, Orient(road->m_bearingDeg, heading),
+            shift > kMaxManeuverSnapM && m_deadReckoning.GetSpeed() <= kMaxManeuverSpeedMps);
 }
 
 std::optional<double> InertialNavigator::GetRoadCandidateM() const
