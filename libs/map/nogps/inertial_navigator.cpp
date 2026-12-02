@@ -40,7 +40,12 @@ InertialNavigator::~InertialNavigator()
 void InertialNavigator::Start()
 {
   if (m_started)
+  {
+    // A restart with the car moving, e.g. another source, does not end the turn.
+    bool const turning = m_turning;
     Stop();
+    m_turning = turning;
+  }
   m_started = true;
   // The source may have changed: a sensor box with another gyroscope or the phone.
   m_turnSignChecker = {};

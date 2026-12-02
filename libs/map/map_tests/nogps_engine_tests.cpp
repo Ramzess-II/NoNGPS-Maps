@@ -5042,18 +5042,34 @@ UNIT_TEST(NoGps_Engine_TripLineHasCompass)
 
 UNIT_TEST(NoGps_Engine_TurnUnfinishedAtStopIsNotMatchedAfterStart)
 {
-  PieceRoads roads({{-2000, 0, 3000, 0}, {1500, -2000, 1500, 2000}}, {});
-  Env env(true /* inertial */, &roads);
-  MarkCar(env, 0);
-  env.Drive(3000, 9, 0);
-  // The car turns while parking, the navigation stops before the turn is over.
-  env.Drive(1000, 3, 90);
+  Env env(true /* inertial */);
+  MarkCar(env, 177 - 112);
+  env.Drive(10'000, 36, 0);
+  // The car turns left at a crossing, the navigation stops before the turn is over.
+  env.Drive(3000, 36, -30);
   TEST(env.m_engine.GetTripLine().find(" turning=1 ") != std::string::npos, (env.m_engine.GetTripLine()));
   env.m_engine.Stop();
   env.m_clock.Advance(26 * 60 * 1000);
   env.m_engine.Start();
-  env.Drive(2000, 0, 0);
+  // The turn is gone before the calm gyroscope would end it and match it to a crossing.
+  env.Drive(100, 0, 0);
   TEST(env.m_engine.GetTripLine().find(" turning=0 ") != std::string::npos, (env.m_engine.GetTripLine()));
+  TEST_EQUAL(TripField(env, "turn"), "NaN", ());
+}
+
+UNIT_TEST(NoGps_Engine_TurnIsKeptWhenNavigationRestartsWhileDriving)
+{
+  Env env(true /* inertial */);
+  MarkCar(env, 177 - 112);
+  env.Drive(10'000, 36, 0);
+  env.Drive(1000, 36, -30);
+  // The source is changed in the middle of the turn.
+  env.m_engine.Start();
+  env.Drive(100, 36, -30);
+  TEST(env.m_engine.GetTripLine().find(" turning=1 ") != std::string::npos, (env.m_engine.GetTripLine()));
+  env.Drive(1900, 36, -30);
+  env.Drive(3000, 36, 0);
+  TestAlmostEqualAbs(std::stod(TripField(env, "turn")), 18, 3);
 }
 
 UNIT_TEST(NoGps_Engine_TripLineTellsWhyCarIsNotOnRoad)
