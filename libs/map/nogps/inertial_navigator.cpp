@@ -1093,7 +1093,7 @@ bool InertialNavigator::IsRoadConfirmed(RoadPoint const & road, double headingDe
   return m_pathM - candidate->m_pathM >= kRoadConfirmM;
 }
 
-void InertialNavigator::PutOnRoad(ms::LatLon const & point, double bearingDeg)
+void InertialNavigator::PutOnRoad(ms::LatLon const & point, double bearingDeg, bool aside)
 {
   EndFollowingApart();
   // Not a known place along the road: the accuracy is not what it is after a mark of the user.
@@ -1104,9 +1104,16 @@ void InertialNavigator::PutOnRoad(ms::LatLon const & point, double bearingDeg)
   m_onRoad = true;
   m_roadSincePathM = m_pathM;
   m_lastSnapResult = SnapResult::OnRoad;
-  // The car drives along the road: what the gyroscope has counted through the maneuver is less sure.
-  SetHeading(bearingDeg, HeadingSource::Road);
-  m_steadyRoad = SteadyRoad{bearingDeg, point, m_pathM, m_clock.NowMs(), m_rotationDeg, m_speedKmh, m_speedKmh};
+  // The car drives along the road: what the gyroscope has counted through the maneuver is less sure. A road far
+  // aside of a maneuvering car may be a wrong one: a heading that differs from it stays, the regular snapping pulls
+  // it later.
+  if (!aside || std::fabs(AngleDiff(bearingDeg, m_deadReckoning.GetHeading())) <= DeadReckoning::kMaxHeadingPullDiffDeg)
+    SetHeading(bearingDeg, HeadingSource::Road);
+  else
+    m_deadReckoning.SetHeading(m_deadReckoning.GetHeading());  // Forgets the aside state of the road left behind.
+  // The steady road follows the heading the car has, as it is the one the car drives steadily.
+  m_steadyRoad =
+      SteadyRoad{m_deadReckoning.GetHeading(), point, m_pathM, m_clock.NowMs(), m_rotationDeg, m_speedKmh, m_speedKmh};
 }
 
 void InertialNavigator::CheckBackOnRoad()
@@ -1140,7 +1147,8 @@ void InertialNavigator::CheckBackOnRoad()
   }
   LOG(LINFO, (LogHead(m_clock, "RULE", "back_on_road"), "The car drives along a road again", std::round(shift),
               "m aside, after", std::round(m_offRoadM), "m off the roads"));
-  PutOnRoad(road->m_point, Orient(road->m_bearingDeg, heading));
+  PutOnRoad(road->m_point, Orient(road->m_bearingDeg, heading),
+            shift > kMaxManeuverSnapM && m_deadReckoning.GetSpeed() <= kMaxManeuverSpeedMps);
 }
 
 std::optional<double> InertialNavigator::GetRoadCandidateM() const
@@ -1630,7 +1638,7 @@ void InertialNavigator::SnapToRoad()
       return;
     LOG(LINFO, (LogHead(m_clock, "RULE", "back_on_road"), "The maneuvering car has driven along a road",
                 std::round(shift), "m aside, it is put there"));
-    PutOnRoad(snapped->m_point, Orient(snapped->m_bearingDeg, heading));
+    PutOnRoad(snapped->m_point, Orient(snapped->m_bearingDeg, heading), true /* aside */);
     return;
   }
   m_roadCandidate.reset();
