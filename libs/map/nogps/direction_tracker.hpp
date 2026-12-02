@@ -114,6 +114,8 @@ public:
   {
     MarkSegment const shown = GetMarkSegment();
     m_segmentMarkM = GetSegmentM(other);
+    // The car is told with the mark it is on, so its segment is the one of the mark now shown.
+    m_segmentCarFromM = m_segmentM - m_segmentMarkM;
     return shown;
   }
   double GetSegmentMarkM() const { return m_segmentMarkM; }
