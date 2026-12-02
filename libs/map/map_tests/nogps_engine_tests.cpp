@@ -5222,6 +5222,20 @@ UNIT_TEST(NoGps_Engine_FastCarComesBackToRoadFarAside)
   TEST(!env.m_delegate.HasEvent(Event::RoadLost), ());
 }
 
+UNIT_TEST(NoGps_Engine_ManeuveringCarPutOnRoadAsideKeepsItsHeading)
+{
+  // A short street, and a street going east 45 m north of it. The car leaves the first one slowly, 25 degrees to the
+  // left of the second, and comes within 20 m of it.
+  PieceRoads roads({{-300, 0, 10, 0}, {-300, 45, 600, 45}}, {});
+  Env env(true /* inertial */, &roads);
+  MarkCar(env, 0);
+  env.Drive(1000, 9, -25);
+  env.Drive(36000, 9, 0);
+  // It is put on the street 10-20 m aside, but the street is not what the car heads along: its heading stays.
+  TEST(env.m_engine.GetTripLine().find("snapwhy=ROAD") != std::string::npos, (env.m_engine.GetTripLine()));
+  TestAlmostEqualAbs(*env.Last().m_bearingDeg, 65, 3);
+}
+
 UNIT_TEST(NoGps_Engine_ManeuveringCarIsNotThrownToRoadAside)
 {
   // A street going east and a street going south from it at 30 m. The map doesn't tell that they cross: the turn
