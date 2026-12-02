@@ -5040,6 +5040,35 @@ UNIT_TEST(NoGps_Engine_TripLineHasCompass)
   TEST(env.m_engine.GetTripLine().find(" cmp=") == std::string::npos, ());
 }
 
+UNIT_TEST(NoGps_Engine_TurnUnfinishedAtStopIsNotMatchedAfterStart)
+{
+  Env env(true /* inertial */);
+  MarkCar(env, 177 - 112);
+  env.Drive(10'000, 36, 0);
+  // The car turns left at a crossing, the navigation stops before the turn is over.
+  env.Drive(3000, 36, -30);
+  TEST(env.m_engine.GetTripLine().find(" turning=1 ") != std::string::npos, (env.m_engine.GetTripLine()));
+  env.m_engine.Stop();
+  env.m_clock.Advance(26 * 60 * 1000);
+  env.m_engine.Start();
+  // The turn is gone before the calm gyroscope would end it and match it to a crossing.
+  env.Drive(100, 0, 0);
+  TEST(env.m_engine.GetTripLine().find(" turning=0 ") != std::string::npos, (env.m_engine.GetTripLine()));
+  TEST_EQUAL(TripField(env, "turn"), "NaN", ());
+}
+
+UNIT_TEST(NoGps_Engine_TurnIsKeptWhenNavigationRestartsWhileDriving)
+{
+  Env env(true /* inertial */);
+  MarkCar(env, 177 - 112);
+  env.Drive(10'000, 36, 0);
+  env.Drive(1000, 36, -30);
+  // The adapter is changed in the middle of the turn: the inertial navigator starts again.
+  env.m_engine.SetElm327Address("other");
+  env.Drive(100, 36, -30);
+  TEST(env.m_engine.GetTripLine().find(" turning=1 ") != std::string::npos, (env.m_engine.GetTripLine()));
+}
+
 UNIT_TEST(NoGps_Engine_TripLineTellsWhyCarIsNotOnRoad)
 {
   PieceRoads roads({{-2000, 0, 3000, 0}}, {});
