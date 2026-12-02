@@ -232,6 +232,14 @@ class ImportTest(unittest.TestCase):
         self.assertEqual(self.action_keys('start'),
                          [{'launch': str(T0 + 100)}, {}, {'launch': str(T0 + 300)}])
 
+    def test_a_run_without_a_start_gives_its_launch_to_nobody(self):
+        marker = lambda clock: ('11-22 18:00:00.%03d (main) I/OMcore: nogps/x.cpp:1 s(): iOS started, detected CPU '
+                                'cores' % clock)
+        self.run_import([HEADER, marker(100), marker(300),
+                         '11-22 18:00:00.350 (main) I/OMcore: nogps/engine.cpp:1 Start(): ACTION start ms=%d Start'
+                         % (T0 + 350)])
+        self.assertEqual(self.action_keys('start'), [{'launch': str(T0 + 300)}])
+
     def test_the_points_of_a_route_are_a_key_of_the_route_being_built(self):
         route = lambda ms, state: core('SetState', 'ACTION route ms=%d Route state = %s was NoValidRoute' % (ms, state))
         calculate = ('11-22 18:00:00.500 (main) I/OMcore: routing/async_router.cpp:370 CalculateRoute(): Calculating '

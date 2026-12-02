@@ -424,7 +424,8 @@ def read_file(path, data, header):
         try:
             line = parse_line(raw)
             if line is None:
-                if launched is None and any(marker in raw for marker in LAUNCH_MARKERS):
+                # The last one: a run that never reached its ACTION start gives nothing to the next run.
+                if any(marker in raw for marker in LAUNCH_MARKERS):
                     launched = (clock_ms(raw),)
                 points = CALCULATE_ROUTE.search(raw)
                 if building and points:
