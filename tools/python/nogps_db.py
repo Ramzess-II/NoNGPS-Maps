@@ -62,7 +62,7 @@ RULES = frozenset((
     'loop fork_branch wait_ahead wait_at_roundabout roundabout_exit followed_apart back_on_road mark_switched_by_way '
     'far_mark_taken mark_switched_road_lost mark_switched_turn mark_switched_stand_lost mark_switched_by_user'
 ).split())
-ACTIONS = frozenset('start stop ble_state box_info gps_off manual tap reverse switch_mark shift restore_car route route_follow'.split())
+ACTIONS = frozenset('start stop ble_state box_info gps_off manual tap reverse switch_mark shift restore_car route route_follow box_factory_reset'.split())
 EVENTS = frozenset((
     'position_source gps_signal box_state box_ble peer_role gps_spoofed gps_untrusted gps_off_roads gps_trusted '
     'network_back manual_by_itself last_trusted obd_state box_event speed_factor speed_rough_table speed_table '
