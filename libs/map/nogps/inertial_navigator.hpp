@@ -397,6 +397,10 @@ public:
   /// into the marked road: the rest of its turn is not a turn away from that road.
   /// \param told the place is told, e.g. by the user, and not calculated by the other phone, whose segment goes on.
   void SetMarkOnRoad(ms::LatLon const & position, double bearingDeg, bool told = true);
+  /// How far the shown mark is moved when the way changes. The other phone tells it after a switch of the mark, and
+  /// this one takes it: both move the mark the same.
+  double GetMarkSegmentM() const { return m_direction.GetSegmentMarkM(); }
+  void SetMarkSegmentM(double meters) { m_direction.SetSegmentMarkM(meters); }
   /// The user has corrected the lag of the calculated position along the road.
   /// \param appliedM the distance the position was moved by, negative if it was moved back.
   void OnPositionCorrected(ms::LatLon const & position, double bearingDeg, double appliedM);

@@ -2117,7 +2117,11 @@ void Engine::SharePlace(PeerTrigger trigger, char source, Fix const & place)
   auto * box = GetBox();
   if (!box || m_applyingPeer)
     return;
-  box->SendPeer(trigger, {place.m_position, place.m_bearingDeg, place.m_accuracyM, source, AgeMs(place)});
+  // The other phone moves its mark by the same segment, not by its own, when the way changes.
+  std::optional<double> segmentM;
+  if (source == 'W' && m_inertial)
+    segmentM = m_inertial->GetMarkSegmentM();
+  box->SendPeer(trigger, {place.m_position, place.m_bearingDeg, place.m_accuracyM, source, segmentM, AgeMs(place)});
 }
 
 void Engine::SharePlaceByTimer()
@@ -2173,6 +2177,8 @@ void Engine::ApplyPeerPlace(PeerPlace const & place)
   // the marks of both phones are moved the same when the way changes.
   bool const told = place.m_source != 'M' && place.m_source != 'W';
   PutMark(place.m_position, *road, "peer", kManualAccuracyM, told);
+  if (place.m_segmentM && m_inertial)
+    m_inertial->SetMarkSegmentM(*place.m_segmentM);
   m_applyingPeer = false;
   // The leader has taken the correction: the follower is told the place it has.
   if (place.m_kind == 'C' && m_manualLocation)

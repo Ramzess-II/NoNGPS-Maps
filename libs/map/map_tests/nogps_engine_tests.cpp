@@ -7419,6 +7419,46 @@ UNIT_TEST(NoGps_Engine_PeerCalculatedPlaceKeepsSegmentOfFollower)
   }
 }
 
+UNIT_TEST(NoGps_Engine_PeerSwitchTakesSegmentOfLeader)
+{
+  PieceRoads roads({{-2000, 0, 3000, 0}}, {});
+  // The way changes after a switch of the mark: the follower moves it by the segment the leader tells, not by its own.
+  auto const run = [&roads](std::optional<int> segmentDm)
+  {
+    Env env(true /* inertial */, &roads);
+    env.m_engine.OnEsp32BleBytes(
+        BoxLine("NGI,1,0.6.0,2026-11-18T10:00,esp32s3,s3zero,C47D,4096,2031616,ota_0,VALID,BLE OTA,3"));
+    env.Drive(1000, 0, 0);
+    TwoPhones::AnswerList(env, "Pixel 8", "iPhone", false /* changesBox */);
+    TEST_EQUAL(env.m_engine.GetStatus().m_peerRole, PeerRole::Following, ());
+    MarkCar(env, -450);
+    BoxCar car(env, -450, true /* accelerometer */);
+    car.SpeedUpAndBrake();
+    StartForwardToldBackward(env, car);
+
+    esp32::Peer peer;
+    peer.m_kind = 'A';
+    peer.m_latE7 = static_cast<int32_t>(std::lround(At(East(env.Last().m_position) + 15, 0).m_lat * 1e7));
+    peer.m_lonE7 = static_cast<int32_t>(std::lround(At(East(env.Last().m_position) + 15, 0).m_lon * 1e7));
+    peer.m_headingCdeg = 9000;
+    peer.m_accuracyDm = 150;
+    peer.m_source = 'W';
+    peer.m_segmentDm = segmentDm;
+    auto const command = esp32::PeerCommand(peer);
+    env.m_engine.OnEsp32BleBytes(BoxLine("NGX,1," + command.substr(std::string("PEER,").size())));
+    car.Drive(1, 0, 0);
+    car.Drive(3, 1, 0);
+    car.Drive(5, 0, 0);
+    TEST(env.m_engine.GetTripLine().find(" back=0") != std::string::npos, (env.m_engine.GetTripLine()));
+    return East(env.Last().m_position);
+  };
+  double const own = run({});
+  double const told = run(100);
+  // The follower has counted the 23 m since the start, the leader shows 10 m: the way is turned, so the mark moves by
+  // twice the segment, 26 m less.
+  TestAlmostEqualAbs(told - own, 2 * (10 - 23), 6);
+}
+
 UNIT_TEST(NoGps_Engine_PeerAnchorIsCarriedByTheBoxOfTheFollower)
 {
   TwoPhones phones;
