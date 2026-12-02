@@ -998,7 +998,7 @@ void InertialNavigator::MoveStartSegment(int turned)
 {
   double const heading = m_deadReckoning.GetHeading();
   if (m_offRoadCar)
-    m_offRoadCar = Move(*m_offRoadCar, heading, turned * m_direction.GetSegmentM());
+    m_offRoadCar = Move(*m_offRoadCar, heading, turned * m_direction.GetSegmentCarM());
   else if (m_deadReckoning.IsReady() && !m_roadLost)
     m_deadReckoning.MoveTo(Move(m_deadReckoning.GetPosition(), heading, turned * m_direction.GetSegmentMarkM()));
   for (auto & mark : m_otherMarks)

@@ -242,6 +242,7 @@ void DirectionTracker::StartSegment()
 {
   m_segmentM = 0;
   m_segmentMarkM = 0;
+  m_segmentCarFromM = 0;
 }
 
 bool DirectionTracker::HasDrivenBackLately() const

@@ -75,6 +75,20 @@ UNIT_TEST(NoGps_DirectionTracker_SegmentStartsAnewAndKeepsWay)
   TEST_EQUAL(env.m_tracker.GetSegmentMarkM(), 0, ());
 }
 
+UNIT_TEST(NoGps_DirectionTracker_MarkSegmentStartsCarSegment)
+{
+  Env env;
+  env.m_tracker.OnSpeed(3, 0);
+  env.m_tracker.AddStartM(8);
+  env.m_tracker.StartMarkSegment();
+  env.m_tracker.AddStartM(20);
+  TEST_EQUAL(env.m_tracker.GetSegmentM(), 28, ());
+  TEST_EQUAL(env.m_tracker.GetSegmentCarM(), 20, ());
+  env.m_tracker.StartSegment();
+  env.m_tracker.AddStartM(5);
+  TEST_EQUAL(env.m_tracker.GetSegmentCarM(), 5, ());
+}
+
 UNIT_TEST(NoGps_DirectionTracker_StandAndFastDriveForward)
 {
   Env env;

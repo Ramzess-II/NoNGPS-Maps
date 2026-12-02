@@ -100,6 +100,8 @@ public:
   /// the car was told after it, either way, and how far the mark of the car was moved for that.
   double GetSegmentM() const { return m_segmentM; }
   double GetSegmentMarkM() const { return m_segmentMarkM; }
+  /// The segment of the car followed apart: it starts where the place of the car was told last, as the car does.
+  double GetSegmentCarM() const { return m_segmentM - m_segmentCarFromM; }
   void AddStartM(double meters)
   {
     m_startM += meters;
@@ -110,7 +112,11 @@ public:
   /// or GPS, or the car was turned around. The way stays: the user may mark a car that drives backwards.
   void StartSegment();
   /// Only the mark of the car is told: the other marks were not moved, their segment goes on.
-  void StartMarkSegment() { m_segmentMarkM = 0; }
+  void StartMarkSegment()
+  {
+    m_segmentMarkM = 0;
+    m_segmentCarFromM = m_segmentM;
+  }
 
   /// Call it when the car reports its speed. \param speedKmh the speed it reports, \param pathM all the car has
   /// driven.
@@ -163,6 +169,8 @@ private:
   // See GetSegmentM().
   double m_segmentM = 0;
   double m_segmentMarkM = 0;
+  // Of m_segmentM, what was driven before the mark of the car was last told.
+  double m_segmentCarFromM = 0;
   // The segment since the start: the speed felt at its start, m/s with the sign, its top speed and when it was
   // reported.
   double m_startFeltMps = 0;
