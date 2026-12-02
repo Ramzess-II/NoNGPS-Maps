@@ -177,18 +177,46 @@ class ReplayInputTest(unittest.TestCase):
         self.assertEqual(db[k[0]].split()[3:], ['scale=0.997', 'factor=1000.0:1100.0'])
         self.assertEqual(self.db_source, 'log AAAA,BBBB')
 
+    def test_a_trip_across_midnight_is_in_both_days(self):
+        # The file of 23:30 on the 22nd goes on after midnight: its database is the one of the 22nd, and the 23rd has
+        # no folder of its own.
+        day22 = nogps_db.local_ms(DAY, '000000') - OFFSET_MS
+        night = '11-%d %s (main) I/OMcore: nogps/engine.cpp:1 LogTrip(): '
+
+        def late(date, clock, second):
+            h, m, rest = clock.split(':')
+            ms = day22 + (((date - 22) * 24 + int(h)) * 60 + int(m)) * 60000 + int(float(rest) * 1000)
+            return (night % (date, clock)) + ('TRIP ms=%d src=INERTIAL pos=48.410000,35.070000 acc=10 bear=90 age=0.1 '
+                                              'spoofed=0 gpsst=GOOD speed=36 link=BLE/CONNECTED bf=17 markAge=3.5 '
+                                              'hdg=90/GYRO road=1' % ms)
+        header = ('LOGFMT 2 ms=%d phone=Pixel_7-a3f9 trip=233000 app=2026.11.22-3-Google build=26112203 '
+                  'commit=abcdef12 om=2026.10.27-10' % (day22 + at('23:30:00.000')))
+        lines = [header, late(22, '23:59:58.500', 0), late(23, '00:00:02.500', 0)]
+        folder = os.path.join(self.dir.name, 'logs/Pixel_7-a3f9/%s' % DAY)
+        os.makedirs(folder)
+        path = os.path.join(folder, '233000.log')
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write('\n'.join(lines) + '\n')
+        nogps_db.import_tree([os.path.join(self.dir.name, 'logs')], os.path.join(self.dir.name, 'db'))
+        paths = nogps_replay.db_of(os.path.join(self.dir.name, 'db'), 'Pixel_7-a3f9', [path], '11-23')
+        self.assertEqual([os.path.basename(p) for p in paths], ['Pixel_7-a3f9-%s.sqlite' % DAY])
+        for day, expected in (('11-22', at('23:59:58.500')), ('11-23', at('00:00:02.500'))):
+            databases = nogps_replay.db_of(os.path.join(self.dir.name, 'db'), 'Pixel_7-a3f9', [path], day)
+            src = nogps_replay.collect_db(databases, day)
+            self.assertEqual([t['ms'] for t in src.trips], [expected])
+
     def test_a_day_of_another_date_is_refused(self):
         self.write_log(make_log())
         ((db, _),) = nogps_db.import_tree([os.path.join(self.dir.name, 'logs')], os.path.join(self.dir.name, 'db'))
         args = self.args('x.txt')
-        args.day = '11-23'
-        with self.assertRaisesRegex(ValueError, 'not of the day 11-23'):
+        args.day = '11-24'
+        with self.assertRaisesRegex(ValueError, 'not of the day 11-24'):
             nogps_replay.make_input_db(args, db)
 
     def test_the_database_of_a_day_is_found_by_the_day_folder(self):
         self.write_log(make_log())
         path = nogps_replay.db_of('db', 'Pixel_7-a3f9', [self.path], '11-22')
-        self.assertEqual(path, os.path.join('db', 'Pixel_7-a3f9-%s.sqlite' % DAY))
+        self.assertEqual(path[-1], os.path.join('db', 'Pixel_7-a3f9-%s.sqlite' % DAY))
         with self.assertRaises(ValueError):
             nogps_replay.db_of('db', 'Pixel_7-a3f9', [self.path], '11-23')
 

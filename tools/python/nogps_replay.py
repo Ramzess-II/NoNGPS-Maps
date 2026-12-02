@@ -44,7 +44,8 @@ plus the "Time Zone:" next to it.
       fresh", and the speed scale and tables of settings.ini are not taken. Logs of several phones make a file
       each, <name>-<phone>.<ext>.
       --db makes the file from the SQLite databases of `nogps_logs.py import` (<databases>/<phone>-<yyyy-MM-dd>.sqlite)
-      instead of the text of the logs, which still tell the day folders: it reads the tables and the keys of the
+      instead of the text of the logs, which still tell the day folders (a trip that crosses midnight is in the database of
+      the day it began, which the next day reads too): it reads the tables and the keys of the
       lines, not their sentences. The databases are of nogps_db.SCHEMA_VERSION: import the logs again for a new one.
       A time differs from the text one by a millisecond or so: the text has the clock of the line, the database
       the ms= of it. A day of a build that did not tag the box lines is driven without the box, which is told. Where
@@ -848,18 +849,30 @@ def fix_text(fix):
                                      value(fix['bearing']), value(fix['age_s']), value(fix['bearing_acc_deg']))
 
 
-def collect_db(path, day):
-    """The Source of the day |day| (MM-DD) of the database |path| of a phone-day (nogps_db.py): the tables and the
-    keys of the lines, no sentence but the ones of ble_state, box_info and restore_car, which have no keys. The time of
-    a row is UTC; the day and the ms of the day are the phone's local ones, by the offset its logs tell. The rows
-    of a line that two files of the day have both are one."""
+def collect_db(paths, day):
+    """The Source of the day |day| (MM-DD) of the databases |paths| of phone-days (nogps_db.py), the one of the day
+    folder and the one of the day before it: a trip that crosses midnight is in the folder of the day it began.
+    The tables and the keys of the lines, no sentence but the ones of ble_state, box_info and restore_car, which
+    have no keys. The time of a row is UTC; the day and the ms of the day are the phone's local ones, by the offset
+    its logs tell. The rows of a line that two files of the day have both are one."""
+    src = Source([])
+    for path in paths:
+        add_db(src, path, day)
+    return src
+
+
+def add_db(src, path, day):
+    """The rows of the day |day| of the database |path| into |src|."""
     conn = nogps_db.open_db(path)
     with contextlib.closing(conn):
         date = conn.execute('SELECT MIN(day) FROM file').fetchone()[0]
+        if date is not None and date[5:] != day:
+            date = (datetime.date.fromisoformat(date) + datetime.timedelta(days=1)).isoformat()
         if date is None or date[5:] != day:
             raise ValueError('%s is not of the day %s' % (path, day))
-        offset = nogps_db.utc_offset_ms(date, [(r['name'], r['header_ms']) for r in conn.execute(
-            'SELECT name, header_ms FROM file')])
+        offset = nogps_db.utc_offset_ms(conn.execute('SELECT MIN(day) FROM file').fetchone()[0],
+                                        [(r['name'], r['header_ms']) for r in conn.execute(
+                                            'SELECT name, header_ms FROM file')])
         if offset is None:
             raise ValueError('%s: no file of the day tells the local time of the phone' % path)
         midnight = nogps_db.local_ms(date, '000000') - offset
@@ -869,7 +882,7 @@ def collect_db(path, day):
 
         fixes = {(r['ms'], r['kind']): r for r in conn.execute(
             'SELECT DISTINCT ms, kind, lat, lon, acc_m, kmh, bearing, bearing_acc_deg, age_s FROM fix')}
-        trips = []
+        trips = src.trips
         for r in conn.execute('SELECT DISTINCT ms, src, lat, lon, speed_kmh, mark_age_s, hdg, hdg_src, spoofed, road, '
                               'link, box_flags FROM sample ORDER BY ms'):
             ms = local(r['ms'])
@@ -891,7 +904,6 @@ def collect_db(path, day):
                 if (r['ms'], kind) in fixes:
                     fields[kind] = fix_text(fixes[r['ms'], kind])
             trips.append(fields)
-        src = Source(trips)
 
         sensors = collections.defaultdict(dict)
         for r in conn.execute("SELECT DISTINCT kind, ms, slice, v1, v2, v3, v4 FROM sensor "
@@ -979,21 +991,30 @@ def collect_db(path, day):
                 if r[column] is not None:
                     fields[key] = str(r[column])
             src.calibrations.append((local(r['ms']), fields))
-    return src
 
 
 def db_of(folder, phone, logs, day):
-    """The database of |day| (MM-DD) of |phone| in |folder|, as `nogps_logs.py import` writes it: the day folder of
-    the logs tells the date."""
-    date = dates_of(logs).get(day)
-    if not date:
+    """The databases of |day| (MM-DD) of |phone| in |folder|, as `nogps_logs.py import` writes them, the one of the day
+    before first: the day folder of the logs tells the date, and a trip that crosses midnight is in the folder of the
+    day it began. A day that only has the end of such a trip has no folder of its own."""
+    dates = dates_of(logs)
+    date = dates.get(day)
+    if date:
+        before = (datetime.date.fromisoformat(date) - datetime.timedelta(days=1)).isoformat()
+        wanted = [before, date]
+    else:
+        wanted = [d for d in dates.values()
+                  if (datetime.date.fromisoformat(d) + datetime.timedelta(days=1)).strftime('%m-%d') == day]
+    paths = [os.path.join(folder, nogps_db.db_name(phone, d)) for d in wanted]
+    paths = [p for p in paths if os.path.isfile(p) or p == paths[-1] and date]
+    if not paths:
         raise ValueError('the day %s is not in a day folder of the logs, the database has no name' % day)
-    return os.path.join(folder, nogps_db.db_name(phone, date))
+    return paths
 
 
-def make_input_db(args, path):
-    """make_input() from the database |path| of the phone-day instead of the text logs."""
-    src = collect_db(path, args.day)
+def make_input_db(args, paths):
+    """make_input() from the databases |paths| of the phone-days instead of the text logs."""
+    src = collect_db([paths] if isinstance(paths, str) else paths, args.day)
     for note in src.notes:
         print('note:', note, file=sys.stderr)
     build_input(args, src)
