@@ -646,6 +646,36 @@ UNIT_TEST(NoGps_PeerRoute_NothingBeforeTheDriveIsKnown)
   TEST_EQUAL(phone.m_out[0].m_revision, 1, ());
 }
 
+UNIT_TEST(NoGps_PeerRoute_RouteBeforeTheBoxStartedIsShared)
+{
+  Phone a, b;
+  auto const route = Started({P(50.45, 30.52, "Київ"), P(50.0, 36.25)});
+  a.m_route.SetRole(PeerRole::Leading, 0);
+  b.m_route.SetRole(PeerRole::Following, 0);
+  // Planned two minutes before the box sent its first data.
+  TEST(!a.m_route.Change(route, 0, kDriveStartS - 120), ());
+  a.m_route.SetDriveStart(kDriveStartS, 0);
+  b.m_route.SetDriveStart(kDriveStartS, 0);
+  TEST_EQUAL(a.m_out.size(), 1, ());
+  TEST_EQUAL(a.m_out[0].m_revision, 1, ());
+  // The other phone is told the state and takes it.
+  a.m_route.OnMessage({.m_kind = PeerRouteKind::Query}, 100);
+  int64_t now = 100;
+  for (int i = 0; i < 100; ++i)
+  {
+    now += 100;
+    a.m_route.Pump(now);
+    while (!a.m_out.empty())
+    {
+      auto const message = a.m_out.front();
+      a.m_out.pop_front();
+      b.m_route.OnMessage(ThroughTheBox(message), now);
+    }
+  }
+  TEST_EQUAL(b.m_applied.size(), 1, ());
+  TEST(b.m_applied[0] == route, ());
+}
+
 UNIT_TEST(NoGps_PeerRoute_TooManyPointsAreCut)
 {
   Link link;

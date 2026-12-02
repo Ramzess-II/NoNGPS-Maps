@@ -122,9 +122,17 @@ void PeerRoute::SetEnabled(bool enabled, int64_t nowMs)
 void PeerRoute::SetDriveStart(int64_t unixS, int64_t nowMs)
 {
   bool const wasActive = IsActive();
+  bool const hadStart = m_driveStartS.has_value();
   m_driveStartS = unixS;
   if (m_current.m_header.m_revision != 0 && m_current.m_header.m_stampS < unixS - kPeerRouteDriveSlackS)
-    m_current = {};
+  {
+    if (hadStart)
+      m_current = {};
+    // Planned here before the first data of the box: nothing is received while the start is unknown, so it is this
+    // drive's route, and the stamp must not make the other phone drop it.
+    else
+      m_current.m_header.m_stampS = unixS;
+  }
   if (!wasActive && IsActive())
     SendQuery(nowMs);
 }
