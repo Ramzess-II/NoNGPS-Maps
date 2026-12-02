@@ -5738,6 +5738,42 @@ UNIT_TEST(NoGps_Engine_CarShiftedWhileToldBackwardIsNotMovedForWayBefore)
   TestAlmostEqualAbs(East(env.Last().m_position), car.East(), 6);
 }
 
+UNIT_TEST(NoGps_Engine_CarShiftedWhileToldBackwardMovesOtherMarksForAllWayBefore)
+{
+  // After 900 m of the learning the car at 450 m turns left past the street onto two roads going north, 67 m apart:
+  // the closer one is the shown mark, the other one an other mark.
+  PieceRoads roads({{-2000, 0, 700, 0}, {472, 10, 472, 3000}, {539, 10, 539, 3000}}, {});
+  Env env(true /* inertial */, &roads);
+  MarkCar(env, -450);
+  BoxCar car(env, -450, true /* accelerometer */);
+  car.SpeedUpAndBrake();
+  car.Drive(6.67, 1.5, 0);
+  car.Drive(3, 0, -30);
+  car.Drive(5, 0, 0);
+  car.Drive(10, -1, 0);
+  car.Drive(5, 0, 0);
+  TEST_EQUAL(env.m_engine.GetStatus().m_otherMarks, 1,
+             (East(env.Last().m_position), North(env.Last().m_position), car.East(), car.North()));
+  // It starts down a slope and is told backward: both marks drive 24 m back.
+  car.m_slopeMps2 = -2.5;
+  car.Drive(3, 1, 0);
+  car.m_slopeMps2 = 0;
+  car.Drive(6.5, 0, 0);
+  TEST(env.m_engine.GetTripLine().find(" back=1") != std::string::npos, (env.m_engine.GetTripLine()));
+  TEST_LESS(North(env.Last().m_position), car.North() - 30, ());
+
+  // The user shifts the shown mark to the car. The way turns forward: the other mark is moved for all the way before.
+  env.m_engine.ShiftPosition(car.North() - North(env.Last().m_position));
+  TestAlmostEqualAbs(North(env.Last().m_position), car.North(), 2);
+  car.Drive(3, 1, 0);
+  car.Drive(5, 0, 0);
+  TEST(env.m_engine.GetTripLine().find(" back=0") != std::string::npos, (env.m_engine.GetTripLine()));
+  TestAlmostEqualAbs(North(env.Last().m_position), car.North(), 8);
+  env.m_engine.SwitchMark();
+  TestAlmostEqualAbs(East(env.Last().m_position), 539, 2);
+  TestAlmostEqualAbs(North(env.Last().m_position), car.North(), 8);
+}
+
 UNIT_TEST(NoGps_Engine_CarSeenByGpsWhileToldBackwardIsNotMovedForWayBefore)
 {
   PieceRoads roads({{-2000, 0, 3000, 0}}, {});

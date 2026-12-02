@@ -109,6 +109,8 @@ public:
   /// What was driven before is not counted the other way any more: the place of the car was told, e.g. by the user
   /// or GPS, or the car was turned around. The way stays: the user may mark a car that drives backwards.
   void StartSegment();
+  /// Only the mark of the car is told: the other marks were not moved, their segment goes on.
+  void StartMarkSegment() { m_segmentMarkM = 0; }
 
   /// Call it when the car reports its speed. \param speedKmh the speed it reports, \param pathM all the car has
   /// driven.

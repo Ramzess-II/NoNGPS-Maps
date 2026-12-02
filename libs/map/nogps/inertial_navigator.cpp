@@ -239,7 +239,8 @@ void InertialNavigator::OnPositionCorrected(ms::LatLon const & position, double 
   m_speedScale.OnCorrection(appliedM);
   m_storage.Set(Storage::kSpeedScale, m_speedScale.Get());
   LOG(LINFO, ("Corrected by", std::round(appliedM), "m, speed scale =", m_speedScale.Get()));
-  m_direction.StartSegment();
+  // The other marks are kept and were not shifted: they are still moved by all the segment.
+  m_direction.StartMarkSegment();
   SetRoadPosition(position, bearingDeg);
   // The user corrects by eye, not as precisely as the roads tell.
   m_roughStretch.reset();
