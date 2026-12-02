@@ -4,6 +4,7 @@
 import contextlib
 import io
 import os
+import re
 import sqlite3
 import tempfile
 import unittest
@@ -199,6 +200,21 @@ class ImportTest(unittest.TestCase):
                           'speed_table', 'speed_table_cleared'])
         self.assertEqual(conn.execute("SELECT text FROM action WHERE kind = 'ble_state'").fetchone()[0],
                          'Bluetooth = CONNECTED')
+
+    def test_core_action_names_are_known(self):
+        """Every literal ACTION name the core writes is in ACTIONS: an unknown one fails the import of a day (#750)."""
+        folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'libs', 'map', 'nogps')
+        found = set()
+        for name in os.listdir(folder):
+            if name.endswith(('.cpp', '.hpp')):
+                with open(os.path.join(folder, name), encoding='utf-8') as f:
+                    found.update(re.findall(r'LogHead\([^,]+,\s*"ACTION",\s*"(\w+)"', f.read()))
+        self.assertIn('box_factory_reset', found)
+        self.assertEqual(found - nogps_db.ACTIONS, set())
+
+    def test_box_factory_reset_imports(self):
+        self.run_import(GOOD + [core('X', 'ACTION box_factory_reset ms=%d Full reset of the box' % T0)])
+        self.assertEqual(self.db().execute("SELECT COUNT(*) FROM action WHERE kind = 'box_factory_reset'").fetchone()[0], 1)
 
     def test_reimport_replaces(self):
         self.run_import(GOOD)
