@@ -87,6 +87,15 @@ th { color: var(--muted); font-weight: 600; }
   <div class="field"><span>board</span><input id="board" type="text"></div>
   <div class="field"><span>gyroscope</span><input id="imu_name" type="text"></div>
   <p class="hint">A change sends NGI again.</p>
+  <h4>Second phone (section 9.7)</h4>
+  <div class="field"><span>on</span><input id="sp_on" type="checkbox" title="A phone of the box that is not there: it stands in BT_LIST and speaks the route messages of PEER"></div>
+  <div class="field"><span>acknowledge</span><input id="sp_ack" type="checkbox" title="Off, the application sends a state again"></div>
+  <div class="field"><span>mode</span><select id="sp_mode"><option value="E">ended</option><option value="P">planned</option><option value="N">navigating</option></select></div>
+  <div class="field"><span>router</span><input id="sp_router" type="number" min="0" max="4" step="1"></div>
+  <div class="field"><span>starts at a point</span><input id="sp_start" type="checkbox"></div>
+  <textarea id="sp_points" rows="4" placeholder="lat,lon,name — one point a line, the finish last"></textarea>
+  <div class="field"><button id="sp_send">Send as the next revision</button></div>
+  <p class="hint" id="sp_state"></p>
 </aside>
 <section>
   <div id="phones"></div>
@@ -180,6 +189,7 @@ function show(state) {
     ? 'macOS drops ' + state.name + ' from the advertisement: over 8 characters, the service UUID leaves no room.'
     : '';
   for (const id of ['box_id', 'firmware', 'chip', 'board', 'imu_name']) field(id, state[id]);
+  showSimPhone(state.sim_phone);
   showPhones(state.phones);
   showBonds(state);
 }
@@ -201,6 +211,31 @@ function showPhones(phones) {
   for (const button of $('phones').querySelectorAll('button')) {
     button.onclick = () => action('disconnect', button.dataset.phone);
   }
+}
+
+function showSimPhone(sp) {
+  const send = (values) => set({sim_phone: values});
+  $('sp_on').checked = sp.on;
+  $('sp_on').onchange = () => send({on: $('sp_on').checked});
+  $('sp_ack').checked = sp.acknowledge;
+  $('sp_ack').onchange = () => send({acknowledge: $('sp_ack').checked});
+  if (document.activeElement !== $('sp_mode')) $('sp_mode').value = sp.mode;
+  $('sp_mode').onchange = () => send({mode: $('sp_mode').value});
+  if (document.activeElement !== $('sp_router')) $('sp_router').value = sp.router;
+  $('sp_router').onchange = () => send({router: Number($('sp_router').value)});
+  $('sp_start').checked = sp.start_point;
+  $('sp_start').onchange = () => send({start_point: $('sp_start').checked});
+  if (document.activeElement !== $('sp_points')) {
+    $('sp_points').value = sp.points.map((p) => p.lat + ',' + p.lon + ',' + p.name).join('\n');
+  }
+  $('sp_points').onchange = () => send({points: $('sp_points').value.split('\n').filter((l) => l.trim()).map((l) => {
+    const [lat, lon, ...name] = l.split(',');
+    return {lat: Number(lat), lon: Number(lon), name: name.join(',').trim()};
+  })});
+  $('sp_send').disabled = !sp.on;
+  $('sp_send').onclick = () => action('sim_phone_send');
+  $('sp_state').textContent = 'revision ' + sp.revision + (sp.taken
+    ? ' · took revision ' + sp.taken.revision + ' (' + sp.taken.mode + ', ' + sp.taken.points.length + ' points)' : '');
 }
 
 function showBonds(state) {

@@ -98,6 +98,9 @@ public:
     virtual void OnBoxRefused() {}
     /// See MotionSource::Listener::OnPeerPlace().
     virtual void OnPeerPlace(PeerPlace const & /* place */) {}
+    /// See MotionSource::Listener::OnPeerRoute() and IsPeerRouteShared().
+    virtual void OnPeerRoute(PeerRouteState const & /* state */, std::string const & /* senderName */) {}
+    virtual bool IsPeerRouteShared() const { return true; }
     virtual void OnBoxCarWritten(std::string const & /* key */, std::string const & /* value */,
                                  std::string const & /* error */)
     {}
@@ -572,6 +575,11 @@ private:
   void OnThisPhoneRemoved() override { m_listener.OnThisPhoneRemoved(); }
   void OnBoxRefused() override { m_listener.OnBoxRefused(); }
   void OnPeerPlace(PeerPlace const & place) override { m_listener.OnPeerPlace(place); }
+  void OnPeerRoute(PeerRouteState const & state, std::string const & senderName) override
+  {
+    m_listener.OnPeerRoute(state, senderName);
+  }
+  bool IsPeerRouteShared() const override { return m_listener.IsPeerRouteShared(); }
   void OnJolt(double joltMs2, int speedKmh) override;
 
   void CheckTurnSign(Fix const & gps);

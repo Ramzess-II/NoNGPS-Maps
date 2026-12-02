@@ -14,7 +14,7 @@ the replay needs, and the importer takes them to the keys of the tagged line the
 detected CPU cores" on iOS, is `launch=<ms of that line>` of the next `ACTION start`, and the points of a route the user asked for
 (`CalculateRoute()`: "Calculating the route ... checkpoints: ...") are `points=lat,lon;lat,lon` of the `ACTION route`
 that has the state RouteBuilding, when no other action of a route comes between them. The box id, the Bluetooth state
-and the route are tagged lines (ACTION box_info, box_factory_reset, ble_state, route and route_follow) and go to `action`.
+and the route are tagged lines (ACTION box_info, box_factory_reset, ble_state, route, route_follow, route_share and route_peer) and go to `action`.
 
 Tables (times are unix ms, UTC, as the core writes them):
   file        one row per log file: the LOGFMT line, the maps (the first MAPS line)
@@ -31,7 +31,7 @@ Tables (times are unix ms, UTC, as the core writes them):
   calibration the CALIBRATION lines: what the car had learned, as the core serializes it
   action      what the replay drives again -- start (with launch=<ms of the start of the application> when the application was started), stop,
               gps_off, manual, tap, reverse, switch_mark, shift,
-              restore_car -- and what the box and the router tell about themselves: ble_state, box_info, box_factory_reset, route, route_follow. payload is the JSON of the
+              restore_car -- and what the box and the router tell about themselves: ble_state, box_info, box_factory_reset, route, route_follow, route_share, route_peer. payload is the JSON of the
               keys of the line, text its sentence
   rule        the rules that move the mark, event what happened to the state of the core: the same
   note        BOXACC, TURN, RPM, POTHOLE, SPRINT, SHAKE, SPEEDING and MAPS lines, the text after the tag
@@ -67,7 +67,7 @@ RULES = frozenset((
     'loop fork_branch wait_ahead wait_at_roundabout roundabout_exit followed_apart back_on_road mark_switched_by_way '
     'far_mark_taken mark_switched_road_lost mark_switched_turn mark_switched_stand_lost mark_switched_by_user'
 ).split())
-ACTIONS = frozenset('start stop ble_state box_info gps_off manual tap reverse switch_mark shift restore_car route route_follow box_factory_reset'.split())
+ACTIONS = frozenset('start stop ble_state box_info gps_off manual tap reverse switch_mark shift restore_car route route_follow box_factory_reset route_share route_peer'.split())
 EVENTS = frozenset((
     'position_source gps_signal box_state box_ble peer_role gps_spoofed gps_untrusted gps_off_roads gps_trusted '
     'network_back manual_by_itself last_trusted obd_state box_event speed_factor speed_rough_table speed_table '

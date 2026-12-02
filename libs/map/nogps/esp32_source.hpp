@@ -5,6 +5,7 @@
 #include "map/nogps/esp32_protocol.hpp"
 #include "map/nogps/esp32_update.hpp"
 #include "map/nogps/motion_source.hpp"
+#include "map/nogps/peer_route.hpp"
 #include "map/nogps/peer_sync.hpp"
 #include "map/nogps/scheduler.hpp"
 
@@ -202,6 +203,14 @@ public:
   /// Sends the place to the other phone if the role of this phone sends it on the trigger, see PeerSync.
   /// \returns true if it is sent.
   bool SendPeer(PeerTrigger trigger, PeerOutPlace const & place);
+  /// The name of the other phone on the box, empty if there is none or the box doesn't tell it.
+  std::string GetOtherPhoneName() const;
+  /// Sends the route the user has changed to the other phone, see PeerRoute::Change().
+  /// \returns true if it is sent.
+  bool SendPeerRoute(PeerRouteState const & state);
+  /// Tells the route the role of this phone and the switch of the listener: the platform calls it when the switch
+  /// changes, the box does once a second.
+  void SyncPeerRoute();
   /// The leader is in the manual mode: the follower sends its good GPS positions.
   bool IsPeerLeaderManual() const { return m_peer.IsLeaderManual(); }
   /// The distance the box has counted by its last data line.
@@ -246,6 +255,9 @@ private:
   void OnEvent(esp32::Event const & event);
   void OnReply(esp32::Reply const & reply);
   void OnPeer(esp32::Peer const & peer);
+  void OnPeerRoute(esp32::PeerRouteMessage const & message);
+  /// Wakes PeerRoute::Pump() when it has something to send.
+  void ArmRouteTimer();
   void OnInfo(esp32::Info const & info);
   void StoreBoxValues(esp32::Fields const & fields);
   void OnLastEventNumber(int64_t lastNumber);
@@ -352,6 +364,8 @@ private:
   bool m_authKeyUnconfirmed = false;
 
   PeerSync m_peer;
+  PeerRoute m_route;
+  Timer m_routeTimer;
   std::optional<esp32::Info> m_info;
   // Forgotten with the info: another box may connect.
   std::map<esp32::BoxValue, std::string> m_boxValues;

@@ -1,5 +1,6 @@
 #include "map/nogps/esp32_protocol.hpp"
 
+#include "base/assert.hpp"
 #include "base/string_utils.hpp"
 
 #include <algorithm>
@@ -193,6 +194,138 @@ std::string PeerCommand(Peer const & peer)
   if (peer.m_segmentDm)
     command += "," + std::to_string(*peer.m_segmentDm);
   return command;
+}
+
+namespace
+{
+std::string_view constexpr kBase64Url = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+// Base64url without the padding.
+std::string EncodeName(std::string_view bytes)
+{
+  std::string result;
+  uint32_t buffer = 0;
+  int bits = 0;
+  for (unsigned char const c : bytes)
+  {
+    buffer = (buffer << 8) | c;
+    bits += 8;
+    while (bits >= 6)
+    {
+      bits -= 6;
+      result.push_back(kBase64Url[(buffer >> bits) & 63]);
+    }
+  }
+  if (bits > 0)
+    result.push_back(kBase64Url[(buffer << (6 - bits)) & 63]);
+  return result;
+}
+
+std::optional<std::string> DecodeName(std::string_view text)
+{
+  // A 4th character is 6 bits and no more: 1 left over is not a base64 text.
+  if (text.size() % 4 == 1)
+    return {};
+  std::string result;
+  uint32_t buffer = 0;
+  int bits = 0;
+  for (char const c : text)
+  {
+    auto const value = kBase64Url.find(c);
+    if (value == std::string_view::npos)
+      return {};
+    buffer = (buffer << 6) | static_cast<uint32_t>(value);
+    bits += 6;
+    if (bits >= 8)
+    {
+      bits -= 8;
+      result.push_back(static_cast<char>((buffer >> bits) & 255));
+    }
+  }
+  // The bits left over are zeros of the padding.
+  if ((buffer & ((1u << bits) - 1)) != 0)
+    return {};
+  return result;
+}
+
+// How many bytes of UTF-8 the character that starts with this byte has, 0 if the byte can't start one.
+size_t CharBytes(unsigned char lead)
+{
+  if (lead < 0x80)
+    return 1;
+  if (lead >= 0xC2 && lead <= 0xDF)
+    return 2;
+  if (lead >= 0xE0 && lead <= 0xEF)
+    return 3;
+  if (lead >= 0xF0 && lead <= 0xF4)
+    return 4;
+  return 0;
+}
+
+bool IsValidName(std::string_view name)
+{
+  if (name.size() > kMaxPeerRouteNameBytes)
+    return false;
+  for (size_t i = 0; i < name.size();)
+  {
+    auto const bytes = CharBytes(name[i]);
+    if (bytes == 0 || i + bytes > name.size() || static_cast<unsigned char>(name[i]) < 0x20)
+      return false;
+    for (size_t j = 1; j < bytes; ++j)
+      if ((static_cast<unsigned char>(name[i + j]) & 0xC0) != 0x80)
+        return false;
+    // Overlong forms, surrogates and code points above U+10FFFF are not UTF-8.
+    auto const lead = static_cast<unsigned char>(name[i]);
+    if (bytes > 2)
+    {
+      auto const second = static_cast<unsigned char>(name[i + 1]);
+      if ((lead == 0xE0 && second < 0xA0) || (lead == 0xED && second > 0x9F) || (lead == 0xF0 && second < 0x90) ||
+          (lead == 0xF4 && second > 0x8F))
+        return false;
+    }
+    i += bytes;
+  }
+  return true;
+}
+
+bool IsPlace(int32_t latE7, int32_t lonE7)
+{
+  return latE7 >= -900'000'000 && latE7 <= 900'000'000 && lonE7 >= -1'800'000'000 && lonE7 <= 1'800'000'000;
+}
+}  // namespace
+
+std::string CutPeerRouteName(std::string_view name)
+{
+  std::string result;
+  for (size_t i = 0; i < name.size();)
+  {
+    auto const bytes = CharBytes(name[i]);
+    if (bytes == 0 || i + bytes > name.size() || result.size() + bytes > kMaxPeerRouteNameBytes)
+      break;
+    // A control character is dropped, the rest of the name stays.
+    if (static_cast<unsigned char>(name[i]) >= 0x20)
+      result.append(name.substr(i, bytes));
+    i += bytes;
+  }
+  return IsValidName(result) ? result : std::string();
+}
+
+std::string PeerRouteCommand(PeerRouteMessage const & m)
+{
+  auto const num = [](auto value) { return std::to_string(value); };
+  std::string const rev = num(m.m_revision);
+  switch (m.m_kind)
+  {
+  case PeerRouteKind::State:
+    return "PEER,RS," + rev + "," + num(m.m_stampS) + "," + num(m.m_router) + "," + std::string(1, m.m_mode) + "," +
+           (m.m_startPoint ? "1" : "0") + "," + num(m.m_count);
+  case PeerRouteKind::Point:
+    return "PEER,RP," + rev + "," + num(m.m_index) + "," + num(m.m_latE7) + "," + num(m.m_lonE7) + "," +
+           EncodeName(m.m_name);
+  case PeerRouteKind::Ack: return "PEER,RA," + rev;
+  case PeerRouteKind::Query: return "PEER,RQ," + rev + "," + num(m.m_digest);
+  }
+  UNREACHABLE();
 }
 
 std::string PhoneName(std::string_view name)
@@ -433,6 +566,72 @@ std::optional<Peer> ParsePeer(Fields const & fields)
     return {};
   }
   return peer;
+}
+
+std::optional<PeerRouteMessage> ParsePeerRoute(Fields const & fields)
+{
+  // NGX,<version>,<kind>,...
+  int version;
+  if (!IsLine(fields, 4, "NGX") || !strings::to_int(fields[1], version) || version != kVersion)
+    return {};
+  PeerRouteMessage m;
+  auto const & kind = fields[2];
+  if (kind == "RS" && fields.size() == 9)
+  {
+    m.m_kind = PeerRouteKind::State;
+    int start;
+    if (!strings::to_uint(fields[3], m.m_revision) || !strings::to_int(fields[4], m.m_stampS) ||
+        !strings::to_int(fields[5], m.m_router) || fields[6].size() != 1 || !strings::to_int(fields[7], start) ||
+        !strings::to_int(fields[8], m.m_count))
+    {
+      return {};
+    }
+    m.m_mode = fields[6][0];
+    m.m_startPoint = start == 1;
+    if (m.m_revision == 0 || m.m_stampS < 0 || m.m_router < 0 || m.m_router >= kPeerRouteRouterTypes ||
+        std::string_view("EPN").find(m.m_mode) == std::string_view::npos || (start != 0 && start != 1) ||
+        m.m_count < 0 || m.m_count > kMaxPeerRoutePoints)
+    {
+      return {};
+    }
+    // An ended route has no points, any other has the finish and, if it starts from a point, that point too.
+    if (m.m_mode == 'E' ? (m.m_count != 0 || m.m_startPoint) : m.m_count < (m.m_startPoint ? 2 : 1))
+      return {};
+    return m;
+  }
+  if (kind == "RP" && fields.size() == 8)
+  {
+    m.m_kind = PeerRouteKind::Point;
+    if (!strings::to_uint(fields[3], m.m_revision) || !strings::to_int(fields[4], m.m_index) ||
+        !strings::to_int(fields[5], m.m_latE7) || !strings::to_int(fields[6], m.m_lonE7))
+    {
+      return {};
+    }
+    // The name is base64url: a third more than its bytes.
+    auto const name = fields[7].size() <= (kMaxPeerRouteNameBytes + 2) / 3 * 4 ? DecodeName(fields[7]) : std::nullopt;
+    if (!name || m.m_revision == 0 || m.m_index < 0 || m.m_index >= kMaxPeerRoutePoints ||
+        !IsPlace(m.m_latE7, m.m_lonE7) || !IsValidName(*name))
+    {
+      return {};
+    }
+    m.m_name = *name;
+    return m;
+  }
+  if (kind == "RA" && fields.size() == 4)
+  {
+    m.m_kind = PeerRouteKind::Ack;
+    if (!strings::to_uint(fields[3], m.m_revision))
+      return {};
+    return m;
+  }
+  if (kind == "RQ" && fields.size() == 5)
+  {
+    m.m_kind = PeerRouteKind::Query;
+    if (!strings::to_uint(fields[3], m.m_revision) || !strings::to_uint(fields[4], m.m_digest))
+      return {};
+    return m;
+  }
+  return {};
 }
 
 std::optional<UpdateProgress> ParseUpdateProgress(Fields const & fields)
