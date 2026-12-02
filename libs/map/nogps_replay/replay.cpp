@@ -452,7 +452,10 @@ private:
         NewEngine();
       }
       else if (state == 1)
+      {
+        m_started = true;
         engine.Start();
+      }
       else
         engine.Stop();
       break;
@@ -605,13 +608,16 @@ private:
   void NewEngine()
   {
     m_engine.reset();
+    m_started = false;
     m_engine = std::make_unique<Engine>(m_delegate, m_map, m_storage, m_clock, m_clock);
   }
 
   // The car the trip started with, as its CALIBRATION line of the log: "K <ms> car=C47D scale=1.04 table=…". The box
   // is heard first, so the values are of its car. The line leaves out what the car has not learned: that is not taken
   // from the settings either, which are the state of the day they were pulled. The speed unit is not taken, see
-  // ReplayStorage. Comes before the start of the application: the engine reads it then.
+  // ReplayStorage. Comes before the start of the application: the engine reads it then. The one of a car that comes
+  // under the running engine (another box heard) leaves the current car as it is: the engine switches to the car
+  // itself, on the I record that follows, and takes the values of its slot then.
   void OnCalibration(std::istringstream & in)
   {
     static std::pair<std::string_view, std::string_view> constexpr kKeys[] = {
@@ -626,8 +632,13 @@ private:
       if (eq != std::string::npos)
         values[token.substr(0, eq)] = token.substr(eq + 1);
     }
+    std::string const current = cars.GetCurrentCar();
+    bool switched = false;
     if (auto const car = values.find("car"); car != values.end() && car->second != "-")
+    {
       cars.OnBoxHeard(car->second, "", m_clock.UnixNowMs());
+      switched = m_started && !current.empty() && cars.GetCurrentCar() != current;
+    }
     for (auto const & [name, key] : kKeys)
       if (m_storage.IsSpeedError(key))
         continue;  // The trip is driven as the first one: it learned no speed errors yet.
@@ -635,6 +646,8 @@ private:
         cars.SetString(key, it->second);
       else
         cars.Remove(key);
+    if (switched)
+      cars.SelectCar(current);
   }
 
   void OnBoxInfo(std::string const & id)
@@ -696,6 +709,8 @@ private:
   // Since when the router builds a route, by the time of the phone.
   std::optional<std::chrono::steady_clock::time_point> m_waitsSince;
   bool m_timeSet = false;
+  // The application has been started since the engine was made.
+  bool m_started = false;
   int64_t m_seq = 0;
   int64_t m_yawMdeg = 0;
   int64_t m_records = 0;

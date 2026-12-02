@@ -3,6 +3,7 @@
 
 import contextlib
 import io
+import json
 import os
 import re
 import sqlite3
@@ -216,6 +217,40 @@ class ImportTest(unittest.TestCase):
         self.run_import(GOOD + [core('X', 'ACTION box_factory_reset ms=%d Full reset of the box' % T0)])
         self.assertEqual(self.db().execute("SELECT COUNT(*) FROM action WHERE kind = 'box_factory_reset'").fetchone()[0], 1)
 
+    def action_keys(self, kind):
+        return [json.loads(r[0]) for r in self.db().execute(
+            'SELECT payload FROM action WHERE kind = ? ORDER BY ms', (kind,))]
+
+    def test_the_start_of_the_application_is_a_key_of_the_next_start(self):
+        # The plain line has no ms=: the file order tells which start it belongs to, and its clock when it was.
+        plain = '11-22 18:00:00.100 (main) D/OrganicMaps: OrganicMaps.java:168 initNativePlatform(): Apk path = /x'
+        start = lambda ms, clock: ('11-22 18:00:00.%03d (main) I/OMcore: nogps/engine.cpp:1 Start(): '
+                                   'ACTION start ms=%d Start' % (clock, ms))
+        self.run_import([HEADER, plain, start(T0 + 150, 150), start(T0 + 200, 200),
+                         '11-22 18:00:00.300 (main) I/OMcore: nogps/x.cpp:1 s(): iOS started, detected CPU cores',
+                         start(T0 + 350, 350)])
+        self.assertEqual(self.action_keys('start'),
+                         [{'launch': str(T0 + 100)}, {}, {'launch': str(T0 + 300)}])
+
+    def test_a_run_without_a_start_gives_its_launch_to_nobody(self):
+        marker = lambda clock: ('11-22 18:00:00.%03d (main) I/OMcore: nogps/x.cpp:1 s(): iOS started, detected CPU '
+                                'cores' % clock)
+        self.run_import([HEADER, marker(100), marker(300),
+                         '11-22 18:00:00.350 (main) I/OMcore: nogps/engine.cpp:1 Start(): ACTION start ms=%d Start'
+                         % (T0 + 350)])
+        self.assertEqual(self.action_keys('start'), [{'launch': str(T0 + 300)}])
+
+    def test_the_points_of_a_route_are_a_key_of_the_route_being_built(self):
+        route = lambda ms, state: core('SetState', 'ACTION route ms=%d Route state = %s was NoValidRoute' % (ms, state))
+        calculate = ('11-22 18:00:00.500 (main) I/OMcore: routing/async_router.cpp:370 CalculateRoute(): Calculating '
+                     'the route of direct length 1500 m. checkpoints: Checkpoints(ms::LatLon(10.1, 20.2); '
+                     'ms::LatLon(10.3, 20.4); passed: 0) startDirection: m2::PointD(0, 0) router name: car')
+        self.run_import([HEADER, route(T0 + 100, 'RouteBuilding'), calculate, route(T0 + 200, 'RouteRebuilding'),
+                         calculate, route(T0 + 300, 'NoValidRoute'),
+                         core('X', 'ACTION route_follow ms=%d Route state = OnRoute was RouteNotStarted' % (T0 + 400))])
+        self.assertEqual(self.action_keys('route'), [{'points': '10.1,20.2;10.3,20.4'}, {}, {}])
+        self.assertEqual(self.action_keys('route_follow'), [{}])
+
     def test_reimport_replaces(self):
         self.run_import(GOOD)
         self.run_import(GOOD[:2])
@@ -412,7 +447,7 @@ class FlagTest(unittest.TestCase):
         conn.execute("UPDATE meta SET value = '1'")
         conn.commit()
         conn.close()
-        with self.assertRaisesRegex(nogps_db.ImportError_, 'schema 1, the tools read 3'):
+        with self.assertRaisesRegex(nogps_db.ImportError_, 'schema 1, the tools read %d' % nogps_db.SCHEMA_VERSION):
             nogps_db.open_db(path)
 
 
