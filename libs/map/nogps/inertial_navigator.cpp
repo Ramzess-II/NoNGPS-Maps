@@ -83,6 +83,8 @@ void InertialNavigator::Stop()
   if (!m_started)
     return;
   m_started = false;
+  // No gyroscope data ends the turn from now on, and at the next start the car stands somewhere else, maybe.
+  m_turning = false;
   SaveSpeedTable();
   if (m_esp32)
   {

@@ -5040,6 +5040,22 @@ UNIT_TEST(NoGps_Engine_TripLineHasCompass)
   TEST(env.m_engine.GetTripLine().find(" cmp=") == std::string::npos, ());
 }
 
+UNIT_TEST(NoGps_Engine_TurnUnfinishedAtStopIsNotMatchedAfterStart)
+{
+  PieceRoads roads({{-2000, 0, 3000, 0}, {1500, -2000, 1500, 2000}}, {});
+  Env env(true /* inertial */, &roads);
+  MarkCar(env, 0);
+  env.Drive(3000, 9, 0);
+  // The car turns while parking, the navigation stops before the turn is over.
+  env.Drive(1000, 3, 90);
+  TEST(env.m_engine.GetTripLine().find(" turning=1 ") != std::string::npos, (env.m_engine.GetTripLine()));
+  env.m_engine.Stop();
+  env.m_clock.Advance(26 * 60 * 1000);
+  env.m_engine.Start();
+  env.Drive(2000, 0, 0);
+  TEST(env.m_engine.GetTripLine().find(" turning=0 ") != std::string::npos, (env.m_engine.GetTripLine()));
+}
+
 UNIT_TEST(NoGps_Engine_TripLineTellsWhyCarIsNotOnRoad)
 {
   PieceRoads roads({{-2000, 0, 3000, 0}}, {});
