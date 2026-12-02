@@ -210,6 +210,7 @@ UNIT_TEST(NoGps_PeerRoute_ParseRejectsBadValues)
   TEST(parse("NGX,1,RS,7,1794685760,4,N,1,10"), ());
   TEST(parse("NGX,1,RS,7,1794685760,0,E,0,0"), ());
   TEST(parse("NGX,1,RP,7,0,501234567,-301234567,"), ());
+  TEST(parse("NGX,1,RP,7,0,5,5,7Z-_"), ());  // U+D7FF, the last character before the surrogates.
   TEST(parse("NGX,1,RA,0"), ());
   TEST(parse("NGX,1,RQ,0,0"), ());
   for (auto const body :
@@ -231,6 +232,8 @@ UNIT_TEST(NoGps_PeerRoute_ParseRejectsBadValues)
         "eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eH"
         "h4eHh4eHh4eHh4eHh4eA",
         "NGX,1,RP,7,0,5,5,AA",
+        // Not UTF-8: an overlong form (E0 80 80) and a surrogate (ED A0 80).
+        "NGX,1,RP,7,0,5,5,4ICA", "NGX,1,RP,7,0,5,5,7aCA",
         // The revision and the digest of a query.
         "NGX,1,RA,x", "NGX,1,RA,-1", "NGX,1,RQ,x,0", "NGX,1,RQ,0,x", "NGX,1,RQ,0,-1", "NGX,1,RQ,0,4294967296"})
   {

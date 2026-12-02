@@ -1953,8 +1953,7 @@ void Engine::SetRouteShared(bool shared)
 void Engine::OnPeerRoute(PeerRouteState const & state, std::string const & senderName)
 {
   CHECK_THREAD_CHECKER(m_threadChecker, ());
-  if (!m_active)
-    return;
+  // No m_active check: PeerRoute has acked the state, so it is not sent again and a drop here would lose the route.
   LOG(LINFO, (LogHead(m_clock, "ACTION", "route_peer"), "from=" + senderName, DebugPrint(state)));
   m_delegate.OnPeerRoute(state, senderName);
 }

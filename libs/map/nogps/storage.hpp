@@ -23,9 +23,9 @@ public:
   static std::string_view constexpr kElm327Address = "NoGpsElm327Address";
   static std::string_view constexpr kEsp32Source = "NoGpsEsp32Source";
   // The user has chosen to ignore GPS, see Engine::SetGpsDisabled().
+  static std::string_view constexpr kGpsDisabled = "NoGpsGpsDisabled";
   // The switch "Share the route", on if absent, see Engine::SetRouteShared().
   static std::string_view constexpr kShareRoute = "NoGpsShareRoute";
-  static std::string_view constexpr kGpsDisabled = "NoGpsGpsDisabled";
   static std::string_view constexpr kSpeedScale = "NoGpsSpeedScale";
   static std::string_view constexpr kSpeedTable = "NoGpsSpeedTable";
   static std::string_view constexpr kRoughSpeedTable = "NoGpsRoughSpeedTable";

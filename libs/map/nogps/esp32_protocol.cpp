@@ -270,6 +270,15 @@ bool IsValidName(std::string_view name)
     for (size_t j = 1; j < bytes; ++j)
       if ((static_cast<unsigned char>(name[i + j]) & 0xC0) != 0x80)
         return false;
+    // Overlong forms, surrogates and code points above U+10FFFF are not UTF-8.
+    auto const lead = static_cast<unsigned char>(name[i]);
+    if (bytes > 2)
+    {
+      auto const second = static_cast<unsigned char>(name[i + 1]);
+      if ((lead == 0xE0 && second < 0xA0) || (lead == 0xED && second > 0x9F) || (lead == 0xF0 && second < 0x90) ||
+          (lead == 0xF4 && second > 0x8F))
+        return false;
+    }
     i += bytes;
   }
   return true;
