@@ -58,6 +58,31 @@ public:
     return name.get() ? jni::ToNativeString(env, static_cast<jstring>(name.get())) : std::string();
   }
 
+  void OnPeerRoute(nogps::PeerRouteState const & state, std::string const & senderName) override
+  {
+    JNIEnv * env = jni::GetEnv();
+    auto const count = static_cast<jsize>(state.m_points.size());
+    std::vector<double> lats, lons;
+    std::vector<std::string> names;
+    for (auto const & point : state.m_points)
+    {
+      lats.push_back(point.m_position.m_lat);
+      lons.push_back(point.m_position.m_lon);
+      names.push_back(point.m_name);
+    }
+    jni::TScopedLocalRef jLats(env, env->NewDoubleArray(count));
+    jni::TScopedLocalRef jLons(env, env->NewDoubleArray(count));
+    env->SetDoubleArrayRegion(static_cast<jdoubleArray>(jLats.get()), 0, count, lats.data());
+    env->SetDoubleArrayRegion(static_cast<jdoubleArray>(jLons.get()), 0, count, lons.data());
+    jni::TScopedLocalObjectArrayRef jNames(env, jni::ToJavaStringArray(env, names));
+    jni::TScopedLocalRef jSender(env, jni::ToJavaString(env, senderName));
+    env->CallVoidMethod(*m_delegate, Method(env, "onPeerRoute", "(IIZ[D[D[Ljava/lang/String;Ljava/lang/String;)V"),
+                        static_cast<jint>(state.m_mode), static_cast<jint>(state.m_router),
+                        static_cast<jboolean>(state.m_startPoint), jLats.get(), jLons.get(), jNames.get(),
+                        jSender.get());
+    jni::HandleJavaException(env);
+  }
+
   void OnPosition(nogps::Fix const & fix) override
   {
     JNIEnv * env = jni::GetEnv();
@@ -124,6 +149,26 @@ std::string NoGpsBytes(JNIEnv * env, jbyteArray data)
   std::string result(static_cast<size_t>(env->GetArrayLength(data)), '\0');
   env->GetByteArrayRegion(data, 0, static_cast<jsize>(result.size()), reinterpret_cast<jbyte *>(result.data()));
   return result;
+}
+
+nogps::PeerRouteState ToPeerRouteState(JNIEnv * env, jint mode, jint router, jboolean startPoint, jdoubleArray lats,
+                                       jdoubleArray lons, jobjectArray names)
+{
+  nogps::PeerRouteState state;
+  state.m_mode = static_cast<nogps::RouteMode>(mode);
+  state.m_router = router;
+  state.m_startPoint = startPoint;
+  auto const count = env->GetArrayLength(lats);
+  std::vector<double> latValues(static_cast<size_t>(count)), lonValues(static_cast<size_t>(count));
+  env->GetDoubleArrayRegion(lats, 0, count, latValues.data());
+  env->GetDoubleArrayRegion(lons, 0, count, lonValues.data());
+  for (jsize i = 0; i < count; ++i)
+  {
+    jni::TScopedLocalRef name(env, env->GetObjectArrayElement(names, i));
+    state.m_points.push_back({ms::LatLon(latValues[i], lonValues[i]),
+                              name.get() ? jni::ToNativeString(env, static_cast<jstring>(name.get())) : std::string()});
+  }
+  return state;
 }
 
 void SetNoGpsField(JNIEnv * env, jobject obj, char const * name, int value)
@@ -337,6 +382,23 @@ JNIEXPORT void Java_app_organicmaps_sdk_location_NoGps_nativeSetElm327Address(JN
 JNIEXPORT void Java_app_organicmaps_sdk_location_NoGps_nativeSetEsp32Source(JNIEnv *, jclass, jboolean esp32)
 {
   NoGpsEngine().SetEsp32Source(esp32);
+}
+
+JNIEXPORT void Java_app_organicmaps_sdk_location_NoGps_nativeShareRoute(JNIEnv * env, jclass, jint mode, jint router,
+                                                                        jboolean startPoint, jdoubleArray lats,
+                                                                        jdoubleArray lons, jobjectArray names)
+{
+  NoGpsEngine().ShareRoute(ToPeerRouteState(env, mode, router, startPoint, lats, lons, names));
+}
+
+JNIEXPORT jboolean Java_app_organicmaps_sdk_location_NoGps_nativeIsRouteShared(JNIEnv *, jclass)
+{
+  return NoGpsEngine().IsRouteShared();
+}
+
+JNIEXPORT void Java_app_organicmaps_sdk_location_NoGps_nativeSetRouteShared(JNIEnv *, jclass, jboolean shared)
+{
+  NoGpsEngine().SetRouteShared(shared);
 }
 
 JNIEXPORT void Java_app_organicmaps_sdk_location_NoGps_nativeCalibrate(JNIEnv *, jclass)
