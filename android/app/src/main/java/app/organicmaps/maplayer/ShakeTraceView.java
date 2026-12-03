@@ -15,9 +15,9 @@ import app.organicmaps.R;
 /**
  * The trace of the shake of the sensor box in the last 3 s on a white track, newest on the right. The dashed line is at
  * the limit of the stillness, 45% from the top: below it the scale is linear from 0 to the limit, above it log10 up to
- * 5 times the limit, with a faint guide line at 3x. The line is orange above the limit and green below. The
- * last 2 s are shaded, green when all of them are under the limit. A value over the top of the scale is drawn on the
- * top edge with a red tick.
+ * 5 times the limit, with faint guide lines at 3x and on the top edge. The line is orange above the limit and green
+ * below. The last 2 s are shaded, green when all of them are under the limit. A value over the top of the scale is
+ * drawn on the top edge with a red tick.
  */
 public class ShakeTraceView extends View
 {
