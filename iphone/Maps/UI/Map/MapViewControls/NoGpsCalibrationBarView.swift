@@ -18,7 +18,7 @@ final class NoGpsCalibrationBarView: UIControl {
     // it the scale is linear from 0 to the limit, above it log10 up to traceTopPercent: a value over it is on the top
     // edge with a red tick.
     static let limitPercent = 100.0
-    static let traceTopPercent = 1000.0
+    static let traceTopPercent = 500.0
     static let traceLimitFraction = 0.45
     // The box sends a line every 20 ms: the trace of 3 s has so many.
     static let traceLines = 150
@@ -375,9 +375,9 @@ final class ChipLabel: UILabel {
 }
 
 /// The trace of the shake on a white track. The dashed line is at the limit of the stillness, 45% from the top: below
-/// it the scale is linear from 0 to the limit, above it log10 up to 10 times the limit, with faint guide lines at 3x
-/// and 10x. The line of the trace is orange above the limit and green below. The last 2 s are shaded, green when all
-/// of them are under the limit, a value over the top of the scale has a red tick on the top edge.
+/// it the scale is linear from 0 to the limit, above it log10 up to 5 times the limit, with a faint guide line at 3x
+/// and the top. The line of the trace is orange above the limit and green below. The last 2 s are shaded, green when
+/// all of them are under the limit, a value over the top of the scale has a red tick on the top edge.
 final class ShakeTraceView: UIView {
   var values: [Double] = [] {
     didSet { setNeedsLayout() }
