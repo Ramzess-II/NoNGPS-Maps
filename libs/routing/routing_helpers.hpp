@@ -15,6 +15,7 @@
 
 #include "base/cancellable.hpp"
 
+#include <functional>
 #include <set>
 #include <vector>
 
@@ -70,6 +71,31 @@ bool SegmentCrossesRect(m2::Segment2D const & segment, m2::RectD const & rect);
 
 // \returns true if any part of polyline |junctions| lay in |rect| and false otherwise.
 bool RectCoversPolyline(IRoadGraph::PointWithAltitudeVec const & junctions, m2::RectD const & rect);
+
+/// Keeps the roads of a square around the rects asked for, so that lookups of roads near a moving position read the
+/// source of the roads once for many of them.
+class RoadsInRectCache
+{
+public:
+  /// \returns the roads that cross the rect, as RectCoversPolyline() tells.
+  using FindRoadsFn = std::function<std::vector<IRoadGraph::FullRoadInfo>(m2::RectD const &)>;
+
+  /// \param halfSizeM half of the side of the square read from |findRoads| around a rect that is not in the roads
+  /// kept yet. The car drives on for a few hundred meters before the next read.
+  RoadsInRectCache(FindRoadsFn && findRoads, double halfSizeM);
+
+  /// \returns the roads that cross |rect|, the same as |findRoads| gives for it. They are valid until the next call.
+  std::vector<IRoadGraph::FullRoadInfo const *> Find(m2::RectD const & rect);
+
+  std::vector<IRoadGraph::FullRoadInfo> const & GetRoads() const { return m_roads; }
+  void Clear();
+
+private:
+  FindRoadsFn m_findRoads;
+  double const m_halfSizeM;
+  m2::RectD m_rect;
+  std::vector<IRoadGraph::FullRoadInfo> m_roads;
+};
 
 /// \brief Checks is edge connected with world graph. Function does BFS while it finds some number
 /// of edges,

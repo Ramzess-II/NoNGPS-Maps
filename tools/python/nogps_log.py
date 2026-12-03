@@ -195,8 +195,8 @@ SENSORS = ('ACCB', 'ACCB_BEFORE', 'ACC', 'GYRO')
 # The SHAKE line of the core: the shake_pct of the box over a second while the car stands or the core is armed.
 SHAKE_KEYS = ('n', 'max', 'p90', 'p50', 'still', 'armed', 'speed')
 # The strength of a second of shake: the max of it in percent of the limit of the stillness, under 100, from 100,
-# from 300, from 1000 (kTraceTopPercent of the bar).
-SHAKE_BANDS = ((0, '<100'), (100, '100-300'), (300, '300-1000'), (1000, '>=1000'))
+# from 300, from 500 (kTraceTopPercent of the bar).
+SHAKE_BANDS = ((0, '<100'), (100, '100-300'), (300, '300-500'), (500, '>=500'))
 # The seconds before a failed calibration the shake is read from.
 SHAKE_BEFORE_FAILED_S = 3
 SLICES = 5
@@ -1225,7 +1225,7 @@ def shake_days(analysis):
 
 def print_shake(analysis):
     """The seconds a standing car (or an armed core) has shaken the box by, per phone and day, to check the scale and
-    the limit of the calibration bar: if standing seconds rarely pass 1000, lower kTraceTopPercent; if many do, raise
+    the limit of the calibration bar: if standing seconds rarely pass 500, lower kTraceTopPercent; if many do, raise
     it. A second is a SHAKE line, its strength the max of the shake_pct of the box in it."""
     bands, failed = shake_days(analysis)
     labels = [label for _, label in SHAKE_BANDS]
