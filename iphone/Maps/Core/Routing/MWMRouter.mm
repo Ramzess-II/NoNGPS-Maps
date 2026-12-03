@@ -259,6 +259,7 @@ using namespace routing;
 
   [self doStop:NO];
   GetFramework().GetRoutingManager().SetRouter(coreRouterType(type));
+  [self markRouteChanged];
 }
 
 + (MWMRouterType)type
@@ -860,7 +861,8 @@ using namespace routing;
     [self rebuildWithBestRouter:NO];
     state.startWhenBuilt = mode == MWMNoGpsRouteModeNavigating;
   }];
-  [Toast showWithText:[NSString stringWithFormat:L(@"nogps_route_from"), senderName]];
+  if (mode != MWMNoGpsRouteModeEnded)
+    [Toast showWithText:[NSString stringWithFormat:L(@"nogps_route_from"), senderName]];
 }
 
 // The route of the other phone is built and it has started the navigation. It starts here only from the position of
