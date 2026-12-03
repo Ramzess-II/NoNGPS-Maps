@@ -427,15 +427,16 @@ void IndexRouter::SwapAltRouteToActive()
 std::vector<IRoadGraph::FullRoadInfo const *> IndexRouter::FindPositionRoads(m2::RectD const & rect)
 {
   ClearPositionStateIfNeeded();
-  // A map that was removed or updated: its roads are not what the map index has now. The roads of a map follow
-  // each other.
+  // A map that was removed or updated: its roads are not what the map index has now. A handle held in
+  // m_positionDataSource keeps it marked to deregister rather than deregistered, so IsAlive() is not enough.
+  // The roads of a map follow each other.
   MwmSet::MwmId checked;
   for (auto const & road : m_positionRoads.GetRoads())
   {
     auto const & mwmId = road.m_featureId.m_mwmId;
     if (mwmId == checked)
       continue;
-    if (!mwmId.IsAlive())
+    if (!mwmId.IsAlive() || !mwmId.GetInfo()->IsUpToDate())
     {
       m_positionRoads.Clear();
       break;
