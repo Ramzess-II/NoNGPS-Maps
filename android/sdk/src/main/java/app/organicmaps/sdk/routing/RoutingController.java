@@ -60,7 +60,12 @@ public class RoutingController
 
   public interface Container
   {
-    default void showRoutePlan(boolean show, @Nullable Runnable completionListener) {}
+    // A container with no plan screen, e.g. the car, has nothing to show: the plan is ready at once.
+    default void showRoutePlan(boolean show, @Nullable Runnable completionListener)
+    {
+      if (completionListener != null)
+        completionListener.run();
+    }
     default void showNavigation(boolean show) {}
     default void updateMenu() {}
     default void onNavigationCancelled() {}
@@ -134,6 +139,8 @@ public class RoutingController
   private boolean mShareQueued;
   // The other phone has started the navigation: this phone starts it when the route is built.
   private boolean mStartWhenBuilt;
+  // The route is the other phone's and the user has not changed it.
+  private boolean mRouteFromPeer;
   private Consumer<Runnable> mQueue = UiThread::runLater;
   private Consumer<PeerRouteState> mSender = PeerRouteState::share;
 
@@ -350,7 +357,6 @@ public class RoutingController
     Framework.nativeRemoveRoute();
 
     Logger.d(TAG, "build");
-    markChanged();
     mLastBuildProgress = 0;
     mRouteSaved = false;
 
@@ -545,6 +551,7 @@ public class RoutingController
 
   private void finalizeStopChange()
   {
+    markChanged();
     build();
     if (mContainer != null)
       mContainer.onAddedStop();
@@ -571,6 +578,7 @@ public class RoutingController
     }
 
     Framework.nativeRemoveRoutePoint(type, intermediateIndex);
+    markChanged();
     build();
     if (mContainer != null)
       mContainer.onRemovedStop();
@@ -1154,7 +1162,10 @@ public class RoutingController
     Logger.d(TAG, "reverseRoute");
 
     if (Framework.nativeReverseRoutePoints())
+    {
+      markChanged();
       build();
+    }
   }
 
   public void setRouterType(Router router)
@@ -1218,6 +1229,18 @@ public class RoutingController
     }
   }
 
+  /**
+   * The user gives up a route that did not build, e.g. in the dialog of the missing maps. A route of the other phone
+   * that the user has not changed is not told back: it would end the navigation there.
+   */
+  public void cancelFailedRoute()
+  {
+    if (mRouteFromPeer)
+      quietly(this::cancel);
+    else
+      cancel();
+  }
+
   // The user of this phone has changed the route: the other phone gets the state when the action is done.
   private void markChanged()
   {
@@ -1225,6 +1248,7 @@ public class RoutingController
       return;
     // What the user does supersedes a start the other phone has asked for.
     mStartWhenBuilt = false;
+    mRouteFromPeer = false;
     if (mShareQueued)
       return;
     mShareQueued = true;
@@ -1324,6 +1348,7 @@ public class RoutingController
         build();
 
       mStartWhenBuilt = state.mMode == PeerRouteState.Mode.NAVIGATING;
+      mRouteFromPeer = true;
     });
   }
 

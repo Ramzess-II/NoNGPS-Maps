@@ -44,6 +44,8 @@ using namespace routing;
 @property(nonatomic) BOOL shareQueued;
 // The other phone has started the navigation: this phone starts it when the route is built.
 @property(nonatomic) BOOL startWhenBuilt;
+// The route is the other phone's and the user has not changed it: giving it up is not told back.
+@property(nonatomic) BOOL routeFromPeer;
 
 + (MWMRouter *)router;
 + (void)quietly:(void (^)(void))action;
@@ -650,7 +652,11 @@ using namespace routing;
     [activeAlertController presentDownloaderAlertWithCountries:countries
         code:code
         cancelBlock:^{
-          if (code != routing::RouterResultCode::NeedMoreMaps)
+          if (code == routing::RouterResultCode::NeedMoreMaps)
+            return;
+          if ([MWMRouter router].routeFromPeer)
+            [MWMRouter finishRouting];
+          else
             [MWMRouter stopRouting];
         }
         downloadBlock:^(storage::CountriesVec const & downloadCountries, MWMVoidBlock onSuccess) {
@@ -776,6 +782,7 @@ using namespace routing;
     return;
   // What the user does supersedes a start the other phone has asked for.
   router.startWhenBuilt = NO;
+  router.routeFromPeer = NO;
   if (router.shareQueued)
     return;
   router.shareQueued = YES;
@@ -860,6 +867,7 @@ using namespace routing;
       [self addPoint:pointOf(i, MWMRoutePointTypeIntermediate, 0) allowOptimization:NO];
     [self rebuildWithBestRouter:NO];
     state.startWhenBuilt = mode == MWMNoGpsRouteModeNavigating;
+    state.routeFromPeer = YES;
   }];
   if (mode != MWMNoGpsRouteModeEnded)
     [Toast showWithText:[NSString stringWithFormat:L(@"nogps_route_from"), senderName]];

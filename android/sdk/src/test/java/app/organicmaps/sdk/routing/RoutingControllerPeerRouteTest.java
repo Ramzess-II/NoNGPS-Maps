@@ -205,6 +205,25 @@ public class RoutingControllerPeerRouteTest
   }
 
   @Test
+  public void aChangeOfTheUserMakesTheRouteTheirOwn() throws ReflectiveOperationException
+  {
+    final Controller controller = newController();
+    final Field field = RoutingController.class.getDeclaredField("mRouteFromPeer");
+    field.setAccessible(true);
+    field.setBoolean(controller, true);
+    call(controller, "markChanged");
+    assertFalse(field.getBoolean(controller));
+  }
+
+  @Test
+  public void aContainerWithoutAPlanScreenRunsTheCompletionAtOnce()
+  {
+    final boolean[] ran = {false};
+    new RoutingController.Container() {}.showRoutePlan(true, () -> ran[0] = true);
+    assertTrue(ran[0]);
+  }
+
+  @Test
   public void anEndedEarlierBuildKeepsTheAskedStartAndAFailureDropsIt() throws ReflectiveOperationException
   {
     final Controller controller = newController();
