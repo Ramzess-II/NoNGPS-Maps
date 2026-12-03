@@ -141,9 +141,11 @@ public class RoutingController
   private boolean mStartWhenBuilt;
   // The route is the other phone's and the user has not changed it.
   private boolean mRouteFromPeer;
-  // Ending the old route closed the screen that showed it (Android Auto), so the navigation starts with no container
-  // and the screen is restored by the listener of the navigation state.
+  // Ending the old route closed the screen that showed it, or the car shows the map with no container (Android Auto):
+  // the navigation starts with no container and the screen is restored by the listener of the navigation state.
   private boolean mStartWithoutContainer;
+  // Android Auto is connected: its screens are no container, and its session shows the navigation that starts.
+  private boolean mCarConnected;
   private Consumer<Runnable> mQueue = UiThread::runLater;
   private Consumer<PeerRouteState> mSender = PeerRouteState::share;
 
@@ -256,6 +258,11 @@ public class RoutingController
 
     if (mContainer != null)
       mContainer.updateMenu();
+  }
+
+  public void setCarConnected(boolean connected)
+  {
+    mCarConnected = connected;
   }
 
   public void addNavigationStateListener(@NonNull NavigationStateListener listener)
@@ -1347,7 +1354,7 @@ public class RoutingController
       final MapObject finish = toMapObject(points.get(points.size() - 1));
 
       cancel();
-      mStartWithoutContainer = hadContainer && mContainer == null;
+      mStartWithoutContainer = startsWithoutContainer(hadContainer);
       setState(State.PREPARE);
       mLastRouterType = Router.Vehicle;
       Router.set(mLastRouterType);
@@ -1362,6 +1369,11 @@ public class RoutingController
       mStartWhenBuilt = state.mMode == PeerRouteState.Mode.NAVIGATING;
       mRouteFromPeer = true;
     });
+  }
+
+  boolean startsWithoutContainer(boolean hadContainer)
+  {
+    return mContainer == null && (hadContainer || mCarConnected);
   }
 
   @NonNull

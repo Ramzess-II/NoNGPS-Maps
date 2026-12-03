@@ -216,6 +216,18 @@ public class RoutingControllerPeerRouteTest
   }
 
   @Test
+  public void theCarShowingTheMapStartsWithoutAContainer()
+  {
+    final Controller controller = newController();
+    assertFalse(controller.startsWithoutContainer(false));
+    assertTrue(controller.startsWithoutContainer(true));
+    controller.setCarConnected(true);
+    assertTrue(controller.startsWithoutContainer(false));
+    controller.attach(mock(RoutingController.Container.class));
+    assertFalse(controller.startsWithoutContainer(true));
+  }
+
+  @Test
   public void aChangeOfTheUserMakesTheRouteTheirOwn() throws ReflectiveOperationException
   {
     final Controller controller = newController();

@@ -118,6 +118,7 @@ public abstract class CarAppSessionBase
     {
       LocationState.nativeSetListener(this);
       RoutingController.get().addNavigationStateListener(mNavigationStateListener);
+      RoutingController.get().setCarConnected(true);
       Framework.nativePlacePageActivationListener(this);
       mCurrentCountryChangedListener.onStart(getCarContext(), mOrganicMapsContext);
     }
@@ -144,6 +145,7 @@ public abstract class CarAppSessionBase
     {
       LocationState.nativeRemoveListener();
       RoutingController.get().removeNavigationStateListener(mNavigationStateListener);
+      RoutingController.get().setCarConnected(false);
       Framework.nativeRemovePlacePageActivationListener(this);
     }
 
