@@ -1562,6 +1562,26 @@ UNIT_TEST(NoGps_Engine_MarkAheadWaitsAtRoundaboutForCar)
   TestAlmostEqualAbs(AngleDiff(*env.Last().m_bearingDeg, 90), 0, 3);
 }
 
+UNIT_TEST(NoGps_Engine_LostRoadAfterWaitAtRoundaboutStartsFromTheCar)
+{
+  // The car drives straight through the roundabout and on, and the street beyond it is missing on the map for 600 m:
+  // the road is lost after the mark has waited 300 m. The street found then is the one the car is on, not one 300 m
+  // behind it.
+  PieceRoads roads({{-3000, 0, -30, 0}, {700, 0, 3000, 0}}, {});
+  roads.AddRoundabout(15, 0, 25);
+  Env env(true /* inertial */, &roads);
+  MarkCar(env, -2100);
+  env.Drive(150'000, 48, 0);
+  env.Drive(10'000, 48, 0);
+  TEST_NOT_EQUAL(TripField(env, "wait"), "-", ());
+  auto const waiting = env.Last().m_position;
+  env.Drive(60'000, 48, 0);
+  env.Drive(40'000, 48, 0);
+  TEST(!env.m_engine.GetStatus().m_roadLost, ());
+  // 13.3 m/s for the 106 s since the mark has started to wait.
+  TestAlmostEqualAbs(East(env.Last().m_position), East(waiting) + 1413, 40);
+}
+
 UNIT_TEST(NoGps_Engine_MarkWaitingAtRoundaboutIsNotPutOnExitAcrossIt)
 {
   // The street leaving the roundabout goes on straight across it. The car is 200 m behind its mark: the way straight

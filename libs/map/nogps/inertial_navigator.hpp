@@ -621,8 +621,8 @@ private:
   // become far marks, see kMaxJumpSearchM.
   bool JumpToRoadGoingCarWay();
   // The car is shown on another mark, on a road first, or it is stopped at the last road point. |after| tells why, for
-  // the log.
-  void LoseRoad(std::string const & after);
+  // the log. |car| is where the car is when the mark has not followed it, else the mark's place.
+  void LoseRoad(std::string const & after, std::optional<ms::LatLon> const & car = std::nullopt);
   // The car has turned less than kWaitStraightDeg in the last kWaitStraightM.
   bool IsDrivingStraight() const;
   // The road has gone away from a car driving straight: the mark waits for it at |at| up to |limitM|, see

@@ -774,7 +774,7 @@ bool InertialNavigator::MatchLateTurn(int64_t timestampNs)
   return m_offRoadM < kLostRoadM;
 }
 
-void InertialNavigator::LoseRoad(std::string const & after)
+void InertialNavigator::LoseRoad(std::string const & after, std::optional<ms::LatLon> const & car)
 {
   // The car is on another road the turn has fitted. A mark off its road for a moment lives too, see
   // FollowOtherMarks(): the road is lost when none is left.
@@ -796,7 +796,7 @@ void InertialNavigator::LoseRoad(std::string const & after)
               *m_roadPoint));
   m_roadLost = true;
   m_roadLostDrivenM = 0;
-  m_lostCar = m_deadReckoning.GetPosition();
+  m_lostCar = car ? *car : m_deadReckoning.GetPosition();
   m_lostCandidate.reset();
   m_roughStretch.reset();
   m_deadReckoning.MoveTo(*m_roadPoint);
@@ -842,9 +842,11 @@ bool InertialNavigator::WaitAhead(double rotatedDeg, double distanceM)
   if (m_waitAhead->m_waitedM >= m_waitAhead->m_limitM)
   {
     double const waitedM = m_waitAhead->m_waitedM;
+    // The mark stood still while the car drove on: the car is where the probe went.
+    auto const car = m_waitAhead->m_probe;
     m_waitAhead.reset();
     m_onRoad = false;
-    LoseRoad("waiting " + std::to_string(std::lround(waitedM)) + " m for the car going straight");
+    LoseRoad("waiting " + std::to_string(std::lround(waitedM)) + " m for the car going straight", car);
   }
   return true;
 }
