@@ -10,10 +10,12 @@
 
 #include "indexer/feature_altitude.hpp"
 
+#include "geometry/mercator.hpp"
 #include "geometry/point2d.hpp"
 #include "geometry/point_with_altitude.hpp"
 #include "geometry/rect2d.hpp"
 
+#include <algorithm>
 #include <vector>
 
 namespace routing_test
@@ -134,3 +136,81 @@ UNIT_TEST(PolylineInRectTest)
   }
 }
 }  // namespace routing_test
+
+namespace
+{
+IRoadGraph::FullRoadInfo MakeRoad(uint32_t index, m2::PointD const & from, m2::PointD const & to)
+{
+  IRoadGraph::RoadInfo info;
+  info.m_junctions = {{from, 0 /* altitude */}, {to, 0 /* altitude */}};
+  return {FeatureID(MwmSet::MwmId(), index), info};
+}
+
+std::vector<IRoadGraph::FullRoadInfo> FindRoadsIn(std::vector<IRoadGraph::FullRoadInfo> const & all,
+                                                  m2::RectD const & rect)
+{
+  std::vector<IRoadGraph::FullRoadInfo> roads;
+  for (auto const & road : all)
+    if (RectCoversPolyline(road.m_roadInfo.m_junctions, rect))
+      roads.push_back(road);
+  return roads;
+}
+
+std::vector<uint32_t> Indexes(std::vector<IRoadGraph::FullRoadInfo> const & roads)
+{
+  std::vector<uint32_t> result;
+  for (auto const & road : roads)
+    result.push_back(road.m_featureId.m_index);
+  std::sort(result.begin(), result.end());
+  return result;
+}
+
+std::vector<uint32_t> Indexes(std::vector<IRoadGraph::FullRoadInfo const *> const & roads)
+{
+  std::vector<uint32_t> result;
+  for (auto const * road : roads)
+    result.push_back(road->m_featureId.m_index);
+  std::sort(result.begin(), result.end());
+  return result;
+}
+}  // namespace
+
+UNIT_TEST(RoadsInRectCacheTest)
+{
+  // Ten roads along the equator, each 100 m long.
+  auto const origin = mercator::FromLatLon(0.0, 0.0);
+  std::vector<IRoadGraph::FullRoadInfo> all;
+  for (uint32_t i = 0; i < 10; ++i)
+  {
+    all.push_back(
+        MakeRoad(i, mercator::GetSmPoint(origin, i * 100.0, 0.0), mercator::GetSmPoint(origin, (i + 1) * 100.0, 0.0)));
+  }
+
+  size_t reads = 0;
+  RoadsInRectCache cache([&](m2::RectD const & rect)
+  {
+    ++reads;
+    return FindRoadsIn(all, rect);
+  }, 250.0 /* halfSizeM */);
+  auto const rectAt = [&](double x, double halfM)
+  { return mercator::RectByCenterXYAndSizeInMeters(mercator::GetSmPoint(origin, x, 0.0), halfM); };
+
+  // The cache answers as the source does at the edge of the square it keeps and after the position has moved to
+  // the next square, forth and back.
+  for (double x : {50.0, 60.0, 150.0, 240.0, 300.0, 340.0, 520.0, 700.0, 540.0, 900.0, 0.0})
+    for (double halfM : {5.0, 40.0, 120.0})
+      TEST_EQUAL(Indexes(cache.Find(rectAt(x, halfM))), Indexes(FindRoadsIn(all, rectAt(x, halfM))), (x, halfM));
+
+  // The source is read again only when a rect leaves the square.
+  cache.Clear();
+  reads = 0;
+  cache.Find(rectAt(100.0, 40.0));
+  cache.Find(rectAt(150.0, 40.0));
+  cache.Find(rectAt(300.0, 40.0));
+  TEST_EQUAL(reads, 1, ());
+  cache.Find(rectAt(800.0, 40.0));
+  TEST_EQUAL(reads, 2, ());
+  cache.Clear();
+  cache.Find(rectAt(800.0, 40.0));
+  TEST_EQUAL(reads, 3, ());
+}
