@@ -64,7 +64,7 @@ TAGS = ('TRIP', 'ACC', 'ACCB', 'ACCB_BEFORE', 'GYRO', 'BOXACC', 'TURN', 'CALIBRA
 NOTE_TAGS = ('BOXACC', 'TURN', 'RPM', 'POTHOLE', 'SPRINT', 'SHAKE', 'SPEEDING', 'MAPS')
 RULES = frozenset((
     'road_lost late_turn turn_moved_to_crossing turn_followed_roads bend_confirmed bend_moved bend_moved_repeated '
-    'loop fork_branch wait_ahead wait_at_roundabout roundabout_exit followed_apart back_on_road mark_switched_by_way '
+    'loop fork_branch wait_ahead wait_at_roundabout roundabout_exit followed_apart back_on_road back_on_road_lost mark_switched_by_way '
     'far_mark_taken mark_switched_road_lost mark_switched_turn mark_switched_stand_lost mark_switched_by_user'
 ).split())
 ACTIONS = frozenset('start stop ble_state box_info gps_off manual tap reverse switch_mark shift restore_car route route_follow box_factory_reset route_share route_peer'.split())

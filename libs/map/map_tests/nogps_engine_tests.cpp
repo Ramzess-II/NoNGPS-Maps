@@ -1898,6 +1898,49 @@ UNIT_TEST(NoGps_Engine_PositionNotTrustedWhenRoadIsLost)
   TEST(!env.m_engine.IsPositionTrusted(), ());
 }
 
+// The car leaves its east road turning north slowly where no road goes north: the road is lost, and the car goes on
+// north from the stop point.
+void LoseRoadTurningNorth(Env & env)
+{
+  MarkCar(env, 50);
+  env.Drive(18'000, 36, -5);
+  env.Drive(5000, 36, 0);
+  TEST(env.m_engine.GetStatus().m_roadLost, ());
+}
+
+UNIT_TEST(NoGps_Engine_LostRoadFoundByTheOnlyRoadGoingItsWay)
+{
+  // The car goes north about 150 m east of the start, a street goes north 20 m aside of it.
+  PieceRoads roads({{-500, 0, 5000, 0}, {170, -50, 170, 5000}}, {});
+  Env env(true /* inertial */, &roads);
+  LoseRoadTurningNorth(env);
+  // The way along it is not long enough yet.
+  env.Drive(15'000, 36, 0);
+  TEST(env.m_engine.GetStatus().m_roadLost, ());
+  env.Drive(25'000, 36, 0);
+  TEST(!env.m_engine.GetStatus().m_roadLost, ());
+  TestAlmostEqualAbs(East(env.Last().m_position), 170, 0.5);
+}
+
+UNIT_TEST(NoGps_Engine_LostRoadNotFoundByStreetsOfAGrid)
+{
+  // Two streets going north are near the car: any of them may be its road.
+  PieceRoads roads({{-500, 0, 5000, 0}, {170, -50, 170, 5000}, {220, -50, 220, 5000}}, {});
+  Env env(true /* inertial */, &roads);
+  LoseRoadTurningNorth(env);
+  env.Drive(60'000, 36, 0);
+  TEST(env.m_engine.GetStatus().m_roadLost, ());
+}
+
+UNIT_TEST(NoGps_Engine_LostRoadNotFoundByStreetFarAside)
+{
+  PieceRoads roads({{-500, 0, 5000, 0}, {600, -50, 600, 5000}}, {});
+  Env env(true /* inertial */, &roads);
+  LoseRoadTurningNorth(env);
+  env.Drive(60'000, 36, 0);
+  TEST(env.m_engine.GetStatus().m_roadLost, ());
+}
+
 UNIT_TEST(NoGps_Engine_StopsCarThatLeftRoads)
 {
   Env env(true /* inertial */);
