@@ -286,8 +286,9 @@ UNIT_TEST(NoGps_DirectionTracker_SidewaysPullTurnsForwardArcToldBackward)
   drive.Learn();
   double const start = drive.m_ms / 1000.0;
   // The start was told backward, e.g. a jerk of the car: the pull across has the other sign.
-  // The car stands until the lag of its speed is over, so the wrong way is set once it reports that it moves.
-  drive.Run(2, drive.Maneuver(3, start), [](double) { return 0.4; }, false /* along */);
+  // The car stands until the lag of its speed is over; the wrong way is set once the start has been judged (felt
+  // after kStartFeltAfterMs of the first speed), or the start judgment turns it forward and not the pull.
+  drive.Run(3, drive.Maneuver(3, start), [](double) { return 0.4; }, false /* along */);
   env.m_tracker.SetDirection(-1);
   TEST_EQUAL(env.m_tracker.GetDirection(), -1, ());
   TEST_EQUAL(env.m_turned, -2, ());
