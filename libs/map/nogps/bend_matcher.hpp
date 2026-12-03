@@ -35,8 +35,9 @@ public:
     // The best fit is taken as no better than this when the places aside are compared with it: the map is not
     // exact. A gentle bend shifted by m_clearAsideM differs by a fraction of a degree.
     double m_minAsideDiffDeg = 1;
-    // A larger rotation is a turn, not a bend of the road.
-    double m_maxBendDeg = 360;
+    // A larger rotation within the window is a turn at a crossing, not a bend of the road: the road walk can't take
+    // the corner. A real bend of the road rotates the car by 20-45 degrees.
+    double m_maxBendDeg = 60;
   };
 
   static double constexpr kClearRatio = 2;
