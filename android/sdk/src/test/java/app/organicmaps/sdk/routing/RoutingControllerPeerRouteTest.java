@@ -205,6 +205,17 @@ public class RoutingControllerPeerRouteTest
   }
 
   @Test
+  public void aChangeOfTheUserDropsTheStartWithoutAContainer() throws ReflectiveOperationException
+  {
+    final Controller controller = newController();
+    final Field field = RoutingController.class.getDeclaredField("mStartWithoutContainer");
+    field.setAccessible(true);
+    field.setBoolean(controller, true);
+    call(controller, "markChanged");
+    assertFalse(field.getBoolean(controller));
+  }
+
+  @Test
   public void aChangeOfTheUserMakesTheRouteTheirOwn() throws ReflectiveOperationException
   {
     final Controller controller = newController();

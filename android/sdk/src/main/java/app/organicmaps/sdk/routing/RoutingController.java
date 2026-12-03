@@ -141,6 +141,9 @@ public class RoutingController
   private boolean mStartWhenBuilt;
   // The route is the other phone's and the user has not changed it.
   private boolean mRouteFromPeer;
+  // Ending the old route closed the screen that showed it (Android Auto), so the navigation starts with no container
+  // and the screen is restored by the listener of the navigation state.
+  private boolean mStartWithoutContainer;
   private Consumer<Runnable> mQueue = UiThread::runLater;
   private Consumer<PeerRouteState> mSender = PeerRouteState::share;
 
@@ -413,7 +416,11 @@ public class RoutingController
    */
   public boolean optimizeRoutePoints()
   {
-    return Framework.nativeOptimizeRoutePoints();
+    final boolean reordered = Framework.nativeOptimizeRoutePoints();
+    // The rebuild that follows runs quietly, so the new order is told here.
+    if (reordered)
+      markChanged();
+    return reordered;
   }
 
   /**
@@ -589,6 +596,7 @@ public class RoutingController
 
   public void launchPlanning()
   {
+    markChanged();
     build();
     setState(State.PREPARE);
     startPlanning();
@@ -1248,6 +1256,7 @@ public class RoutingController
       return;
     // What the user does supersedes a start the other phone has asked for.
     mStartWhenBuilt = false;
+    mStartWithoutContainer = false;
     mRouteFromPeer = false;
     if (mShareQueued)
       return;
@@ -1320,6 +1329,8 @@ public class RoutingController
     Logger.d(TAG, "applyPeerRoute: " + state);
     mShareQueued = false;
     mStartWhenBuilt = false;
+    mStartWithoutContainer = false;
+    final boolean hadContainer = mContainer != null;
     quietly(() -> {
       if (state.mMode == PeerRouteState.Mode.ENDED)
       {
@@ -1336,6 +1347,7 @@ public class RoutingController
       final MapObject finish = toMapObject(points.get(points.size() - 1));
 
       cancel();
+      mStartWithoutContainer = hadContainer && mContainer == null;
       setState(State.PREPARE);
       mLastRouterType = Router.Vehicle;
       Router.set(mLastRouterType);
@@ -1362,12 +1374,13 @@ public class RoutingController
   // shown, it starts when the map comes back, see restore().
   private void startWhenBuilt()
   {
-    if (!mStartWhenBuilt || mContainer == null || !isPlanning() || !isBuilt())
+    if (!mStartWhenBuilt || (mContainer == null && !mStartWithoutContainer) || !isPlanning() || !isBuilt())
       return;
     // The disclaimer is shown by the plan screen of the user's own start.
     if (!Config.isRoutingDisclaimerAccepted())
       return;
     mStartWhenBuilt = false;
+    mStartWithoutContainer = false;
     quietly(this::start);
   }
 }
