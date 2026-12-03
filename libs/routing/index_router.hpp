@@ -14,6 +14,7 @@
 #include "routing/regions_decl.hpp"
 #include "routing/router.hpp"
 #include "routing/routing_callbacks.hpp"
+#include "routing/routing_helpers.hpp"
 #include "routing/routing_options.hpp"
 #include "routing/segment.hpp"
 #include "routing/segmented_route.hpp"
@@ -111,6 +112,11 @@ public:
   }
 
 private:
+  /// The roads that cross |rect|, as m_positionRoadGraph.FindRoads() finds them, from the roads kept around the
+  /// last lookup: the map index is read once for a square around the lookups, not on every one. The result is
+  /// valid until the next call.
+  std::vector<IRoadGraph::FullRoadInfo const *> FindPositionRoads(m2::RectD const & rect);
+
   // Lightweight cleanup run at the end of every CalculateRoute invocation. Frees the road-graph,
   // directions engine and data-source handles; does NOT touch m_lastRoute/m_lastAltRoute so the
   // adjust-cache survives between a successful build and a later off-route rebuild.
@@ -305,6 +311,8 @@ private:
   MwmDataSource m_positionDataSource;
   FeaturesRoadGraphBase m_positionRoadGraph;
   std::atomic<bool> m_clearPositionState{false};
+  // The roads around the position lookups, read from the map index once for many of them, on the GUI thread only.
+  RoadsInRectCache m_positionRoads;
 
   std::shared_ptr<EdgeEstimator> m_estimator;
   std::unique_ptr<DirectionsEngine> m_directionsEngine;
