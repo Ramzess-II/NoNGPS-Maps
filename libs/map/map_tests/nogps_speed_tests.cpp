@@ -480,6 +480,68 @@ UNIT_TEST(NoGps_AccelSpeed_ManeuveringCarIsNotLearnedFrom)
   TEST(accel.IsUsable(), ());
 }
 
+// The pull across a turning car the sensor feels is learned from its fast turns only.
+namespace
+{
+void DriveTurning(AccelSpeed & accel, int & ms, int seconds, double rateRadPerSec, double scale)
+{
+  double const lagSec = 1.2;
+  accel.SetLag(lagSec);
+  for (int const end = ms + seconds * 1000; ms < end; ms += 20)
+  {
+    double const t = ms / 1000.0;
+    double const along = (TrueSpeed(t + 0.01) - TrueSpeed(t - 0.01)) / 0.02;
+    // The axes are across, along and up.
+    accel.OnAccel(ms, {scale * TrueSpeed(t) * rateRadPerSec, along, 9.81});
+    accel.OnRotation(ms, rateRadPerSec * 0.02, 0.02);
+    if (ms % 200 == 0)
+      accel.OnCarSpeed(ms, std::floor(TrueSpeed(t - lagSec) * 3.6) / 3.6);
+  }
+}
+}  // namespace
+
+UNIT_TEST(NoGps_AccelSpeed_LearnsSidewaysScaleFromFastTurns)
+{
+  AccelSpeed accel;
+  int ms = 0;
+  // Straight: the direction along the car is learned, no turn to learn the pull from.
+  DriveTurning(accel, ms, 200, 0, -0.9);
+  TEST(accel.IsDirectionKnown(), ());
+  TEST(!accel.GetSideScale(), ());
+  DriveTurning(accel, ms, 200, 0.15, -0.9);
+  auto const scale = accel.GetSideScale();
+  TEST(scale, ());
+  // The across axis is the direction turned by 90 degrees: the sign is the one the sensor has it.
+  TEST_ALMOST_EQUAL_ABS(*scale, 0.9, 0.05, ());
+
+  // The pull of a turn: the same sign as the one learned, the scale times what driving forward gives.
+  DriveTurning(accel, ms, 10, 0.15, -0.9);
+  auto const pull = accel.GetSidePull(accel.GetSidePullReadyMs() - 8000, accel.GetSidePullReadyMs());
+  TEST(pull, ());
+  TEST_GREATER(pull->m_acrossAngle / (*scale * pull->m_expected), 0.9, ());
+  TEST_LESS(pull->m_acrossAngle / (*scale * pull->m_expected), 1.1, ());
+
+  // The scale is kept with the direction, and what is not learned is not in the string.
+  AccelSpeed restored;
+  TEST(restored.Deserialize(accel.Serialize()), ());
+  TEST_ALMOST_EQUAL_ABS(*restored.GetSideScale(), *accel.GetSideScale(), 1e-6, ());
+}
+
+UNIT_TEST(NoGps_AccelSpeed_SidewaysScaleIsNotLearnedFromManeuvers)
+{
+  AccelSpeed accel;
+  int ms = 0;
+  DriveTurning(accel, ms, 200, 0, -0.9);
+  accel.SetLearning(false);
+  DriveTurning(accel, ms, 200, 0.15, -0.9);
+  TEST(!accel.GetSideScale(), ());
+  TEST_EQUAL(accel.GetSideWeight(), 0.0, ());
+  // A turn slower than 3 degrees a second is not learned from either.
+  accel.SetLearning(true);
+  DriveTurning(accel, ms, 200, 0.03, -0.9);
+  TEST(!accel.GetSideScale(), ());
+}
+
 UNIT_TEST(NoGps_AccelSpeed_SlopeDoesNotMatter)
 {
   AccelSpeed accel;

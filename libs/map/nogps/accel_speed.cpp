@@ -15,8 +15,12 @@ namespace
 int64_t constexpr kMaxLagMs = 3000;
 // A part of the time the sensor may be silent for.
 double constexpr kMinCoverage = 0.8;
+// A direction along the car that is more vertical than this has no horizontal across.
+double constexpr kMinHorizontalDirection = 0.5;
 // The sums of the comparisons in Serialize().
 size_t constexpr kSerializedValues = 21;
+// And the sums of the turns, written when there are some.
+size_t constexpr kSerializedValuesWithSide = kSerializedValues + 2;
 
 double Dot(AccelSpeed::Vec3 const & a, AccelSpeed::Vec3 const & b)
 {
@@ -57,6 +61,25 @@ void AccelSpeed::OnAccel(int64_t timeMs, Vec3 const & acceleration)
     m_slices.pop_front();
 }
 
+void AccelSpeed::OnRotation(int64_t timeMs, double angleRad, double dtSec)
+{
+  if (!m_turns.empty() && timeMs < m_turns.back().m_endMs)
+  {
+    m_turns.clear();
+    m_turnDurationSec = m_turnAngleRad = 0;
+  }
+  m_turnAngleRad += angleRad;
+  m_turnDurationSec += dtSec;
+  if (m_turnDurationSec * 1000 < m_params.m_sliceMs)
+    return;
+  m_turns.push_back({timeMs, m_turnDurationSec, m_turnAngleRad});
+  m_turnDurationSec = m_turnAngleRad = 0;
+  int64_t const keepMs =
+      std::max(m_params.m_biasMs + m_params.m_carStepMs + 2000, m_params.m_maxStartMs + 1000) + kMaxLagMs;
+  while (!m_turns.empty() && timeMs - m_turns.front().m_endMs > keepMs)
+    m_turns.pop_front();
+}
+
 void AccelSpeed::OnCarSpeed(int64_t timeMs, double speedMps)
 {
   if (!m_speeds.empty() && (timeMs < m_lastSpeedMs || timeMs - m_lastSpeedMs > m_params.m_maxSpeedGapMs))
@@ -74,6 +97,7 @@ void AccelSpeed::OnCarSpeed(int64_t timeMs, double speedMps)
   {
     m_lastLearnMs = timeMs;
     Learn(timeMs);
+    LearnSide(timeMs);
   }
 }
 
@@ -97,6 +121,11 @@ std::string AccelSpeed::Serialize() const
     add(v);
   for (double v : {m_checkN, m_checkA, m_checkY, m_checkAY, m_checkAA, m_checkYY})
     add(v);
+  if (m_sideXX > 0)
+  {
+    add(m_sideXY);
+    add(m_sideXX);
+  }
   return result;
 }
 
@@ -110,7 +139,7 @@ bool AccelSpeed::Deserialize(std::string const & data)
       return false;
     values.push_back(value);
   }
-  if (values.size() != kSerializedValues || values[0] < 0)
+  if ((values.size() != kSerializedValues && values.size() != kSerializedValuesWithSide) || values[0] < 0)
     return false;
   size_t i = 0;
   m_n = values[i++];
@@ -124,6 +153,12 @@ bool AccelSpeed::Deserialize(std::string const & data)
     v = values[i++];
   for (double * v : {&m_checkN, &m_checkA, &m_checkY, &m_checkAY, &m_checkAA, &m_checkYY})
     *v = values[i++];
+  m_sideXY = m_sideXX = 0;
+  if (values.size() == kSerializedValuesWithSide)
+  {
+    m_sideXY = values[i++];
+    m_sideXX = values[i++];
+  }
   UpdateDirection();
   return true;
 }
@@ -228,6 +263,7 @@ void AccelSpeed::Forget()
   m_sumXY.fill(0);
   m_sumXX.fill(0);
   m_checkN = m_checkA = m_checkY = m_checkAY = m_checkAA = m_checkYY = 0;
+  m_sideXY = m_sideXX = 0;
   m_hasDirection = false;
   m_correlation = 0;
 }
@@ -304,6 +340,95 @@ std::optional<double> AccelSpeed::GetAccelAlong(int64_t fromMs, int64_t toMs) co
   if (!accel)
     return {};
   return Dot(m_direction, *accel);
+}
+
+std::optional<AccelSpeed::Vec3> AccelSpeed::GetAcrossAxis() const
+{
+  if (!IsDirectionKnown())
+    return {};
+  // The horizontal axes are the first two: across is the horizontal part of the direction turned by 90 degrees.
+  double const norm = std::hypot(m_direction[0], m_direction[1]);
+  if (norm < kMinHorizontalDirection)
+    return {};
+  return Vec3{-m_direction[1] / norm, m_direction[0] / norm, 0};
+}
+
+std::optional<double> AccelSpeed::GetAccelAcross(int64_t fromMs, int64_t toMs) const
+{
+  auto const axis = GetAcrossAxis();
+  if (!axis)
+    return {};
+  auto const accel = MeanAccel(fromMs, toMs);
+  if (!accel)
+    return {};
+  return Dot(*axis, *accel);
+}
+
+std::optional<AccelSpeed::TurnSample> AccelSpeed::SampleTurn(Turn const & turn, Vec3 const & acrossAxis) const
+{
+  int64_t const durationMs = static_cast<int64_t>(turn.m_durationSec * 1000);
+  auto const accel = MeanAccel(turn.m_endMs - durationMs, turn.m_endMs);
+  // The car speed that is the real one of the turn is reported the lag after it.
+  auto const speed = CarSpeedAt(turn.m_endMs - durationMs / 2 + m_lagMs);
+  if (!accel || !speed)
+    return {};
+  return TurnSample{Dot(acrossAxis, *accel), turn.m_angleRad / turn.m_durationSec, *speed};
+}
+
+std::optional<AccelSpeed::SidePull> AccelSpeed::GetSidePull(int64_t fromMs, int64_t toMs) const
+{
+  auto const axis = GetAcrossAxis();
+  if (!axis)
+    return {};
+  SidePull sum;
+  for (auto it = m_turns.rbegin(); it != m_turns.rend() && it->m_endMs > fromMs; ++it)
+  {
+    if (it->m_endMs > toMs)
+      continue;
+    auto const sample = SampleTurn(*it, *axis);
+    if (!sample)
+      continue;
+    sum.m_acrossAngle += sample->m_across * it->m_angleRad;
+    sum.m_angle += it->m_angleRad;
+    sum.m_expected += sample->m_speedMps * sample->m_rateRadPerSec * it->m_angleRad;
+  }
+  return sum;
+}
+
+void AccelSpeed::LearnSide(int64_t timeMs)
+{
+  int64_t const readyMs = GetSidePullReadyMs();
+  int64_t const fromMs = std::max(m_sideLearnedMs, readyMs - kMaxLagMs);
+  m_sideLearnedMs = std::max(m_sideLearnedMs, readyMs);
+  auto const axis = GetAcrossAxis();
+  // A maneuvering car drives backwards too, and its speed has no sign.
+  if (!axis || !m_learning || readyMs <= fromMs)
+    return;
+  for (auto const & turn : m_turns)
+  {
+    if (turn.m_endMs <= fromMs || turn.m_endMs > readyMs)
+      continue;
+    auto const sample = SampleTurn(turn, *axis);
+    if (!sample || sample->m_speedMps < m_params.m_sideMinSpeedMps ||
+        std::fabs(sample->m_rateRadPerSec) < m_params.m_sideMinRateRadPerSec)
+    {
+      continue;
+    }
+    double const keep = 1 - turn.m_durationSec / m_params.m_sideMemorySec;
+    double const x = sample->m_speedMps * sample->m_rateRadPerSec;
+    m_sideXY = m_sideXY * keep + x * sample->m_across * turn.m_durationSec;
+    m_sideXX = m_sideXX * keep + x * x * turn.m_durationSec;
+  }
+}
+
+std::optional<double> AccelSpeed::GetSideScale() const
+{
+  if (m_sideXX < m_params.m_sideMinWeight)
+    return {};
+  double const scale = m_sideXY / m_sideXX;
+  if (std::fabs(scale) < m_params.m_sideMinScale || std::fabs(scale) > m_params.m_sideMaxScale)
+    return {};
+  return scale;
 }
 
 std::optional<AccelSpeed::Vec3> AccelSpeed::GetDirection() const

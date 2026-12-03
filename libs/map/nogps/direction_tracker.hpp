@@ -81,6 +81,15 @@ public:
   // A start backward is not always told, so it is learned from at a speed nobody drives backwards at only: a
   // parking maneuver has made it useless for the next 6 minutes of a trip.
   static int64_t constexpr kAccelAfterBackMs = 7000;
+  // A turning car is pulled sideways by its speed with the sign times its rotation rate, whatever the slope under it:
+  // the sign of the pull against the rotation is the way. It is summed from the start of a slow segment against what
+  // a car driving forward would feel, the part of it the sensor feels is learned from fast turns, see AccelSpeed. At
+  // 1-2 km/h or without a turn the pull is under 0.02 m/s2 and tells nothing, hence the evidence needed. On the trips
+  // of November 23 - December 3 the segments with evidence of 0.5 (m/s2)2*s or more were told right in 32 of 32
+  // that GPS had seen forward, and 0.3 told 2 of 54 wrong. It is one more witness: it turns a way that the start was
+  // not felt clearly in, see kCrawlClearForwardMps.
+  static double constexpr kSideMinEvidence = 0.5;
+  static double constexpr kSideClearRatio = 0.4;
 
   /// \param moveStartSegment moves the marks and the cars by |turned| times the segment, see GetSegmentM().
   /// \param forgetWay forgets what was learned of the way driven forward: the car drives backwards.
@@ -161,6 +170,9 @@ public:
 private:
   void StartStopCheck();
   void CheckStop();
+  void StartSidePull();
+  // \returns the way the sideways pull tells, if it does, and the car doesn't clearly feel it driving the way it is.
+  std::optional<int> CheckSidePull(int direction);
 
   Clock const & m_clock;
   SpeedLag const & m_lag;
@@ -189,10 +201,19 @@ private:
   // What the accelerometer of the box has felt along the car standing, m/s2: at the last stand long enough to
   // feel it, when that was and what the car had driven by then.
   std::optional<double> m_standAccel;
+  // The same across the car, the stand of the sideways pull.
+  std::optional<double> m_standAcross;
   int64_t m_standAccelMs = 0;
   double m_standAccelPathM = 0;
   // Since when the accelerometer feels the car driving the other way than it is known to drive.
   std::optional<int64_t> m_otherWayMs;
+  // The sideways pull of the segment since its start, summed until m_sidePullMs. The segment is not maneuvering any
+  // more when it is faster than a car drives backwards.
+  bool m_sidePullActive = false;
+  int64_t m_sidePullMs = 0;
+  AccelSpeed::SidePull m_sidePull;
+  // The way was turned by the sideways pull: the start check is not to turn it back.
+  bool m_sideTurned = false;
   // Driven since the start, either way.
   double m_startM = 0;
   // See GetSegmentM().
