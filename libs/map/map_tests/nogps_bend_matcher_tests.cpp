@@ -187,7 +187,7 @@ UNIT_TEST(NoGps_BendMatcher_TellsNothingOnEvenBend)
 {
   // A roundabout or a long even bend looks the same wherever the car is on it.
   Road road(90);
-  road.Add(100, 0).Add(500, 300);
+  road.Add(100, 0).Add(500, 150);
   auto const matcher = Drive(road, 400, {});
   std::string whyNot;
   TEST(!Match(matcher, road, 420, &whyNot), ());
@@ -240,6 +240,19 @@ UNIT_TEST(NoGps_BendMatcher_TellsNothingWhenRoadIsNotFollowed)
   TEST(!Match(matcher, road, 220, &whyNot), ());
   TEST(whyNot.starts_with("the road turns by"), (whyNot));
   TEST(whyNot.ends_with("behind"), (whyNot));
+}
+
+UNIT_TEST(NoGps_BendMatcher_TellsNothingAfterTurn)
+{
+  // The car has turned by 90 degrees at a crossing within the window: a turn, not a bend of the road, and no
+  // reason for the log.
+  auto road = BentRoad();
+  BendMatcher matcher;
+  for (int m = 0; m < 300; ++m)
+    matcher.OnMotion(m == 200 ? 90 : 0, 1);
+  std::string whyNot;
+  TEST(!Match(matcher, road, 290, &whyNot), ());
+  TEST(whyNot.empty(), (whyNot));
 }
 
 UNIT_TEST(NoGps_BendMatcher_RotationOfLastMeters)
