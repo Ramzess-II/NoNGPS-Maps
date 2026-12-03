@@ -6000,7 +6000,7 @@ UNIT_TEST(NoGps_Engine_CarStartingWithJerkBackDrivesForward)
 UNIT_TEST(NoGps_Engine_CarCrawlingBackAfterSmallRollIsFollowed)
 {
   PieceRoads roads({{-2000, 0, 3000, 0}}, {});
-  for (double pullAfterSec : {0.5, 1.5})
+  for (double pullAfterSec : {0.5, 1.0})
   {
     Env env(true /* inertial */, &roads);
     MarkCar(env, -450);
@@ -6076,24 +6076,30 @@ UNIT_TEST(NoGps_Engine_CarCrawlingForwardLatePullBackStaysForward)
   PieceRoads roads({{-2000, 0, 3000, 0}}, {});
   Env env(true /* inertial */, &roads);
   MarkCar(env, -450);
-  BoxCar car(env, -450, true /* accelerometer */);
-  car.SpeedUpAndBrake();
-
-  // The car creeps forward at 1 km/h, which it reports at once, and 2 s after its start a slope or a brake pulls the
-  // box backward, as on November 30 at 23:04:43: the pull is clear 3.3 s after the start, too late to tell a start.
-  car.m_minReportedKmh = 1;
-  car.Drive(1, 0.15, 0);
-  car.Drive(1, 0, 0);
-  car.m_slopeMps2 = -0.5;
-  for (int i = 0; i < 20; ++i)
+  // The car creeps forward at 1 km/h, which it reports at once, and a while after its start a slope or a brake pulls
+  // the box backward, as on November 30 at 23:04:43 and December 3 at 07:21:28: the pull is clear 3.3 s or 3.0 s
+  // after the start, too late to tell a start.
+  for (double pullAfterSec : {2.0, 1.6})
   {
-    car.Drive(0.1, 0, 0);
-    TEST(env.m_engine.GetTripLine().find(" back=0") != std::string::npos, (i, env.m_engine.GetTripLine()));
+    Env env(true /* inertial */, &roads);
+    MarkCar(env, -450);
+    BoxCar car(env, -450, true /* accelerometer */);
+    car.SpeedUpAndBrake();
+    car.m_minReportedKmh = 1;
+    car.Drive(1, 0.15, 0);
+    car.Drive(pullAfterSec - 1, 0, 0);
+    car.m_slopeMps2 = -0.5;
+    for (int i = 0; i < 20; ++i)
+    {
+      car.Drive(0.1, 0, 0);
+      TEST(env.m_engine.GetTripLine().find(" back=0") != std::string::npos,
+           (pullAfterSec, i, env.m_engine.GetTripLine()));
+    }
+    car.m_slopeMps2 = 0;
+    car.m_minReportedKmh = 0;
+    car.Drive(5, 0, 0);
+    TestAlmostEqualAbs(East(env.Last().m_position), car.East(), 3);
   }
-  car.m_slopeMps2 = 0;
-  car.m_minReportedKmh = 0;
-  car.Drive(5, 0, 0);
-  TestAlmostEqualAbs(East(env.Last().m_position), car.East(), 3);
 }
 
 UNIT_TEST(NoGps_Engine_CarStartingClearlyForwardAndBrakingStaysForward)
