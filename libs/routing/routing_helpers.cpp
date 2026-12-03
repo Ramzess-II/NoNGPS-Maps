@@ -114,6 +114,33 @@ bool RectCoversPolyline(IRoadGraph::PointWithAltitudeVec const & junctions, m2::
   return false;
 }
 
+RoadsInRectCache::RoadsInRectCache(FindRoadsFn && findRoads, double halfSizeM)
+  : m_findRoads(std::move(findRoads))
+  , m_halfSizeM(halfSizeM)
+{}
+
+std::vector<IRoadGraph::FullRoadInfo const *> RoadsInRectCache::Find(m2::RectD const & rect)
+{
+  if (!m_rect.IsRectInside(rect))
+  {
+    m_rect = mercator::RectByCenterXYAndSizeInMeters(rect.Center(), m_halfSizeM);
+    m_rect.Add(rect);
+    m_roads = m_findRoads(m_rect);
+  }
+
+  std::vector<IRoadGraph::FullRoadInfo const *> roads;
+  for (auto const & road : m_roads)
+    if (RectCoversPolyline(road.m_roadInfo.m_junctions, rect))
+      roads.push_back(&road);
+  return roads;
+}
+
+void RoadsInRectCache::Clear()
+{
+  m_rect = {};
+  m_roads.clear();
+}
+
 // TODO(AB): Consider using std::unordered_set instead of std::set for better performance.
 bool CheckGraphConnectivity(Segment const & start, bool isOutgoing, bool useRoutingOptions, size_t limit,
                             WorldGraph & graph, std::set<Segment> & marked)

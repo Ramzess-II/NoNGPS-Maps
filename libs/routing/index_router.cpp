@@ -62,6 +62,10 @@ namespace routing
 {
 namespace
 {
+// Half of the side of the square of roads kept around the position lookups: the car drives on for a few hundred
+// meters before the map index is read again.
+double constexpr kPositionRoadsHalfSizeM = 250.0;
+
 size_t constexpr kMaxRoadCandidates = 10;
 // Minimum number of start/finish snapping candidates to feed A* before it picks the best one. If the
 // closest search radius yields fewer, the radius is widened. More valid projections never make the
@@ -356,6 +360,8 @@ IndexRouter::IndexRouter(VehicleType vehicleType, bool loadAltitudes,
                             ? IRoadGraph::Mode::IgnoreOnewayTag
                             : IRoadGraph::Mode::ObeyOnewayTag,
                         m_vehicleModelFactory)
+  , m_positionRoads([this](m2::RectD const & rect)
+{ return m_positionRoadGraph.FindRoads(rect, nullptr /* isGoodFeature */); }, kPositionRoadsHalfSizeM)
   , m_estimator(EdgeEstimator::Create(m_vehicleType, CalcMaxSpeed(*m_numMwmIds, *m_vehicleModelFactory, m_vehicleType),
                                       CalcOffroadSpeed(*m_vehicleModelFactory), m_trafficStash, &dataSource,
                                       m_numMwmIds))
@@ -404,6 +410,7 @@ void IndexRouter::ClearPositionStateIfNeeded()
     return;
   m_positionRoadGraph.ClearState();
   m_positionDataSource.FreeHandles();
+  m_positionRoads.Clear();
 }
 
 void IndexRouter::SwapAltRouteToActive()
@@ -415,6 +422,27 @@ void IndexRouter::SwapAltRouteToActive()
   // TransitWorldGraph::CheckLength budgets, so a rebuild with them could find no route at all.
   if (m_vehicleType != VehicleType::Transit)
     m_activeStrategy = OtherStrategy(m_activeStrategy);
+}
+
+std::vector<IRoadGraph::FullRoadInfo const *> IndexRouter::FindPositionRoads(m2::RectD const & rect)
+{
+  ClearPositionStateIfNeeded();
+  // A map that was removed or updated: its roads are not what the map index has now. The roads of a map follow
+  // each other.
+  MwmSet::MwmId checked;
+  for (auto const & road : m_positionRoads.GetRoads())
+  {
+    auto const & mwmId = road.m_featureId.m_mwmId;
+    if (mwmId == checked)
+      continue;
+    if (!mwmId.IsAlive())
+    {
+      m_positionRoads.Clear();
+      break;
+    }
+    checked = mwmId;
+  }
+  return m_positionRoads.Find(rect);
 }
 
 bool IndexRouter::FindClosestProjectionToRoad(m2::PointD const & point, m2::PointD const & direction, double radius,
@@ -462,11 +490,11 @@ void IndexRouter::FindRoadCrossings(m2::RectD const & rect, std::vector<m2::Poin
   // Counts the ways out of every road point: two for an inner point of a road, one for its end. A point
   // with three or more ways out is a crossing, two ways out are just a road split into several features.
   std::map<m2::PointD, uint32_t> waysOut;
-  for (auto const & road : m_positionRoadGraph.FindRoads(rect, nullptr /* isGoodFeature */))
+  for (auto const * road : FindPositionRoads(rect))
   {
     // A point repeated in a road is one point of it, not a crossing of two pieces.
     std::vector<m2::PointD> points;
-    for (auto const & junction : road.m_roadInfo.m_junctions)
+    for (auto const & junction : road->m_roadInfo.m_junctions)
       if (points.empty() || points.back() != junction.GetPoint())
         points.push_back(junction.GetPoint());
     for (size_t i = 0; i < points.size(); ++i)
@@ -522,11 +550,11 @@ bool IndexRouter::FindMainRoad(m2::PointD const & point, double radiusM, m2::Poi
     m2::PointD m_point;
   };
   auto const rect = mercator::RectByCenterXYAndSizeInMeters(point, 2.0 * radiusM);
-  auto const roads = m_positionRoadGraph.FindRoads(rect, nullptr /* isGoodFeature */);
+  auto const roads = FindPositionRoads(rect);
   std::vector<Candidate> candidates;
   for (size_t roadIdx = 0; roadIdx < roads.size(); ++roadIdx)
   {
-    auto const & junctions = roads[roadIdx].m_roadInfo.m_junctions;
+    auto const & junctions = roads[roadIdx]->m_roadInfo.m_junctions;
     for (size_t i = 0; i + 1 < junctions.size(); ++i)
     {
       auto const & start = junctions[i].GetPoint();
@@ -551,7 +579,7 @@ bool IndexRouter::FindMainRoad(m2::PointD const & point, double radiusM, m2::Poi
   auto const getClass = [this, &roads](size_t roadIdx)
   {
     feature::TypesHolder types;
-    m_positionRoadGraph.GetFeatureTypes(roads[roadIdx].m_featureId, types);
+    m_positionRoadGraph.GetFeatureTypes(roads[roadIdx]->m_featureId, types);
     auto const cls = ftypes::GetHighwayClass(types);
     return cls == ftypes::HighwayClass::Undefined ? ftypes::HighwayClass::Count : cls;
   };
@@ -569,7 +597,7 @@ bool IndexRouter::FindMainRoad(m2::PointD const & point, double radiusM, m2::Poi
     }
   }
 
-  auto const & junctions = roads[best->m_roadIdx].m_roadInfo.m_junctions;
+  auto const & junctions = roads[best->m_roadIdx]->m_roadInfo.m_junctions;
   m2::PointD const back = MoveAlongRoad(junctions, best->m_segIdx, best->m_point, -kDirectionM);
   m2::PointD const ahead = MoveAlongRoad(junctions, best->m_segIdx, best->m_point, kDirectionM);
   projected = best->m_point;
@@ -583,14 +611,14 @@ bool IndexRouter::IsRoundaboutNear(m2::PointD const & point, double radiusM)
 {
   ClearPositionStateIfNeeded();
   auto const rect = mercator::RectByCenterXYAndSizeInMeters(point, 2.0 * radiusM);
-  for (auto const & road : m_positionRoadGraph.FindRoads(rect, nullptr /* isGoodFeature */))
+  for (auto const * road : FindPositionRoads(rect))
   {
     feature::TypesHolder types;
-    m_positionRoadGraph.GetFeatureTypes(road.m_featureId, types);
+    m_positionRoadGraph.GetFeatureTypes(road->m_featureId, types);
     if (!ftypes::IsRoundAboutChecker::Instance()(types))
       continue;
     // The roads are found by their rectangles: a piece of this one is to be that close.
-    auto const & junctions = road.m_roadInfo.m_junctions;
+    auto const & junctions = road->m_roadInfo.m_junctions;
     for (size_t i = 0; i + 1 < junctions.size(); ++i)
     {
       auto const & start = junctions[i].GetPoint();
@@ -635,12 +663,12 @@ void IndexRouter::FindRoadsAlong(m2::PointD const & point, m2::PointD const & di
   bool const hasDirection = !direction.IsAlmostZero();
   double const carAngle = hasDirection ? ang::AngleTo(m2::PointD::Zero(), direction) : 0.0;
   auto const rect = mercator::RectByCenterXYAndSizeInMeters(point, 2.0 * radiusM);
-  for (auto const & road : m_positionRoadGraph.FindRoads(rect, nullptr /* isGoodFeature */))
+  for (auto const * road : FindPositionRoads(rect))
   {
     // The place of the road that fits the car best.
     RoadAlong best;
     best.m_cost = std::numeric_limits<double>::max();
-    auto const & junctions = road.m_roadInfo.m_junctions;
+    auto const & junctions = road->m_roadInfo.m_junctions;
     for (size_t i = 0; i + 1 < junctions.size(); ++i)
     {
       auto const & start = junctions[i].GetPoint();
@@ -665,7 +693,7 @@ void IndexRouter::FindRoadsAlong(m2::PointD const & point, m2::PointD const & di
           diffDeg = 180.0 - diffDeg;
           angle += math::pi;
           forward = false;
-          wrongWay = !road.m_roadInfo.m_bidirectional;
+          wrongWay = !road->m_roadInfo.m_bidirectional;
           if (wrongWay)
             cost += kWrongWayM;
         }
@@ -674,7 +702,7 @@ void IndexRouter::FindRoadsAlong(m2::PointD const & point, m2::PointD const & di
         cost += diffDeg * kMetersPerDeg;
       }
       if (cost < best.m_cost)
-        best = {closest, angle, cost, wrongWay, road.m_featureId, forward};
+        best = {closest, angle, cost, wrongWay, road->m_featureId, forward};
     }
     if (best.m_cost != std::numeric_limits<double>::max())
       roads.push_back(best);
