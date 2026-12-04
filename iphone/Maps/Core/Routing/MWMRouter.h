@@ -1,3 +1,4 @@
+#import "MWMNoGps.h"
 #import "MWMRoutePoint.h"
 #import "MWMRouterType.h"
 
@@ -31,6 +32,9 @@ NS_ASSUME_NONNULL_BEGIN
 
 + (void)startRouting;
 + (void)stopRouting;
+/// The route is over by itself, e.g. the car has arrived: the other phone on the box is not told, it ends the route on
+/// its own.
++ (void)finishRouting;
 
 + (NSArray<MWMRoutePoint *> *)points;
 + (NSInteger)pointsCount;
@@ -70,6 +74,15 @@ NS_ASSUME_NONNULL_BEGIN
 + (nullable RouteElevationPreviewData *)routeElevationProfileData;
 + (void)setRouteElevationActivePointDistance:(double)distance;
 + (void)resetRouteElevationActivePoint;
+
+/// The other phone on the box has changed the route (see MWMNoGps.shareRoute): this phone shows it as if the user had
+/// set it, builds it with its own maps and starts the navigation when the other phone has. What it changes is not
+/// told back.
++ (void)applyPeerRouteWithMode:(MWMNoGpsRouteMode)mode
+                        router:(NSInteger)router
+                    startPoint:(BOOL)startPoint
+                        points:(NSArray<MWMRoutePoint *> *)points
+                    senderName:(NSString *)senderName;
 
 + (void)saveRouteIfNeeded;
 + (void)restoreRouteIfNeeded;

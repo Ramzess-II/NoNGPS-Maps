@@ -5,13 +5,19 @@ import androidx.annotation.IntRange;
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.core.util.Pair;
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.Router;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.location.LocationHelper;
+import app.organicmaps.sdk.location.PeerRouteState;
+import app.organicmaps.sdk.util.Config;
 import app.organicmaps.sdk.util.concurrency.UiThread;
 import app.organicmaps.sdk.util.log.Logger;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
 import org.chromium.base.ObserverList;
 
 @androidx.annotation.UiThread
@@ -54,7 +60,12 @@ public class RoutingController
 
   public interface Container
   {
-    default void showRoutePlan(boolean show, @Nullable Runnable completionListener) {}
+    // A container with no plan screen, e.g. the car, has nothing to show: the plan is ready at once.
+    default void showRoutePlan(boolean show, @Nullable Runnable completionListener)
+    {
+      if (completionListener != null)
+        completionListener.run();
+    }
     default void showNavigation(boolean show) {}
     default void updateMenu() {}
     default void onNavigationCancelled() {}
@@ -119,6 +130,25 @@ public class RoutingController
 
   private boolean mRouteSaved;
 
+  @Nullable
+  private LocationHelper mLocationHelper;
+  // The route shared with the other phone on the box, see PeerRouteState. Above zero, a change is not made by the user
+  // of this phone: a route of the other phone, a rebuild, a restore, an arrival. It is not told to the other phone.
+  private int mQuiet;
+  // A change is told to the other phone once the user's action is done: the state is read then, not in between.
+  private boolean mShareQueued;
+  // The other phone has started the navigation: this phone starts it when the route is built.
+  private boolean mStartWhenBuilt;
+  // The route is the other phone's and the user has not changed it.
+  private boolean mRouteFromPeer;
+  // Ending the old route closed the screen that showed it, or the car shows the map with no container (Android Auto):
+  // the navigation starts with no container and the screen is restored by the listener of the navigation state.
+  private boolean mStartWithoutContainer;
+  // Android Auto is connected: its screens are no container, and its session shows the navigation that starts.
+  private boolean mCarConnected;
+  private Consumer<Runnable> mQueue = UiThread::runLater;
+  private Consumer<PeerRouteState> mSender = PeerRouteState::share;
+
   @SuppressWarnings("FieldCanBeLocal")
   private final RoutingListener mRoutingListener = new RoutingListener() {
     @MainThread
@@ -134,6 +164,13 @@ public class RoutingController
         onBuiltRoute();
 
       processRoutingEvent();
+
+      // The usual error or download dialog is shown by now, the navigation of the other phone is not started. The
+      // end of an earlier build says nothing of the one that is asked for.
+      if (mLastResultCode == ResultCodes.NO_ERROR || mLastResultCode == ResultCodes.HAS_WARNINGS)
+        startWhenBuilt();
+      else if (mLastResultCode != ResultCodes.CANCELLED)
+        mStartWhenBuilt = false;
     }
   };
 
@@ -157,7 +194,7 @@ public class RoutingController
   private final RoutingLoadPointsListener mRoutingLoadPointsListener = success ->
   {
     if (success)
-      prepare(getStartPoint(), getEndPoint());
+      quietly(() -> prepare(getStartPoint(), getEndPoint()));
   };
 
   public static RoutingController get()
@@ -223,6 +260,11 @@ public class RoutingController
       mContainer.updateMenu();
   }
 
+  public void setCarConnected(boolean connected)
+  {
+    mCarConnected = connected;
+  }
+
   public void addNavigationStateListener(@NonNull NavigationStateListener listener)
   {
     mNavigationStateListeners.addObserver(listener);
@@ -286,9 +328,11 @@ public class RoutingController
     Framework.nativeSetRouteProgressListener(mRoutingProgressListener);
     Framework.nativeSetRoutingRecommendationListener(recommendation -> UiThread.run(() -> {
       if (recommendation == RouteRecommendationType.RebuildAfterPointsLoading)
-        setStartPoint(locationHelper.getMyPosition());
+        quietly(() -> setStartPoint(locationHelper.getMyPosition()));
     }));
     Framework.nativeSetRoutingLoadPointsListener(mRoutingLoadPointsListener);
+    mLocationHelper = locationHelper;
+    locationHelper.addPeerRouteListener((state, senderName) -> applyPeerRoute(state));
   }
 
   public void detach()
@@ -310,6 +354,7 @@ public class RoutingController
       updateProgress();
     }
     processRoutingEvent();
+    startWhenBuilt();
   }
 
   public void onSaveState()
@@ -378,7 +423,11 @@ public class RoutingController
    */
   public boolean optimizeRoutePoints()
   {
-    return Framework.nativeOptimizeRoutePoints();
+    final boolean reordered = Framework.nativeOptimizeRoutePoints();
+    // The rebuild that follows runs quietly, so the new order is told here.
+    if (reordered)
+      markChanged();
+    return reordered;
   }
 
   /**
@@ -411,9 +460,11 @@ public class RoutingController
 
   public void rebuildLastRoute()
   {
-    setState(State.NONE);
-    setBuildState(BuildState.NONE);
-    prepare(getStartPoint(), getEndPoint());
+    quietly(() -> {
+      setState(State.NONE);
+      setBuildState(BuildState.NONE);
+      prepare(getStartPoint(), getEndPoint());
+    });
   }
 
   public void prepare(@Nullable MapObject startPoint, @Nullable MapObject endPoint)
@@ -440,6 +491,7 @@ public class RoutingController
     if (startPoint != null || endPoint != null)
       setPointsInternal(startPoint, endPoint);
 
+    markChanged();
     startPlanning(startPoint, endPoint);
   }
 
@@ -449,6 +501,7 @@ public class RoutingController
     if (!isPlanning() || !isBuilt())
       return;
     Logger.d(TAG, "start");
+    markChanged();
 
     // This saving is needed just for situation when the user starts navigation
     // and then app crashes. So, the previous route will be restored on the next app launch.
@@ -512,6 +565,7 @@ public class RoutingController
 
   private void finalizeStopChange()
   {
+    markChanged();
     build();
     if (mContainer != null)
       mContainer.onAddedStop();
@@ -538,6 +592,7 @@ public class RoutingController
     }
 
     Framework.nativeRemoveRoutePoint(type, intermediateIndex);
+    markChanged();
     build();
     if (mContainer != null)
       mContainer.onRemovedStop();
@@ -548,6 +603,7 @@ public class RoutingController
 
   public void launchPlanning()
   {
+    markChanged();
     build();
     setState(State.PREPARE);
     startPlanning();
@@ -638,8 +694,26 @@ public class RoutingController
     return cancel(true);
   }
 
+  /**
+   * The route is over by itself, e.g. the car has arrived: the other phone is not told, it ends the route on its own.
+   */
+  public boolean cancelQuietly()
+  {
+    mQuiet++;
+    try
+    {
+      return cancel();
+    }
+    finally
+    {
+      mQuiet--;
+    }
+  }
+
   public boolean cancel(boolean deleteSavedRoute)
   {
+    markCancelled();
+
     if (isPlanning())
     {
       Logger.d(TAG, "cancel: planning");
@@ -913,6 +987,7 @@ public class RoutingController
     final boolean hasStart = startPoint != null;
     final boolean hasEnd = endPoint != null;
     final boolean hasOnePointAtLeast = hasStart || hasEnd;
+    markChanged();
 
     // The result is unread on purpose: the core drops the point standing in the slot before adding, so only adding
     // a stop can run the route out of capacity.
@@ -1036,10 +1111,14 @@ public class RoutingController
 
   private static boolean addRoutePoint(@NonNull RouteMarkType type, @NonNull MapObject point)
   {
+    return addRoutePoint(type, point, true /* allowOptimization */);
+  }
+
+  private static boolean addRoutePoint(@NonNull RouteMarkType type, @NonNull MapObject point, boolean allowOptimization)
+  {
     Pair<String, String> description = getDescriptionForPoint(point);
     return Framework.nativeAddRoutePoint(description.first /* title */, description.second /* subtitle */, type,
-                                         point.isMyPosition(), point.getLat(), point.getLon(),
-                                         true /* allowOptimization */);
+                                         point.isMyPosition(), point.getLat(), point.getLon(), allowOptimization);
   }
 
   private static boolean appendRoutePoint(@NonNull MapObject point)
@@ -1097,7 +1176,10 @@ public class RoutingController
     Logger.d(TAG, "reverseRoute");
 
     if (Framework.nativeReverseRoutePoints())
+    {
+      markChanged();
       build();
+    }
   }
 
   public void setRouterType(Router router)
@@ -1146,5 +1228,179 @@ public class RoutingController
   public RouteMarkType getWaitingPoiPickType()
   {
     return mPendingPoiPick == null ? null : mPendingPoiPick.pointType();
+  }
+
+  private void quietly(@NonNull Runnable action)
+  {
+    mQuiet++;
+    try
+    {
+      action.run();
+    }
+    finally
+    {
+      mQuiet--;
+    }
+  }
+
+  /**
+   * The user gives up a route that did not build, e.g. in the dialog of the missing maps. A route of the other phone
+   * that the user has not changed is not told back: it would end the navigation there.
+   */
+  public void cancelFailedRoute()
+  {
+    if (mRouteFromPeer)
+      quietly(this::cancel);
+    else
+      cancel();
+  }
+
+  // Closing a route is a change only while there is one, and not for a received route that failed to build: the
+  // other phone's navigation would end for a route this phone never had.
+  @VisibleForTesting
+  void markCancelled()
+  {
+    if ((isPlanning() || isNavigating()) && !(mRouteFromPeer && isErrorEncountered()))
+      markChanged();
+  }
+
+  // The user of this phone has changed the route: the other phone gets the state when the action is done.
+  private void markChanged()
+  {
+    if (mQuiet > 0)
+      return;
+    // What the user does supersedes a start the other phone has asked for.
+    mStartWhenBuilt = false;
+    mStartWithoutContainer = false;
+    mRouteFromPeer = false;
+    if (mShareQueued)
+      return;
+    mShareQueued = true;
+    mQueue.accept(this::shareRoute);
+  }
+
+  private void shareRoute()
+  {
+    // The route of the other phone has been taken since: it is the newest, nothing of this phone is left to tell.
+    if (!mShareQueued)
+      return;
+    mShareQueued = false;
+    final PeerRouteState state = getPeerRouteState();
+    if (state != null)
+      mSender.accept(state);
+  }
+
+  @VisibleForTesting
+  void setPeerRouteHooks(@NonNull Consumer<Runnable> queue, @NonNull Consumer<PeerRouteState> sender)
+  {
+    mQueue = queue;
+    mSender = sender;
+  }
+
+  @NonNull
+  @VisibleForTesting
+  RouteMarkData[] getRoutePoints()
+  {
+    return Framework.nativeGetRoutePoints();
+  }
+
+  /**
+   * @return the route as the other phone gets it, null if it is only a start: a lone point is taken as the finish.
+   */
+  @Nullable
+  @VisibleForTesting
+  PeerRouteState getPeerRouteState()
+  {
+    final RouteMarkData[] marks = getRoutePoints();
+    final int router = Router.Vehicle.getType();
+    if (mState == State.NONE || marks.length == 0)
+      return new PeerRouteState(PeerRouteState.Mode.ENDED, router, false, new ArrayList<>());
+
+    boolean startPoint = false;
+    final List<PeerRouteState.Point> points = new ArrayList<>(marks.length);
+    for (final RouteMarkData mark : marks)
+    {
+      if (mark.mPointType == RouteMarkType.Start)
+      {
+        // The start at the position of the car is the position of the other phone's car.
+        if (mark.mIsMyPosition)
+          continue;
+        startPoint = true;
+      }
+      points.add(new PeerRouteState.Point(mark.mLat, mark.mLon, mark.mTitle == null ? "" : mark.mTitle));
+    }
+    if (startPoint && points.size() < 2)
+      return null;
+    return new PeerRouteState(mState == State.NAVIGATION ? PeerRouteState.Mode.NAVIGATING : PeerRouteState.Mode.PLANNED,
+                              router, startPoint, points);
+  }
+
+  /**
+   * The other phone on the box has changed the route: this phone shows it as if the user had set it, builds it with its
+   * own maps, and starts the navigation when the other phone has. What it changes is not told back.
+   */
+  public void applyPeerRoute(@NonNull PeerRouteState state)
+  {
+    Logger.d(TAG, "applyPeerRoute: " + state);
+    mShareQueued = false;
+    mStartWhenBuilt = false;
+    mStartWithoutContainer = false;
+    final boolean hadContainer = mContainer != null;
+    quietly(() -> {
+      if (state.mMode == PeerRouteState.Mode.ENDED)
+      {
+        cancel();
+        return;
+      }
+
+      final List<PeerRouteState.Point> points = state.mPoints;
+      final int first = state.mStartPoint ? 1 : 0;
+      if (points.size() <= first)
+        return;
+      final MapObject start = state.mStartPoint ? toMapObject(points.get(0))
+                                                : (mLocationHelper == null ? null : mLocationHelper.getMyPosition());
+      final MapObject finish = toMapObject(points.get(points.size() - 1));
+
+      cancel();
+      mStartWithoutContainer = startsWithoutContainer(hadContainer);
+      setState(State.PREPARE);
+      mLastRouterType = Router.Vehicle;
+      Router.set(mLastRouterType);
+      setPointsInternal(start, finish);
+      for (int i = first; i < points.size() - 1; ++i)
+        addRoutePoint(RouteMarkType.Intermediate, toMapObject(points.get(i)), false /* allowOptimization */);
+      if (mContainer != null)
+        startPlanning(start, finish);
+      else if (start != null)
+        build();
+
+      mStartWhenBuilt = state.mMode == PeerRouteState.Mode.NAVIGATING;
+      mRouteFromPeer = true;
+    });
+  }
+
+  boolean startsWithoutContainer(boolean hadContainer)
+  {
+    return mContainer == null && (hadContainer || mCarConnected);
+  }
+
+  @NonNull
+  private static MapObject toMapObject(@NonNull PeerRouteState.Point point)
+  {
+    return MapObject.createMapObject(MapObject.POI, point.mName, "", point.mLat, point.mLon);
+  }
+
+  // Needs a container: the navigation starts its service and its screen there. Without one, e.g. when the map is not
+  // shown, it starts when the map comes back, see restore().
+  private void startWhenBuilt()
+  {
+    if (!mStartWhenBuilt || (mContainer == null && !mStartWithoutContainer) || !isPlanning() || !isBuilt())
+      return;
+    // The disclaimer is shown by the plan screen of the user's own start.
+    if (!Config.isRoutingDisclaimerAccepted())
+      return;
+    mStartWhenBuilt = false;
+    mStartWithoutContainer = false;
+    quietly(this::start);
   }
 }
