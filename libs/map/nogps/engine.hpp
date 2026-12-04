@@ -227,7 +227,6 @@ public:
   // taken only when it is more accurate than the mark may be, and the user is told.
   static double constexpr kGpsMarkMaxAccuracyM = 300;
   static double constexpr kGpsMarkMaxSnapM = 100;
-  static double constexpr kGpsMarkMarginM = 50;
   // A road going another way is a crossing road: the car is on it, but it does not drive along it.
   static double constexpr kMaxRoadBearingDiffDeg = 45;
   // A point of the route closer than this to a road is on it, and goes along it within the angle.
