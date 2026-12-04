@@ -46,6 +46,8 @@ using namespace routing;
 @property(nonatomic) BOOL startWhenBuilt;
 // The route is the other phone's and the user has not changed it: giving it up is not told back.
 @property(nonatomic) BOOL routeFromPeer;
+// The last build ended with an error: like Android's BuildState.ERROR, it is cleared when a build starts.
+@property(nonatomic) BOOL routeBuildFailed;
 
 + (MWMRouter *)router;
 + (void)quietly:(void (^)(void))action;
@@ -139,7 +141,7 @@ using namespace routing;
 {
   // Nothing to end without a route, and a received route that failed to build was never this phone's: telling the
   // other phone would end its navigation.
-  if ([self isRoutingActive] && !([self router].routeFromPeer && ![self isRouteBuilt]))
+  if ([self isRoutingActive] && !([self router].routeFromPeer && [self router].routeBuildFailed))
     [self markRouteChanged];
   [self stop:YES];
 }
@@ -465,6 +467,7 @@ using namespace routing;
   if (bestRouter)
     self.type = routerType(rm.GetBestRouter(points.front().m_position, points.back().m_position));
 
+  [self router].routeBuildFailed = NO;
   [[MWMMapViewControlsManager manager] onRouteRebuild];
   rm.BuildRoute();
 }
@@ -591,7 +594,10 @@ using namespace routing;
   // earlier build says nothing of the one that is asked for.
   if (code != routing::RouterResultCode::NoError && code != routing::RouterResultCode::HasWarnings &&
       code != routing::RouterResultCode::Cancelled)
+  {
     [MWMRouter router].startWhenBuilt = NO;
+    [MWMRouter router].routeBuildFailed = YES;
+  }
   switch (code)
   {
   case routing::RouterResultCode::NoError: [self onRouteReady:NO]; break;
