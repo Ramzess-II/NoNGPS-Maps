@@ -55,6 +55,9 @@ public:
   static int64_t constexpr kEventsRequestIntervalMs = 2000;
   // More than the box keeps in its journal.
   static size_t constexpr kMaxLoggedEvents = 64;
+  // The car that the box lost the phones from drove without them when it stops this long after. Shorter is a phone
+  // that was closed or left just before the engine was switched off.
+  static int64_t constexpr kDroveWithoutPhoneMs = 120'000;
   // The time of the box is 32 bits of milliseconds and wraps around.
   static int64_t constexpr kBoxTimeWrapMs = 1LL << 32;
   // The lines of the box are shorter.
@@ -253,6 +256,12 @@ private:
   void Send(std::string_view command, int id);
   void OnData(esp32::Data const & data);
   void OnEvent(esp32::Event const & event);
+  /// \returns true if the events of the journal kept in |m_driveEvents| tell that the box lost every phone and then
+  /// the car stopped kDroveWithoutPhoneMs or more later (OBD_NO_SPEED). The box doesn't tell which phone is lost: a
+  /// phone lost while another one stays connected is not told from the loss of all, if the journal has no start of the
+  /// other.
+  bool DroveWithoutPhone() const;
+  void TellDroveWithoutPhone();
   void OnReply(esp32::Reply const & reply);
   void OnPeer(esp32::Peer const & peer);
   void OnPeerRoute(esp32::PeerRouteMessage const & message);
@@ -325,6 +334,11 @@ private:
   bool m_announcesRadioOff = false;
   // The numbers of the events of the box written to the log.
   std::set<int64_t> m_loggedEvents;
+  // The events of the journal that tell whether the car drove without a phone, by number, see DroveWithoutPhone().
+  std::map<int64_t, esp32::Event> m_driveEvents;
+  bool m_droveWithoutPhoneTold = false;
+  // The number of the last event of the box by its status, -1 until it tells.
+  int64_t m_boxLastEvent = -1;
   std::optional<int64_t> m_eventsRequestMs;
   // The journal of the box tells it has started by a power-on.
   bool m_poweredOn = false;
