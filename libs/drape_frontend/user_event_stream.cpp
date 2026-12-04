@@ -961,8 +961,8 @@ bool UserEventStream::TouchUp(std::array<Touch, 2> const & touches)
     isMapTouch = false;
     // Can be if long tap or double tap detected.
     break;
+  // A platform can lift two fingers in one event: the first touch ends the gesture.
   case STATE_FILTER:
-    ASSERT_EQUAL(touchCount, 1, ());
     EndFilter(touches[0]);
     isMapTouch = false;
     break;
@@ -976,15 +976,9 @@ bool UserEventStream::TouchUp(std::array<Touch, 2> const & touches)
     if (touchCount == 2)
       EndTwoFingersTap();
     break;
-  case STATE_WAIT_DOUBLE_TAP_HOLD:
-    ASSERT_EQUAL(touchCount, 1, ());
-    PerformDoubleTap(touches[0]);
-    break;
+  case STATE_WAIT_DOUBLE_TAP_HOLD: PerformDoubleTap(touches[0]); break;
   case STATE_DOUBLE_TAP_HOLD: EndDoubleTapAndHold(touches[0]); break;
-  case STATE_DRAG:
-    ASSERT_EQUAL(touchCount, 1, ());
-    isMapTouch = EndDrag(touches[0], false /* cancelled */);
-    break;
+  case STATE_DRAG: isMapTouch = EndDrag(touches[0], false /* cancelled */); break;
   case STATE_SCALE:
     if (touchCount < 2)
     {
