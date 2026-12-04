@@ -256,6 +256,8 @@ public final class NoGps
     BOX_RESET,
     // The box has not reset itself: Status.boxResetError tells why.
     BOX_RESET_FAILED,
+    // The tap on the road lost panel has placed the mark by a coarse GPS fix: the place is rough.
+    MARK_BY_ROUGH_GPS,
   }
 
   // The kinds of the runs from a standing start.

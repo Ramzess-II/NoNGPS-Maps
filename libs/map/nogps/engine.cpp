@@ -2059,16 +2059,19 @@ bool Engine::PlaceMarkByGps()
     return fail("GPS is spoofed");
   if (AgeMs(*fix) > kGpsMaxAgeMs)
     return fail("the fix is " + std::to_string(AgeMs(*fix)) + " ms old");
-  if (fix->m_accuracyM > kGpsMarkMaxAccuracyM)
-    return fail("the fix accuracy is " + std::to_string(std::lround(fix->m_accuracyM)) + " m");
   if (!m_savedLocation)
     return fail("no mark");
-  double const drivenM = m_inertial ? m_inertial->GetUserNeededDrivenM() : 0;
-  double const maxM = drivenM + m_savedLocation->m_accuracyM + fix->m_accuracyM + kGpsMarkMarginM;
-  double const awayM = Distance(m_savedLocation->m_position, fix->m_position);
-  if (awayM > maxM)
-    return fail("the fix is " + std::to_string(std::lround(awayM)) + " m from the mark, up to " +
-                std::to_string(std::lround(maxM)) + " m");
+  // The tap is the user's word that the mark is wrong, so a fix far from it is taken: the mark may be kilometres
+  // off after a wrong restore or turn. A coarse fix is taken only when the mark may be as far off as the fix says.
+  bool const rough = fix->m_accuracyM > kGpsMarkMaxAccuracyM;
+  if (rough)
+  {
+    double const drivenM = m_inertial ? m_inertial->GetUserNeededDrivenM() : 0;
+    double const markOffM = drivenM + m_savedLocation->m_accuracyM;
+    if (fix->m_accuracyM >= markOffM)
+      return fail("the fix accuracy is " + std::to_string(std::lround(fix->m_accuracyM)) + " m, the mark's " +
+                  std::to_string(std::lround(markOffM)) + " m");
+  }
 
   double const radiusM = std::clamp(fix->m_accuracyM, kManualSnapRadiusM, kGpsMarkMaxSnapM);
   auto const road = FindMarkRoad(fix->m_position, GetCarBearing(), radiusM);
@@ -2080,6 +2083,8 @@ bool Engine::PlaceMarkByGps()
   SetManualMode(true, "gps_mark");
   PutMark(fix->m_position, *road, "gps_mark", std::max(kManualAccuracyM, fix->m_accuracyM));
   m_markByTap = false;
+  if (rough)
+    Notify(Event::MarkByRoughGps);
   return true;
 }
 

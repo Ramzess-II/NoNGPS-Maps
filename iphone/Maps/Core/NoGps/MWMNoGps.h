@@ -199,6 +199,7 @@ typedef NS_ENUM(NSInteger, MWMNoGpsEvent) {
   MWMNoGpsEventBoxReset,
   /// The box has not reset itself: MWMNoGpsStatus.boxResetError tells why.
   MWMNoGpsEventBoxResetFailed,
+  MWMNoGpsEventMarkByRoughGps,
 } NS_SWIFT_NAME(NoGpsEvent);
 
 /// The kinds of the runs from a standing start.

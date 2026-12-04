@@ -278,15 +278,39 @@ UNIT_TEST(NoGps_Engine_PlaceMarkByGpsTakesAccurateFixNearMark)
   TEST_EQUAL(env.Last().m_accuracyM, Engine::kManualAccuracyM, ());
 }
 
-UNIT_TEST(NoGps_Engine_PlaceMarkByGpsRefusesFarFixAndKeepsTapArmed)
+UNIT_TEST(NoGps_Engine_PlaceMarkByGpsTakesFarAccurateFix)
+{
+  // The mark is kilometres off after a wrong restore: the user taps the panel because of it.
+  PieceRoads roads({{-500, 0, 4000, 0}}, {});
+  Env env(false /* inertial */, &roads);
+  MarkCar(env, 0);
+  env.m_engine.SetMarkByTap(true);
+  TEST(PlaceByGpsFix(env, 3000, 3, 4), ());
+  TestAlmostEqualAbs(East(env.Last().m_position), 3000, 0.5);
+  TEST(!env.m_engine.IsMarkByTap(), ());
+  TEST(!env.m_delegate.HasEvent(Event::MarkByRoughGps), ());
+}
+
+UNIT_TEST(NoGps_Engine_PlaceMarkByGpsRefusesFarFixWithoutRoad)
 {
   Env env(false /* inertial */);
   MarkCar(env, 0);
   env.m_engine.SetMarkByTap(true);
-  // A fix 360 m from a mark tapped just before is wrong, not the car.
-  TEST(!PlaceByGpsFix(env, 360, 3, 2.5), ());
+  // The street ends before the fix: no road is near it, the tap stays armed.
+  TEST(!PlaceByGpsFix(env, 3000, 3, 4), ());
   TestAlmostEqualAbs(East(env.Last().m_position), 0, 0.5);
   TEST(env.m_engine.IsMarkByTap(), ());
+}
+
+UNIT_TEST(NoGps_Engine_PlaceMarkByGpsTakesRoughFixOnlyWhenMarkMayBeOffThatFar)
+{
+  PieceRoads roads({{-500, 0, 4000, 0}}, {});
+  Env env(false /* inertial */, &roads);
+  MarkCar(env, 0);
+  // The mark is accurate to 50 m: a fix of 1400 m tells less than it.
+  TEST(!PlaceByGpsFix(env, 300, 3, 1400), ());
+  TEST(!env.m_delegate.HasEvent(Event::MarkByRoughGps), ());
+  TestAlmostEqualAbs(East(env.Last().m_position), 0, 0.5);
 }
 
 UNIT_TEST(NoGps_Engine_PlaceMarkByGpsRefusesBadFix)
@@ -318,7 +342,6 @@ UNIT_TEST(NoGps_Engine_PlaceMarkByGpsTakesFixWhenGpsIsTurnedOff)
   TEST(env.m_engine.GetStatus().m_gpsDisabled, ());
   // The refusals of the other conditions stay.
   TEST(!PlaceByGpsFix(env, 62, 3, 400), ());
-  TEST(!PlaceByGpsFix(env, 360, 3, 4), ());
 }
 
 UNIT_TEST(NoGps_Engine_PlaceMarkByGpsTakesFreshFusedFixWhenGpsIsOld)
@@ -1002,17 +1025,29 @@ UNIT_TEST(NoGps_Engine_SlowTurnWithoutRoadThatWayIsLost)
   TEST_EQUAL(TripField(env, "turn"), "NaN", ());
 }
 
-UNIT_TEST(NoGps_Engine_PlaceMarkByGpsRadiusGrowsWithDistanceDrivenWhenRoadIsLost)
+UNIT_TEST(NoGps_Engine_PlaceMarkByGpsTakesRoughFixWhenCarHasDrivenFartherLost)
 {
   auto roads = StreetWithSideRoad(90);
   Env env(true /* inertial */, &roads);
   TurnLeftSlowly(env, 46);
   TEST(env.m_delegate.HasEvent(Event::RoadLost), (env.m_engine.GetTripLine()));
   double const markEastM = East(env.Last().m_position);
-  // The car stands at the mark when the road is lost: a fix 250 m behind it is too far.
-  TEST(!PlaceByGpsFix(env, markEastM - 250, 3, 4), ());
-  // The car drives on, the mark stands: the fix may be that far from it now.
-  env.Drive(20'000, 25, 0);
+  // The mark stands at the loss and is accurate to 50 m: a fix of 400 m tells less than it.
+  TEST(!PlaceByGpsFix(env, markEastM - 250, 3, 400), ());
+  // The car has driven far since: the mark may be that far off, and the fix is rough but better.
+  env.Drive(60'000, 25, 0);
+  TEST(PlaceByGpsFix(env, markEastM - 250, 3, 400), (env.m_engine.GetTripLine()));
+  TEST(env.m_delegate.HasEvent(Event::MarkByRoughGps), ());
+}
+
+UNIT_TEST(NoGps_Engine_PlaceMarkByGpsTakesFixBehindMarkWhenRoadIsLost)
+{
+  auto roads = StreetWithSideRoad(90);
+  Env env(true /* inertial */, &roads);
+  TurnLeftSlowly(env, 46);
+  TEST(env.m_delegate.HasEvent(Event::RoadLost), (env.m_engine.GetTripLine()));
+  double const markEastM = East(env.Last().m_position);
+  // The mark may be wrong: a fix 250 m behind it is taken at once.
   TEST(PlaceByGpsFix(env, markEastM - 250, 3, 4), (env.m_engine.GetTripLine()));
 }
 

@@ -179,10 +179,9 @@ RULES = [(name, re.compile(pattern)) for name, pattern in RULES]
 RULE_FOLLOW_M = 300
 # A rule that fired in so few trips was made for one case: to drop or merge.
 RULE_RARE_TRIPS = 2
-# What Engine::PlaceMarkByGps wants of the fix: kGpsMaxAgeMs, kGpsMarkMaxAccuracyM, kGpsMarkMarginM.
+# What Engine::PlaceMarkByGps wants of the fix: kGpsMaxAgeMs, kGpsMarkMaxAccuracyM.
 GPS_MARK_MAX_AGE_S = 5
 GPS_MARK_MAX_ACCURACY_M = 300
-GPS_MARK_MARGIN_M = 50
 # Who did what the line tells, the by= of an ACTION line: the key is in the head of the line, which the tools take
 # off before they read its sentence.
 ACTION_BY = re.compile(r'\bACTION \w+ (?:\w+=\S+ )*by=(\S+)')
@@ -488,9 +487,9 @@ class Group:
         the phone is read at once: a loss goes on while the car stands, and standing splits the trips.
 
         The check is that of Engine::PlaceMarkByGps on the TRIP line: the newer of the GPS and fused fixes is not
-        older than GPS_MARK_MAX_AGE_S, is accurate to GPS_MARK_MAX_ACCURACY_M, GPS is not spoofed, and the fix is
-        not farther from the mark than the distance driven since the loss, the accuracies of the mark and of the fix
-        and GPS_MARK_MARGIN_M. The distance is driven by the speed of the car alone, as InertialNavigator drives
+        older than GPS_MARK_MAX_AGE_S and GPS is not spoofed. A fix less accurate than GPS_MARK_MAX_ACCURACY_M must
+        be more accurate than the mark may be off: the distance driven since the loss plus the accuracy of the
+        mark. The distance is driven by the speed of the car alone, as InertialNavigator drives
         m_roadLostDrivenM; "speed=-1" is a speed not fresh, which neither drives it on. The road near the fix is
         not checked: the log has no map, so "fixable" is an upper bound: the settings of the user are not read
         either, so a trip with GPS turned off in the app (the tap fails with "GPS is turned off") can show losses as
@@ -786,12 +785,8 @@ def gps_mark_failure(row, driven_m):
         return 'GPS is spoofed'
     if age > GPS_MARK_MAX_AGE_S:
         return 'fix older than %d s' % GPS_MARK_MAX_AGE_S
-    if accuracy > GPS_MARK_MAX_ACCURACY_M:
-        return 'fix accuracy over %d m' % GPS_MARK_MAX_ACCURACY_M
-    mark = (float(row['lat']), float(row['lon']))
-    away = nogps_replay.meters(mark, (float(row[key + '_lat']), float(row[key + '_lon'])))
-    if away > driven_m + (num(row, 'acc') or 0) + accuracy + GPS_MARK_MARGIN_M:
-        return 'fix too far from the mark'
+    if accuracy > GPS_MARK_MAX_ACCURACY_M and accuracy >= driven_m + (num(row, 'acc') or 0):
+        return 'coarse fix, the mark is more accurate'
     return None
 
 

@@ -222,9 +222,9 @@ public:
   static double constexpr kManualAccuracyM = 50;
   // The car stands on a road, not between houses, but a farther road is not the road the user means.
   static double constexpr kManualSnapRadiusM = 30;
-  // A tap on the road lost panel places the mark by GPS: its fix may be this inaccurate, the mark snaps to a road
-  // within the fix accuracy clamped to the manual snap radius and this one, and the fix may lie this far beyond
-  // the distance driven since the road was lost, the mark accuracy and the fix accuracy.
+  // A tap on the road lost panel places the mark by GPS: the mark snaps to a road within the fix accuracy clamped
+  // to the manual snap radius and kGpsMarkMaxSnapM. A fix less accurate than kGpsMarkMaxAccuracyM is rough: it is
+  // taken only when it is more accurate than the mark may be, and the user is told.
   static double constexpr kGpsMarkMaxAccuracyM = 300;
   static double constexpr kGpsMarkMaxSnapM = 100;
   static double constexpr kGpsMarkMarginM = 50;
@@ -394,7 +394,8 @@ public:
   /// \returns false if there is no road at the position.
   bool PlaceMarkByTap(ms::LatLon const & position);
   /// The user has tapped the road lost panel: the mark goes to the road nearest the last GPS fix along the car's
-  /// heading, if the fix is fresh, accurate, trusted and not farther from the mark than the car could drive.
+  /// heading, if the fix is fresh and trusted, however far from the mark. A coarse fix needs the mark to be less
+  /// accurate than it, and Event::MarkByRoughGps tells the user.
   /// The platform tells the user and arms SetMarkByTap() when it fails, the log tells which condition.
   /// \returns false if GPS can't place the mark.
   bool PlaceMarkByGps();
