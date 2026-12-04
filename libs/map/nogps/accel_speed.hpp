@@ -62,12 +62,33 @@ public:
     // percent. The car has started the time it would take to reach this speed at its mean acceleration before it
     // has. A car heard at less than twice that speed is not looked at.
     double m_startSpeedMps = 0.5;
+    // A turning car is pulled sideways by its speed times its rotation rate, see GetSidePull(). How much of the pull
+    // the sensor feels is learned from the turns at least this fast, at least this speed and for this long, s.
+    double m_sideMinSpeedMps = 15 / 3.6;
+    double m_sideMinRateRadPerSec = 3 * 3.14159265358979 / 180;
+    double m_sideMemorySec = 600;
+    // What is learned is used from this many (m/s²)²·s of the turns, and when it is between these.
+    double m_sideMinWeight = 1;
+    double m_sideMinScale = 0.3;
+    double m_sideMaxScale = 2.5;
   };
 
   struct Start
   {
     int64_t m_timeMs;
     double m_distanceM;
+  };
+
+  /// The sums over a time of the sideways pull of the car against its rotation, see GetSidePull().
+  struct SidePull
+  {
+    // The acceleration across the car times the rotation, m/s2·rad.
+    double m_acrossAngle = 0;
+    // The rotation, rad.
+    double m_angle = 0;
+    // The speed times the squared rotation rate times the time, m/s·rad²/s: what the pull is for the scale 1 and a
+    // car driving forward.
+    double m_expected = 0;
   };
 
   AccelSpeed() = default;
@@ -93,6 +114,9 @@ public:
   /// \param speedMps the speed the car reports at |timeMs|, in the time of OnAccel().
   void OnCarSpeed(int64_t timeMs, double speedMps);
 
+  /// \param angleRad how far the car has rotated in the last |dtSec| until |timeMs|, in the time of OnAccel().
+  void OnRotation(int64_t timeMs, double angleRad, double dtSec);
+
   /// \returns how much faster the car is at |nowMs| than it reports, m/s, if the accelerometer is known to
   /// follow the car.
   std::optional<double> GetGain(int64_t nowMs) const;
@@ -107,6 +131,25 @@ public:
   /// sensor doesn't follow the car, or was silent, or didn't feel a start in m_maxStartMs.
   std::optional<Start> FindStart(int64_t fromMs, int64_t toMs, double speedMps, double standAccel) const;
   int64_t GetMaxStartMs() const { return m_params.m_maxStartMs; }
+
+  /// A car turning is pulled sideways with the acceleration v * w, its speed with the sign (backward is negative)
+  /// times its rotation rate: that is the pull across the car, whatever the slope under it. The sensor feels a part of
+  /// it, which is learned from the fast turns, see GetSideScale().
+  /// The third axis of the sensor must be the vertical, as the box tells it: the pull is across the direction along the
+  /// car in the horizontal plane.
+  /// \returns the mean acceleration across the car in (fromMs, toMs], nothing if the direction along the car is not
+  /// known, is vertical, or the sensor was silent for a part of the time.
+  std::optional<double> GetAccelAcross(int64_t fromMs, int64_t toMs) const;
+  /// \returns the sums of the turns that ended in (fromMs, toMs], the car speed is of the time of the lag after each.
+  /// Nothing if the direction along the car is not known.
+  std::optional<SidePull> GetSidePull(int64_t fromMs, int64_t toMs) const;
+  /// \returns when the car speed is known until for GetSidePull(): the lag before the last car speed.
+  int64_t GetSidePullReadyMs() const { return m_lastSpeedMs - m_lagMs; }
+  /// \returns how many times the speed times the rotation rate the sensor feels across the car, with its sign, nothing
+  /// until it is learned from enough turns.
+  std::optional<double> GetSideScale() const;
+  /// \returns how much was learned from, (m/s²)²·s.
+  double GetSideWeight() const { return m_sideXX; }
 
   /// \returns true if the direction along the car is learned.
   bool IsDirectionKnown() const;
@@ -132,6 +175,14 @@ private:
     Vec3 m_acceleration;
   };
 
+  // The rotation of the car during the time.
+  struct Turn
+  {
+    int64_t m_endMs;
+    double m_durationSec;
+    double m_angleRad;
+  };
+
   // The car speed since its time until the next one.
   struct Speed
   {
@@ -140,6 +191,16 @@ private:
   };
 
   void Learn(int64_t timeMs);
+  void LearnSide(int64_t timeMs);
+  // What a turn tells about the pull, nothing if the sensor or the car speed is not known for it.
+  struct TurnSample
+  {
+    double m_across;
+    double m_rateRadPerSec;
+    double m_speedMps;
+  };
+  std::optional<TurnSample> SampleTurn(Turn const & turn, Vec3 const & acrossAxis) const;
+  std::optional<Vec3> GetAcrossAxis() const;
   void UpdateDirection();
   // Forgets the direction along the car, the last seconds of the sensor and of the car speed are kept.
   void Forget();
@@ -155,6 +216,9 @@ private:
 
   std::deque<Slice> m_slices;
   std::deque<Speed> m_speeds;
+  std::deque<Turn> m_turns;
+  double m_turnAngleRad = 0;
+  double m_turnDurationSec = 0;
   // When the car has reported its speed last.
   int64_t m_lastSpeedMs = 0;
   // The slice being collected.
@@ -185,5 +249,11 @@ private:
   double m_checkAY = 0;
   double m_checkAA = 0;
   double m_checkYY = 0;
+
+  // The sums of the fast turns: x is the speed times the rotation rate, y is the acceleration across the car. The
+  // turns up to m_sideLearnedMs are summed.
+  double m_sideXY = 0;
+  double m_sideXX = 0;
+  int64_t m_sideLearnedMs = 0;
 };
 }  // namespace nogps

@@ -21,6 +21,7 @@ void DirectionTracker::OnSpeed(int speedKmh, double pathM)
     m_startMs.reset();
     m_slowMs.reset();
     m_startAfterSlow = false;
+    m_sidePullActive = false;
     // The next start is a start forward until the accelerometer tells the other.
     m_direction = 1;
     return;
@@ -53,6 +54,7 @@ void DirectionTracker::OnSpeed(int speedKmh, double pathM)
     m_otherWayMs.reset();
     // It stood for sure until the lag of its speed and a margin before it has reported that it moves.
     m_startStandToMs = now - lagMs - kStandMarginMs;
+    StartSidePull();
     m_startFromMps = m_startAfterSlow ? m_direction * kSlowSpeedKmh / 3.6 : 0;
   }
   if (speedKmh > kSlowSpeedKmh)
@@ -70,13 +72,17 @@ void DirectionTracker::OnSpeed(int speedKmh, double pathM)
     if (!m_startAfterSlow)
       direction = 1;
     std::optional<double> stand;
+    std::optional<double> standAcross;
     if (m_standMs)
     {
       int64_t standFrom = std::max(*m_standMs, m_startStandToMs - kMaxStandFeltMs);
       if (m_startStandToMs - standFrom < kMinStandFeltMs)
         standFrom = std::max(*m_standMs - lagMs + kStandMarginMs, m_startStandToMs - kMinStandFeltMs);
       if (m_startStandToMs - standFrom >= kMinStandFeltMs)
+      {
         stand = m_accel.GetAccelAlong(standFrom, m_startStandToMs);
+        standAcross = m_accel.GetAccelAcross(standFrom, m_startStandToMs);
+      }
     }
     double const stoodSec = m_standMs ? (*m_startMs - *m_standMs) / 1000.0 : -1;
     m_standMs.reset();
@@ -84,12 +90,14 @@ void DirectionTracker::OnSpeed(int speedKmh, double pathM)
     if (stand)
     {
       m_standAccel = stand;
+      m_standAcross = standAcross;
       m_standAccelMs = now;
       m_standAccelPathM = pathM;
     }
     else if (now - m_standAccelMs > kKeepStandFeltMs || pathM - m_standAccelPathM > kKeepStandFeltM)
     {
       m_standAccel.reset();
+      m_standAcross.reset();
     }
     auto const start = m_accel.GetAccelAlong(m_startStandToMs, now);
     if (m_standAccel && start)
@@ -118,7 +126,7 @@ void DirectionTracker::OnSpeed(int speedKmh, double pathM)
            "it stood", stoodSec, "s", m_startAfterSlow ? "after driving at 1 km/h, the way is kept" : ""));
     }
   }
-  else if (m_startFelt && m_standAccel && now - *m_startMs <= kStartCheckMs)
+  else if (m_startFelt && m_standAccel && !m_sideTurned && now - *m_startMs <= kStartCheckMs)
   {
     // The car reports the speed it had the lag ago: what the accelerometer had felt by then is the same speed
     // with its sign. A crawling car told forward is checked by what was felt till now.
@@ -150,6 +158,11 @@ void DirectionTracker::OnSpeed(int speedKmh, double pathM)
                   std::round(m_startM), "m", crawl ? "crawling, felt till now" : ""));
     }
   }
+  if (auto const way = CheckSidePull(direction))
+  {
+    direction = *way;
+    m_sideTurned = true;
+  }
   // Nobody drives that fast backwards.
   if (speedKmh >= kMaxBackSpeedKmh && direction < 0)
   {
@@ -158,6 +171,52 @@ void DirectionTracker::OnSpeed(int speedKmh, double pathM)
     direction = 1;
   }
   SetDirection(direction);
+}
+
+void DirectionTracker::StartSidePull()
+{
+  m_sidePullActive = true;
+  m_sidePullMs = m_startStandToMs;
+  m_sidePull = {};
+  m_sideTurned = false;
+}
+
+std::optional<int> DirectionTracker::CheckSidePull(int direction)
+{
+  if (!m_sidePullActive || !m_startMs)
+    return {};
+  if (m_segMaxKmh >= kMaxBackSpeedKmh)
+  {
+    m_sidePullActive = false;
+    return {};
+  }
+  int64_t const readyMs = m_accel.GetSidePullReadyMs();
+  if (readyMs > m_sidePullMs)
+  {
+    if (auto const pull = m_accel.GetSidePull(m_sidePullMs, readyMs))
+    {
+      m_sidePull.m_acrossAngle += pull->m_acrossAngle;
+      m_sidePull.m_angle += pull->m_angle;
+      m_sidePull.m_expected += pull->m_expected;
+      m_sidePullMs = readyMs;
+    }
+  }
+  auto const scale = m_accel.GetSideScale();
+  // The stand is what the sensor felt across the car standing, the slope under it and its roll.
+  if (!scale || !m_standAcross || !m_startFelt)
+    return {};
+  double const expected = *scale * m_sidePull.m_expected;
+  if (std::fabs(expected) < kSideMinEvidence)
+    return {};
+  double const ratio = (m_sidePull.m_acrossAngle - *m_standAcross * m_sidePull.m_angle) / expected;
+  int const way = ratio >= kSideClearRatio ? 1 : ratio <= -kSideClearRatio ? -1 : 0;
+  // A start felt clearly the way it is told is not turned.
+  if (way == 0 || way == direction || direction * m_startFeltMps >= kCrawlClearForwardMps)
+    return {};
+  LOG(LINFO, ("The car drives", way > 0 ? "forward" : "backward", "by the sideways pull, it is", ratio,
+              "of what driving forward gives, of", expected, "(m/s2)2*s,", "the start was felt", m_startFeltMps, "m/s,",
+              std::round(m_startM), "m since the start"));
+  return way;
 }
 
 void DirectionTracker::SetDirection(int direction)
@@ -230,6 +289,9 @@ void DirectionTracker::Reset()
   m_slowMs.reset();
   m_startAfterSlow = false;
   m_standAccel.reset();
+  m_standAcross.reset();
+  m_sidePullActive = false;
+  m_sideTurned = false;
   m_otherWayMs.reset();
   m_startFelt = true;
   m_crawlCheck = false;
