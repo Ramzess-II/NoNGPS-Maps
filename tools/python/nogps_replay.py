@@ -51,10 +51,16 @@ plus the "Time Zone:" next to it.
       the ms= of it. A day of a build that did not tag the box lines is driven without the box, which is told. Where
       the box changes in a day, the file has a K record of each box before its I record (also from the text): a day
       driven in two cars is replayed with the calibration of each.
+      --db is the default, the folder db of the tree (logs/<phone>/.. and db/ side by side, where `nogps_logs.py
+      import` writes it), also for `compare` and `run`; --text reads the text of the logs as before, for a day with
+      no database.
 
-  nogps_replay.py compare logs/<phone> --day 10-11 --replay nogps-replay-out.txt
+  nogps_replay.py compare logs/<phone> --day 10-11 --replay nogps-replay-out.txt [--db <databases> | --text]
       how far the mark was from GPS on the trip and how far it is driven again, where GPS was seen. The first line
-      says which set the day is in.
+      says which set the day is in. The trip is read from the database; the file driven again is text. The table of
+      events then counts what the database has: the rules and events with a name, the route states and the seconds
+      of `lost` and `self`. The plain lines of the core (a turn not at a crossing, a bend that tells nothing, other
+      marks, ...) are not in it; --text counts them.
 
   nogps_replay.py run logs --tool build-<name>-o2/nogps_replay_tool --data_path <maps> [--settings <ini>]
       [--day MM-DD ...] [-j N] -o <folder> [--no-taps] [--no-route] [--fresh] [--any-maps] [--db <databases>]
@@ -63,8 +69,8 @@ plus the "Time Zone:" next to it.
       seconds of all the days of each set. The inputs, the outputs, the log of the tool and the full compare of
       every day are written to the folder <output>/<phone>. A day is not driven when the version of the maps it was
       driven on (the MAPS line of its log) is not the one of --data_path: the roads would differ. --any-maps drives
-      it anyway. --db makes the inputs from the databases, as for input; the compare still reads the text of the
-      logs. A line tells when the logs come from other builds than the checkout the tool is built from.
+      it anyway. The inputs, the trips to compare with and the MAPS lines come from the databases, as for input and
+      compare. A line tells when the logs come from other builds than the checkout the tool is built from.
 
   nogps_replay.py days logs
       the days of the logs with the seconds of TRIP lines and the set of each: "held out" (never used to set a rule)
@@ -447,7 +453,8 @@ class Source:
     - gps_switches: when the user switched GPS off or on, [(ms, 'set', switched off)]; the text log has more:
       (ms, 'other', None) for a line of the switch that tells nothing and (ms, 'ignoring', None) for GPS that was
       ignored while it was off;
-    - calibrations: [(ms, the key=value of a CALIBRATION line)]."""
+    - calibrations: [(ms, the key=value of a CALIBRATION line)];
+    - others: [(ms, sentence, '')] of the rows of the database that read() gives as the others, for the compare."""
 
     def __init__(self, trips):
         self.trips = trips
@@ -461,6 +468,7 @@ class Source:
         self.boxes = []
         self.gps_switches = []
         self.calibrations = []
+        self.others = []
         self.total_before = None
         self.notes = []
 
@@ -893,14 +901,15 @@ def add_db(src, path, day, offset):
             'SELECT DISTINCT ms, kind, lat, lon, acc_m, kmh, bearing, bearing_acc_deg, age_s FROM fix')}
         trips = src.trips
         for r in conn.execute('SELECT DISTINCT ms, src, lat, lon, speed_kmh, mark_age_s, hdg, hdg_src, spoofed, road, '
-                              'link, box_flags FROM sample ORDER BY ms'):
+                              'link, box_flags, lost, self_off FROM sample ORDER BY ms'):
             ms = local(r['ms'])
             if ms is None:
                 continue
             fields = {'ms': ms, 'src': r['src']}
             if r['box_flags'] is not None:
                 fields['bf'] = '%X' % r['box_flags']
-            for key, column in (('speed', 'speed_kmh'), ('spoofed', 'spoofed'), ('road', 'road'), ('link', 'link')):
+            for key, column in (('speed', 'speed_kmh'), ('spoofed', 'spoofed'), ('road', 'road'), ('link', 'link'),
+                                ('lost', 'lost'), ('self', 'self_off')):
                 if r[column] is not None:
                     fields[key] = str(r[column])
             if r['lat'] is not None:
@@ -984,6 +993,12 @@ def add_db(src, path, day, offset):
                 followed = True
                 src.routes.append((ms, None, True))
 
+        for table, column in (('rule', 'name'), ('event', 'name'), ('action', 'kind')):
+            src.others += [(local(r['ms']), r['text'], '') for r in conn.execute(
+                'SELECT DISTINCT ms, text FROM %s' % table) if local(r['ms']) is not None]
+        src.others += [(local(r['ms']), 'MAPS ' + r['text'], '') for r in conn.execute(
+            "SELECT DISTINCT ms, text FROM note WHERE tag = 'MAPS'") if local(r['ms']) is not None]
+
         links = conn.execute("SELECT COUNT(*) FROM sample WHERE link LIKE '%/CONNECTED'").fetchone()[0]
         if links and not conn.execute("SELECT COUNT(*) FROM action WHERE kind = 'ble_state'").fetchone()[0]:
             src.notes.append('%s has a box connected and no ble_state: the build of the log did not tag the box lines, '
@@ -1019,6 +1034,22 @@ def db_of(folder, phone, logs, day):
     if not paths:
         raise ValueError('the day %s is not in a day folder of the logs, the database has no name' % day)
     return paths
+
+
+def read_db(args, day):
+    """read() from the databases of args.db: the trips and the others of the day |day|, and the notes to tell."""
+    src = collect_db(db_of(args.db, args.phone, args.logs, day), day)
+    return sorted(src.trips, key=lambda f: f['ms']), sorted(src.others, key=lambda x: x[0]), src.notes
+
+
+def default_db(paths):
+    """The folder db of the tree the logs |paths| are in, logs/<phone>/<yyyy-MM-dd>/<HHmmss>.log: the one
+    `nogps_logs.py import` writes beside <phone>, None when the tree has none."""
+    for path in paths:
+        folder = os.path.join(os.path.dirname(os.path.abspath(path)), '..', '..', 'db')
+        if os.path.isdir(folder):
+            return os.path.normpath(folder)
+    return None
 
 
 def make_input_db(args, paths):
@@ -1116,8 +1147,21 @@ EVENTS = [
 ]
 
 
-def compare_stats(trips, others, replayed, replayed_others, start, end, change):
-    """The trip against the trip driven again from |start| to |end|, ms of the day, as read() gives them."""
+# What the database has of EVENTS: the lines that carry a tag and a name (log_line.hpp), the sentences of their rows.
+# The others are plain lines of the core, which the importer does not map; the route ones are ACTION route rows,
+# whose sentence is "Route state = <new> was <old>".
+DB_EVENTS = {
+    'road lost', 'followed apart off the roads', 'mark waited ahead at a bend', 'mark waited ahead at a roundabout',
+    'mark put on a road past a roundabout', 'turn moved to a crossing', 'bend moved', 'gentle bend moved',
+    'seconds on another branch of a fork', 'mark switched to another road'}
+DB_ROUTE_EVENTS = [('route asked for', r'^Route state = RouteBuilding was'),
+                   ('route rebuilt: the car left it', r'^Route state = RouteRebuilding was RouteNeedRebuild')]
+DB_SECONDS = (('seconds stopped as lost', 'lost'), ('seconds followed apart', 'self'))
+
+
+def compare_stats(trips, others, replayed, replayed_others, start, end, change, db=False):
+    """The trip against the trip driven again from |start| to |end|, ms of the day, as read() gives them, or
+    |trips| and |others| as the database gives them, when |db|: then only the events of DB_EVENTS are counted."""
     gps = GpsTrack(trips)
 
     def errors_of(rows):
@@ -1150,13 +1194,12 @@ def compare_stats(trips, others, replayed, replayed_others, start, end, change):
     stats['apart'] = error_stats(apart)
 
     stats['events'] = []
-    for name, pattern in EVENTS:
+    for name, pattern in ([e for e in EVENTS if e[0] in DB_EVENTS] + DB_ROUTE_EVENTS if db else EVENTS):
         rx = re.compile(pattern)
         a = sum(1 for ms, text, _ in others if start <= ms <= end and rx.search(text))
         b = sum(1 for ms, text, _ in replayed_others if start <= ms <= end and rx.search(text))
         stats['events'].append((name, a, b))
-    for name, key in (('seconds stopped as lost', 'lost'), ('seconds followed apart', 'self'),
-                      ('seconds paused', 'paused')):
+    for name, key in (DB_SECONDS if db else DB_SECONDS + (('seconds paused', 'paused'),)):
         a = sum(1 for f in trips if start <= f['ms'] <= end and f.get(key) == '1' and number(f, 'speed', 0) > 0)
         b = sum(1 for f in replayed if start <= f['ms'] <= end and f.get(key) == '1' and number(f, 'speed', 0) > 0)
         stats['events'].append((name, a, b))
@@ -1182,14 +1225,18 @@ def compare_stats(trips, others, replayed, replayed_others, start, end, change):
 
 
 def compare(args):
-    trips, others, _ = read(args.logs, args.day)
+    try:
+        trips, others = read_db(args, args.day)[:2] if getattr(args, 'db', None) else read(args.logs, args.day)[:2]
+    except (ValueError, OSError) as e:
+        sys.exit(str(e))
     replayed, replayed_others, _ = read([args.replay], args.day)
     start = parse_clock(args.start) if args.start else 0
     end = parse_clock(args.end) if args.end else 86_400_000
     if not replayed:
         print('nothing is driven again in', args.replay)
         return
-    print_compare(compare_stats(trips, others, replayed, replayed_others, start, end, args.change), args.day,
+    print_compare(compare_stats(trips, others, replayed, replayed_others, start, end, args.change,
+                                bool(getattr(args, 'db', None))), args.day,
                   args.change, dates_of(args.logs).get(args.day))
 
 
@@ -1223,7 +1270,10 @@ def run_day(args, day):
     """Makes the input of the day, drives it with the tool and compares it with the trip: the compare of the day and
     the seconds the tool took, or None and what went wrong."""
     base = os.path.join(args.output, day)
-    trips, others, _ = read(args.logs, day)
+    try:
+        trips, others = read_db(args, day)[:2] if getattr(args, 'db', None) else read(args.logs, day)[:2]
+    except (ValueError, OSError) as e:
+        return day, None, str(e), None
     wrong = wrong_maps(args, others)
     if wrong:
         return day, None, wrong, None
@@ -1254,7 +1304,8 @@ def run_day(args, day):
     replayed, replayed_others, _ = read([out], day)
     start = parse_clock(args.start) if args.start else 0
     end = parse_clock(args.end) if args.end else 86_400_000
-    stats = compare_stats(trips, others, replayed, replayed_others, start, end, args.change)
+    stats = compare_stats(trips, others, replayed, replayed_others, start, end, args.change,
+                          bool(getattr(args, 'db', None)))
     with open(base + '-compare.txt', 'w') as f, contextlib.redirect_stdout(f):
         print_compare(stats, day, args.change, dates_of(args.logs).get(day))
     return day, stats, seconds, source
@@ -1326,9 +1377,14 @@ def run(args):
     print('driven in %.0f s, the files are in %s' % (time.monotonic() - started, args.output))
 
 
-DB_HELP = ('the folder of the databases of nogps_logs.py import: the input is made from them, the tables and the keys, '
-           'and not from the text of the logs, which still tell the maps and the trip to compare with')
+DB_HELP = ('the folder of the databases of nogps_logs.py import, the default: the input, the trip to compare with '
+           'and the maps are read from them, the tables and the keys, not from the text of the logs')
 LOGS_HELP = 'the trip logs of the application: files or a folder of them, logs or logs/<phone>'
+
+
+def add_db_arguments(sub):
+    sub.add_argument('--db', help=DB_HELP)
+    sub.add_argument('--text', action='store_true', help='read the text of the logs, as before the databases')
 
 
 def main():
@@ -1352,7 +1408,7 @@ def main():
     sub.add_argument('--no-route', action='store_true', help='without the routes the user asked for')
     sub.add_argument('--fresh', action='store_true', help='drive the trips as the first ones: no speed scale or '
                                                           'tables from the settings')
-    sub.add_argument('--db', help=DB_HELP)
+    add_db_arguments(sub)
     sub.add_argument('--any-maps', action='store_true', help='drive a day logged on maps of another version')
     sub.add_argument('--change', type=float, default=15, help='meters that count as a change')
     for name in ('input', 'compare'):
@@ -1366,8 +1422,9 @@ def main():
             sub.add_argument('--no-taps', action='store_true', help='only the mark every trip starts with')
             sub.add_argument('--no-route', action='store_true', help='without the routes the user asked for')
             sub.add_argument('--fresh', action='store_true', help='drive the trip as the first one')
-            sub.add_argument('--db', help=DB_HELP)
+            add_db_arguments(sub)
         else:
+            add_db_arguments(sub)
             sub.add_argument('--replay', required=True, help='nogps-replay-out.txt of the application')
             sub.add_argument('--change', type=float, default=15, help='meters that count as a change')
     args = parser.parse_args()
@@ -1379,16 +1436,25 @@ def main():
         parser.error('no .log files in %s' % ', '.join(args.logs))
     if args.command == 'compare' and len(by_phone) > 1:
         parser.error('the logs of %s: compare takes one phone, as it takes one replay' % ', '.join(sorted(by_phone)))
+    if args.command in ('run', 'input', 'compare'):
+        if args.text and args.db:
+            parser.error('--db and --text exclude each other')
+        if args.text:
+            args.db = None
+        elif not args.db:
+            args.db = default_db([p for paths in by_phone.values() for p in paths])
+            if not args.db:
+                parser.error('no db folder next to the logs: `nogps_logs.py import` makes it, or give --db, or --text')
     for phone, paths in sorted(by_phone.items()):
         phone_args = argparse.Namespace(**vars(args))
         phone_args.logs = paths
+        phone_args.phone = phone
         if args.command == 'days':
             print('phone', phone)
             days(phone_args)
         elif args.command == 'run':
             print('phone', phone)
             phone_args.output = os.path.join(args.output, phone)
-            phone_args.phone = phone
             run(phone_args)
         elif args.command == 'input':
             if len(by_phone) > 1:

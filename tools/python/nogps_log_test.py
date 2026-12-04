@@ -459,6 +459,9 @@ class CalibrationTest(unittest.TestCase):
 
 class ReplayLogsTest(unittest.TestCase):
     def run_main(self, *argv):
+        # These logs are text only: no database to read the trips from.
+        if argv[0] in ('input', 'compare', 'run') and '--db' not in argv:
+            argv = (argv[0], '--text') + argv[1:]
         out, err = io.StringIO(), io.StringIO()
         with mock.patch.object(sys, 'argv', ['nogps_replay.py', *argv]), redirect_stdout(out), \
                 mock.patch.object(sys, 'stderr', err):
