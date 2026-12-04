@@ -401,7 +401,7 @@ something of ${base}.${
       ? ` This is a server PR: its API is the OpenAPI document generated from the Zod schemas, a shared interface \
 (see "Shared interface" in ${APP}/.claude/rules/nogps-workflow.md). Report a change that breaks the contract with \
 the app with no linked PR or issue in ${APP_REPO} for the app side, a migration of the repo edited after it landed on \
-main, a route outside /v1, a test that mocks the database, and stored data that joins hits into a route.`
+main, a route outside /v1 other than /healthz, a test that mocks the database, and stored data that joins hits into a route.`
       : isFw(pr)
       ? ` This is a firmware PR: the box protocol it follows is \
 ${APP}/docs/nogps/esp32-firmware-spec.md in the app repo, which is not in this worktree -- read it there (don't \
