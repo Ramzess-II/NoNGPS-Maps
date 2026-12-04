@@ -25,8 +25,9 @@ train doesn't push commits under the session working there.
 
 1. **Roll first.** Unless `--no-roll` or PR numbers were given, invoke the `nogps-roll` skill and follow it to the
    end; the PRs it opens join the queue. Then `git -C <ws>/app fetch -q origin` and
-   `git -C <ws>/firmware fetch -q origin`. `ws` is the folder that holds `app/` and `firmware/`.
-2. **Queue.** Open PRs of both repos, oldest first. First `Ramzess-II/NoNGPS-Maps`:
+   `git -C <ws>/firmware fetch -q origin` and `git -C <ws>/server fetch -q origin`. `ws` is the folder that holds
+   `app/`, `firmware/` and `server/`.
+2. **Queue.** Open PRs of all three repos, oldest first. First `Ramzess-II/NoNGPS-Maps`:
 
    ```bash
    gh pr list -R Ramzess-II/NoNGPS-Maps --state open --limit 100 \
@@ -59,11 +60,16 @@ train doesn't push commits under the session working there.
    Then the same for `Ramzess-II/ELMandIMU`, the box firmware: the train lands its PRs too. Run the same two
    commands with `-R Ramzess-II/ELMandIMU`, `Ramzess-II` still the owner to compare against, and
    `git -C <ws>/firmware worktree list --porcelain` for the checked-out branches. Give every PR a `repo` field with
-   its repo, the app's included, and keep the two lists in one queue sorted by `createdAt`: the train takes a PR of
-   either repo in any slot.
+   its repo, the app's included, and keep the lists in one queue sorted by `createdAt`: the train takes a PR of
+   any repo in any slot.
+
+   Then `koloboid/NoNGPS-Server`, the backend: the same two commands with `-R koloboid/NoNGPS-Server`, `koloboid`
+   as the owner to compare against, and `git -C <ws>/server worktree list --porcelain`. Its `repo` field is
+   `koloboid/NoNGPS-Server`.
 3. **Two sets.** For each PR left: `gh pr view <n> -R <its repo> --json files,additions,deletions,body`. Files
    and dependencies are compared only within one repo: a path of the app and the same path of the firmware are
-   different files, and neither repo's history reaches the other's. Then split them:
+   different files, and no repo's history reaches another's. An API change of the server and the app PR that follows
+   it are two PRs of two repos: the one whose body says "Depends on" the other goes to **serial**, after it. Then split them:
    - **parallel**: the PRs whose files no other queued PR of the same repo touches and that are in no dependency pair with another
      queued PR -- neither depended on by one nor depending on one, smallest diff first. Nothing the train merges can
      break them, so their prep and their CI runs go at the same time. A PR depends on another when its body says
@@ -86,7 +92,7 @@ train doesn't push commits under the session working there.
    `Workflow({scriptPath: "<ws>/app/.claude/workflows/nogps-merge.js", args: {ws, parallel, serial, rounds, slots,
    maxReviews}})`, with `parallel` and `serial` as JSON arrays of the PR objects of step 3, each carrying its `repo`
    and `reviews`, not strings.
-   The script refuses a `repo` that is neither of the two before any agent runs. Up to `slots` workers each prep one
+   The script refuses a `repo` that is none of the three before any agent runs. Up to `slots` workers each prep one
    PR of the parallel set in their own worktree `<ws>/worktrees/merge-<slot>` -- its default branch merged in,
    reviewed by Opus, fixed by Sonnet, pushed -- so the PRs' checks run together. A PR whose first review found
    nothing is read once more by Fable before it goes to the gate, and that confirmation spends none of its rounds.
@@ -106,12 +112,19 @@ train doesn't push commits under the session working there.
    builds S3 and C3 (`.github/workflows/build.yml`) and the gate waits for it like for an app PR; its own
    `idf.py build` stays, as the only build with the main checkout's `sdkconfig`. Where it cannot run (no
    ESP-IDF, no signing key) the PR is reported `blocked` with `not built: <why>` and is not merged.
+
+   A server PR is prepped in a worktree of `<ws>/server` whose name ends in `-srv`, made by plain `git worktree add`
+   from `origin/main` with `npm ci` run in it. The CI of the repo runs format check, lint, `tsc`, `vitest` and the
+   image build; the gate runs `npm run typecheck` and `npm test` on the PR merged into `main` and waits for the CI
+   like for any PR. The tests start PostGIS through testcontainers: where Docker doesn't run the PR is reported
+   `blocked` with `not tested: <why>` and is not merged.
 5. **Report.** Print the table it returns: PR → merged (with the merge commit) / open (with the reason) / blocked,
    with its set, the rounds it took, its train reviews in all (`reviews`) and the number of findings; name the PRs
    stopped by a review/fix cycle or by the review limit, the PRs that went back for another round
    because master moved under them (`staleRounds`), and any whose core tests failed only once merged into master
    (`combinedTest`). Name the repo of each row: the two repos number their PRs apart. Then
    `git -C <ws>/app log origin/master --oneline -<merged count>` and, when a firmware PR landed,
-   `git -C <ws>/firmware log origin/main --oneline -<count>` for what landed. Then
-   `<ws>/app/tools/unix/nogps_worktree.sh list` and `git -C <ws>/firmware worktree list`: name a worktree the train
+   `git -C <ws>/firmware log origin/main --oneline -<count>` (and the same in `<ws>/server`) for what landed. Then
+   `<ws>/app/tools/unix/nogps_worktree.sh list`, `git -C <ws>/firmware worktree list` and
+   `git -C <ws>/server worktree list`: name a worktree the train
    left behind and don't remove it, it may hold work. Last, the PRs left out in step 2 and who has to act on them.
