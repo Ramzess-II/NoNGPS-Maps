@@ -101,6 +101,7 @@ Engine::Engine(Delegate & delegate, MapApi & map, Storage & storage, Clock const
   , m_clock(clock)
   , m_scheduler(scheduler)
   , m_manualRepeatTimer(scheduler)
+  , m_gpsMarkWaitTimer(scheduler)
   , m_peerTimer(scheduler)
   , m_tripLogTimer(scheduler)
   , m_calibrateTimer(scheduler)
@@ -151,6 +152,7 @@ void Engine::Stop()
   if (m_inertial)
     m_inertial->Stop();
   m_manualRepeatTimer.Stop();
+  StopWaitingForGpsMark();
   m_peerTimer.Stop();
   m_tripLogTimer.Stop();
   CancelCalibrateWhenStill();
@@ -2022,6 +2024,7 @@ void Engine::SetMarkByTap(bool armed)
 {
   CHECK_THREAD_CHECKER(m_threadChecker, ());
   LOG(LINFO, ("armed =", armed));
+  StopWaitingForGpsMark();
   m_markByTap = armed;
 }
 
@@ -2035,6 +2038,7 @@ bool Engine::PlaceMarkByTap(ms::LatLon const & position)
     Notify(Event::MarkNoRoad);
     return false;
   }
+  StopWaitingForGpsMark();
   // GPS may work: the mark tells that it is wrong, as the manual mode turned on by the user did.
   SetManualMode(true, "tap");
   PutMark(position, *road, "tap");
@@ -2045,42 +2049,83 @@ bool Engine::PlaceMarkByTap(ms::LatLon const & position)
 bool Engine::PlaceMarkByGps()
 {
   CHECK_THREAD_CHECKER(m_threadChecker, ());
-  auto const fail = [](std::string const & why)
+  StopWaitingForGpsMark();
+  switch (TryPlaceMarkByGps())
+  {
+  case GpsMarkTry::Placed: return true;
+  case GpsMarkTry::Refused: return false;
+  case GpsMarkTry::Stale: break;
+  }
+  // The fix is from before the app was in the background or there is none yet: the next one is near.
+  m_gpsMarkWaiting = true;
+  m_gpsMarkWaitStartMs = m_clock.NowMs();
+  m_gpsMarkWaitTimer.Start(kGpsMarkPollMs, [this] { WaitForGpsMark(); });
+  return true;
+}
+
+void Engine::StopWaitingForGpsMark()
+{
+  m_gpsMarkWaitTimer.Stop();
+  m_gpsMarkWaiting = false;
+}
+
+void Engine::WaitForGpsMark()
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+  auto const result = TryPlaceMarkByGps();
+  if (result == GpsMarkTry::Stale && MsSince(m_gpsMarkWaitStartMs) < kGpsMarkWaitMs)
+  {
+    m_gpsMarkWaitTimer.Start(kGpsMarkPollMs, [this] { WaitForGpsMark(); });
+    return;
+  }
+  m_gpsMarkWaiting = false;
+  if (result == GpsMarkTry::Placed)
+    return;
+  // As the platform does when the tap is refused at once.
+  m_markByTap = true;
+  Notify(Event::GpsMarkFailed);
+}
+
+Engine::GpsMarkTry Engine::TryPlaceMarkByGps()
+{
+  auto const refuse = [](std::string const & why)
   {
     LOG(LINFO, ("GPS can't place the mark:", why));
-    return false;
+    return GpsMarkTry::Refused;
   };
   // An old GPS fix does not hide a fresh fused one: the newer of the two is taken.
   auto const & fix = m_rawGps && m_rawFused ? (m_rawGps->m_timeMs >= m_rawFused->m_timeMs ? m_rawGps : m_rawFused)
                                             : (m_rawGps ? m_rawGps : m_rawFused);
-  if (!fix)
-    return fail("no fix");
   if (m_spoofingDetector.IsSpoofed())
-    return fail("GPS is spoofed");
-  if (AgeMs(*fix) > kGpsMaxAgeMs)
-    return fail("the fix is " + std::to_string(AgeMs(*fix)) + " ms old");
+    return refuse("GPS is spoofed");
+  if (!fix || AgeMs(*fix) > kGpsMaxAgeMs)
+  {
+    LOG(LINFO,
+        ("GPS can't place the mark yet:", fix ? "the fix is " + std::to_string(AgeMs(*fix)) + " ms old" : "no fix"));
+    return GpsMarkTry::Stale;
+  }
   if (fix->m_accuracyM > kGpsMarkMaxAccuracyM)
-    return fail("the fix accuracy is " + std::to_string(std::lround(fix->m_accuracyM)) + " m");
+    return refuse("the fix accuracy is " + std::to_string(std::lround(fix->m_accuracyM)) + " m");
   if (!m_savedLocation)
-    return fail("no mark");
+    return refuse("no mark");
   double const drivenM = m_inertial ? m_inertial->GetUserNeededDrivenM() : 0;
   double const maxM = drivenM + m_savedLocation->m_accuracyM + fix->m_accuracyM + kGpsMarkMarginM;
   double const awayM = Distance(m_savedLocation->m_position, fix->m_position);
   if (awayM > maxM)
-    return fail("the fix is " + std::to_string(std::lround(awayM)) + " m from the mark, up to " +
-                std::to_string(std::lround(maxM)) + " m");
+    return refuse("the fix is " + std::to_string(std::lround(awayM)) + " m from the mark, up to " +
+                  std::to_string(std::lround(maxM)) + " m");
 
   double const radiusM = std::clamp(fix->m_accuracyM, kManualSnapRadiusM, kGpsMarkMaxSnapM);
   auto const road = FindMarkRoad(fix->m_position, GetCarBearing(), radiusM);
   if (!road)
-    return fail("no road near the fix");
+    return refuse("no road near the fix");
   // The tap asks for GPS this once: the fix is taken even when the user turned GPS off, which stays off.
   if (m_gpsDisabled)
     LOG(LINFO, ("The fix is taken while GPS is turned off"));
   SetManualMode(true, "gps_mark");
   PutMark(fix->m_position, *road, "gps_mark", std::max(kManualAccuracyM, fix->m_accuracyM));
   m_markByTap = false;
-  return true;
+  return GpsMarkTry::Placed;
 }
 
 std::optional<RoadPoint> Engine::FindMarkRoad(ms::LatLon const & position, std::optional<double> heading,
@@ -2399,6 +2444,7 @@ Status Engine::GetStatus()
   status.m_accuracyM = m_savedLocation ? m_savedLocation->m_accuracyM : 0;
   status.m_manualMode = m_manualMode;
   status.m_markByTap = m_markByTap;
+  status.m_gpsMarkWaiting = m_gpsMarkWaiting;
   status.m_manualAgeMs = MsSince(m_manualSetTimeMs);
   status.m_gpsSpoofed = m_spoofingDetector.IsSpoofed();
   status.m_gpsDisabled = m_gpsDisabled;

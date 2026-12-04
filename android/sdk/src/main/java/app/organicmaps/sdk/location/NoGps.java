@@ -256,6 +256,8 @@ public final class NoGps
     BOX_RESET,
     // The box has not reset itself: Status.boxResetError tells why.
     BOX_RESET_FAILED,
+    // The tap on the road lost status waited for a GPS fix, which can't place the mark: the next tap on the map does.
+    GPS_MARK_FAILED,
   }
 
   // The kinds of the runs from a standing start.
@@ -317,6 +319,9 @@ public final class NoGps
     // The next tap on the map shows where the car is.
     @Keep
     public boolean markByTap;
+    // The road lost status is tapped and the mark waits for a new GPS fix.
+    @Keep
+    public boolean gpsMarkWaiting;
     // Since the user has set the position in the manual mode.
     @Keep
     public long manualAgeMs;

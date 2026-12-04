@@ -87,6 +87,9 @@ struct Status
   bool m_manualMode = false;
   // The next tap on the map shows where the car is: the button for it is pressed.
   bool m_markByTap = false;
+  // The user has tapped the road lost panel and the last GPS fix is old: the mark waits for the next one, see
+  // Engine::PlaceMarkByGps().
+  bool m_gpsMarkWaiting = false;
   // Since the user has set the position in the manual mode.
   int64_t m_manualAgeMs = 0;
   bool m_gpsSpoofed = false;
@@ -282,6 +285,10 @@ public:
   static int64_t constexpr kInertialActiveMs = 1000;
   // Old positions (e.g. the last known one after a provider restart) tell nothing about the car now.
   static int64_t constexpr kGpsMaxAgeMs = 5000;
+  // A tap on the road lost panel with an old fix waits this long for a new one, e.g. while the app comes back from the
+  // background and location restarts, and checks for it this often.
+  static int64_t constexpr kGpsMarkWaitMs = 6000;
+  static int64_t constexpr kGpsMarkPollMs = 200;
   // The state is written to the log every second while the car drives, so a drive can be analysed afterwards.
   static int64_t constexpr kTripLogIntervalMs = 1000;
   // After the user moves the mark by hand the position is not trusted for the rating this long: it may be anywhere.
@@ -396,7 +403,9 @@ public:
   /// The user has tapped the road lost panel: the mark goes to the road nearest the last GPS fix along the car's
   /// heading, if the fix is fresh, accurate, trusted and not farther from the mark than the car could drive.
   /// The platform tells the user and arms SetMarkByTap() when it fails, the log tells which condition.
-  /// \returns false if GPS can't place the mark.
+  /// When the fix is old or there is none, e.g. location has just restarted, it waits up to kGpsMarkWaitMs for a new
+  /// one: Status::m_gpsMarkWaiting is on, and a refusal then arms SetMarkByTap() here and tells Event::GpsMarkFailed.
+  /// \returns false if GPS can't place the mark, true if it did or waits for a fix.
   bool PlaceMarkByGps();
   /// Moves the position along the route, or along the road if there is no route, e.g. when the calculated
   /// position lags behind the car. The position never leaves the road and stops at the closest crossing.
@@ -625,6 +634,16 @@ private:
   void ShowCarHeading();
   bool IsCarFollowedApart() const;
   void NotifyLocationUpdated();
+  enum class GpsMarkTry
+  {
+    Placed,
+    // No fix or an old one: a new one may place it.
+    Stale,
+    Refused,
+  };
+  GpsMarkTry TryPlaceMarkByGps();
+  void WaitForGpsMark();
+  void StopWaitingForGpsMark();
   /// GPS gives a position every second, and the map moves the mark to a new one in 0.2 s: it would jump and stand.
   /// Between GPS positions the car is shown by the inertial navigation, which continues from every good GPS position.
   /// GPS stays the position of the engine.
@@ -829,6 +848,9 @@ private:
   std::optional<Fix> m_networkLocation;
 
   Timer m_manualRepeatTimer;
+  Timer m_gpsMarkWaitTimer;
+  bool m_gpsMarkWaiting = false;
+  int64_t m_gpsMarkWaitStartMs = 0;
   Timer m_peerTimer;
   // The place is set by the other phone: it is not told to it again.
   bool m_applyingPeer = false;
