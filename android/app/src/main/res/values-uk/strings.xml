@@ -1004,6 +1004,8 @@
     <string name="nogps_status_road_lost_gps_hint">натисніть, щоб поставити мітку за GPS</string>
     <!-- Toast when a tap on the status "Road lost" could not place the mark by GPS: the next tap on the map does -->
     <string name="nogps_gps_mark_failed">GPS не може поставити мітку: торкніться дороги, де ви</string>
+    <!-- Toast when a tap on the status "Road lost" has placed the mark by a coarse GPS fix -->
+    <string name="nogps_mark_by_rough_gps">Мітку поставлено за грубим GPS, торкніться дороги, де ви, щоб виправити</string>
     <!-- State of the sensor box, shown after its name: "Box: ESP32 · searching by Bluetooth" -->
     <string name="nogps_box_bt_searching">шукаю блок через Bluetooth</string>
     <!-- State of the sensor box, shown after its name: the "Nearby devices" permission of Android 12+ is not given -->

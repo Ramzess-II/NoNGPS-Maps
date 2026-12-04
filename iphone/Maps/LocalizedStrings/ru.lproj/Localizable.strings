@@ -1325,6 +1325,9 @@
 /* Toast when a tap on the status "Road lost" could not place the mark by GPS: the next tap on the map does */
 "nogps_gps_mark_failed" = "GPS не может поставить метку: коснитесь дороги, где вы";
 
+/* Toast when a tap on the status "Road lost" has placed the mark by a coarse GPS fix */
+"nogps_mark_by_rough_gps" = "Метка поставлена по грубому GPS, коснитесь дороги, где вы, чтобы поправить";
+
 /* State of the sensor box, shown after its name: "Box: ESP32 · searching by Bluetooth" */
 "nogps_box_bt_searching" = "ищу блок по Bluetooth";
 
