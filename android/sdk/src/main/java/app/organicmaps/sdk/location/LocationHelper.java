@@ -58,6 +58,15 @@ public class LocationHelper implements BaseLocationProvider.Listener
     void onNoGpsEvent(@NonNull NoGps.Event event);
   }
 
+  /**
+   * The route the other phone on the box has changed, on the UI thread. Not called while the switch "Share the route"
+   * is off.
+   */
+  public interface PeerRouteListener
+  {
+    void onPeerRoute(@NonNull PeerRouteState state, @NonNull String senderName);
+  }
+
   @NonNull
   private final Context mContext;
   @NonNull
@@ -91,6 +100,7 @@ public class LocationHelper implements BaseLocationProvider.Listener
   private final Runnable mLocationTimeoutRunnable = this::notifyLocationUpdateTimeout;
 
   private final ObserverList<NoGpsListener> mNoGpsListeners = new ObserverList<>();
+  private final ObserverList<PeerRouteListener> mPeerRouteListeners = new ObserverList<>();
   @NonNull
   private final MotionSensors mMotionSensors;
   @NonNull
@@ -165,6 +175,15 @@ public class LocationHelper implements BaseLocationProvider.Listener
     public String getPhoneName()
     {
       return Build.MODEL;
+    }
+
+    @Override
+    public void onPeerRoute(int mode, int router, boolean startPoint, @NonNull double[] lats, @NonNull double[] lons,
+                            @NonNull String[] names, @NonNull String senderName)
+    {
+      final PeerRouteState state = PeerRouteState.fromNative(mode, router, startPoint, lats, lons, names);
+      for (PeerRouteListener listener : mPeerRouteListeners)
+        listener.onPeerRoute(state, senderName);
     }
 
     @Override
@@ -472,6 +491,18 @@ public class LocationHelper implements BaseLocationProvider.Listener
     mLocationProvider = new AndroidNativeProvider(mContext, this);
     mActive = true;
     mLocationProvider.start(mInterval);
+  }
+
+  @UiThread
+  public void addPeerRouteListener(@NonNull PeerRouteListener listener)
+  {
+    mPeerRouteListeners.addObserver(listener);
+  }
+
+  @UiThread
+  public void removePeerRouteListener(@NonNull PeerRouteListener listener)
+  {
+    mPeerRouteListeners.removeObserver(listener);
   }
 
   @UiThread
