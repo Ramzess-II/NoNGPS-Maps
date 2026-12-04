@@ -1194,10 +1194,14 @@ def compare_stats(trips, others, replayed, replayed_others, start, end, change, 
     stats['apart'] = error_stats(apart)
 
     stats['events'] = []
-    for name, pattern in ([e for e in EVENTS if e[0] in DB_EVENTS] + DB_ROUTE_EVENTS if db else EVENTS):
-        rx = re.compile(pattern)
+    # The replayed side is always the text of the replay tool, which has no ACTION rows: its route events are the
+    # session state lines of EVENTS.
+    db_routes = dict(DB_ROUTE_EVENTS)
+    for name, pattern in ([e for e in EVENTS if e[0] in DB_EVENTS or e[0] in db_routes] if db else EVENTS):
+        rx = re.compile(db_routes.get(name, pattern) if db else pattern)
+        rx_replayed = re.compile(pattern)
         a = sum(1 for ms, text, _ in others if start <= ms <= end and rx.search(text))
-        b = sum(1 for ms, text, _ in replayed_others if start <= ms <= end and rx.search(text))
+        b = sum(1 for ms, text, _ in replayed_others if start <= ms <= end and rx_replayed.search(text))
         stats['events'].append((name, a, b))
     for name, key in (DB_SECONDS if db else DB_SECONDS + (('seconds paused', 'paused'),)):
         a = sum(1 for f in trips if start <= f['ms'] <= end and f.get(key) == '1' and number(f, 'speed', 0) > 0)

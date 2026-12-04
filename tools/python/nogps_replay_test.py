@@ -303,6 +303,16 @@ class ReplayInputTest(unittest.TestCase):
         self.assertEqual((counts['bend moved'], counts['seconds on another branch of a fork']), (1, 1))
         self.assertEqual(nogps_replay.logged_map_versions(db_others), [['260714']])
 
+    def test_the_route_rows_of_the_database_meet_the_session_lines_of_the_replay(self):
+        db_others = [(1000, 'Route state = RouteBuilding was NoRoute', ''),
+                     (2000, 'Route state = RouteRebuilding was RouteNeedRebuild', '')]
+        replayed = [(1000, 'Routing session state: NoValidRoute -> RouteBuilding', ''),
+                    (2000, 'Routing session state: RouteNeedRebuild -> RouteRebuilding', '')]
+        events = nogps_replay.compare_stats([], db_others, [], replayed, 0, 86_400_000, 15, db=True)['events']
+        counts = {name: (a, b) for name, a, b in events}
+        self.assertEqual(counts['route asked for'], (1, 1))
+        self.assertEqual(counts['route rebuilt: the car left it'], (1, 1))
+
     def test_the_db_folder_is_found_above_the_logs(self):
         self.write_log(make_log())
         self.assertIsNone(nogps_replay.default_db([self.path]))
