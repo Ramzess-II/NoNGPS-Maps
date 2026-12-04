@@ -130,6 +130,8 @@ SLICE_MS = 200
 # A break of the box data longer than this is another trip.
 MAX_STAND_FILL_MS = 600_000
 SHORT_FILL_MS = 10_000
+# Driving TRIP lines farther apart than this have no drive between them.
+MAX_DRIVE_TRIP_MS = 7000
 # A run of driving in a longer gap is written only when it lasts this long.
 MIN_DRIVE_RUN_MS = 5000
 # A standing car is written once in this time, Engine::kTripLogStandIntervalMs, with a margin.
@@ -709,7 +711,7 @@ def build_input(args, src):
         i = bisect.bisect_right(trip_times, ms)
         rows = [f for f in trips[max(0, i - 1):i + 1] if abs(f['ms'] - ms) <= 1500]
         nearest = min(rows, key=lambda f: abs(f['ms'] - ms), default=None)
-        return int(number(nearest, 'speed', 0)) if nearest else 0
+        return int(number(nearest, 'speed', 0)) if nearest else None
 
     records = []  # (ms, order at the same time, text)
     previous = None
@@ -742,9 +744,15 @@ def build_input(args, src):
             # line of that second, and has rotated as much as the total rotation tells.
             count = max(1, round(gap / SLICE_MS))
             times = [previous + gap * (i + 1) / count for i in range(count)]
-            speeds = [speed_at(t) for t in times]
+            known = [speed_at(t) for t in times]
+            speeds = [v or 0 for v in known]
             short = gap <= SHORT_FILL_MS
             if not short:
+                # TRIP lines can be farther apart than a second: seconds between two driving lines are driving.
+                heard = [k for k, v in enumerate(known) if v is not None]
+                for a, b in zip(heard, heard[1:]):
+                    if speeds[a] > 0 and speeds[b] > 0 and times[b] - times[a] <= MAX_DRIVE_TRIP_MS:
+                        speeds[a + 1:b] = [speeds[a]] * (b - a - 1)
                 # A longer gap drives only the runs of seconds that are driving for long enough: a stray second of
                 # 1 km/h at the edge of a stop is not, a drive before or after a stop is.
                 k = 0
