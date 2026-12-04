@@ -359,6 +359,10 @@ class ReplayInputTest(unittest.TestCase):
         self.assertEqual(b, a)
         counts = {name: n for name, n, _ in b}
         self.assertEqual((counts['bend moved'], counts['seconds on another branch of a fork']), (1, 1))
+        c = {name: (x, y) for name, x, y in nogps_replay.compare_stats(
+            db_trips, db_others, trips, others, 0, 86_400_000, 15, db=True)['events']}
+        self.assertEqual((c['bend moved'], c['seconds on another branch of a fork']), ((1, 1), (1, 1)))
+        self.assertNotIn('seconds paused', c)
         self.assertEqual(nogps_replay.logged_map_versions(db_others), [['260714']])
 
     def test_the_route_rows_of_the_database_meet_the_session_lines_of_the_replay(self):
