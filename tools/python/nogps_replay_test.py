@@ -305,5 +305,17 @@ class ReplayInputTest(unittest.TestCase):
         self.assertEqual(len(src.gps_signals), 1)
 
 
+    def test_the_car_restored_last_in_a_run_is_the_car_of_its_start(self):
+        lines = make_log()
+        lines.insert(4, line('18:00:00.210', 'RestoreCarPosition', 'ACTION restore_car ms=@ The car is where it was '
+                             'left = 48.4100000,35.0700000,90.0,1,%d' % (MIDNIGHT + at('17:59:00.000'))))
+        lines.insert(5, line('18:00:30.000', 'RestoreCarPosition', 'ACTION restore_car ms=@ The car is where it was '
+                             'left = 48.4200000,35.0800000,95.0,1,%d' % (MIDNIGHT + at('17:59:00.000'))))
+        text, db = self.inputs(lines)
+        self.assertEqual(text, db)
+        (carried,) = [r for r in text if r.startswith('C ')]
+        self.assertIn(' 48.4200000 35.0800000 95.0 ', carried)
+
+
 if __name__ == '__main__':
     unittest.main()
