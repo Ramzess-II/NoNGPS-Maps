@@ -239,6 +239,36 @@ public class RoutingControllerPeerRouteTest
   }
 
   @Test
+  public void closingAFailedReceivedRouteIsNotTold() throws ReflectiveOperationException
+  {
+    final Controller controller = newController();
+    setState(controller, "PREPARE");
+    final Field peer = RoutingController.class.getDeclaredField("mRouteFromPeer");
+    peer.setAccessible(true);
+    peer.setBoolean(controller, true);
+    final Field build = RoutingController.class.getDeclaredField("mBuildState");
+    build.setAccessible(true);
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    final Object error = Enum.valueOf((Class) build.getType(), "ERROR");
+    build.set(controller, error);
+    controller.markCancelled();
+    assertTrue(mQueue.isEmpty());
+    assertTrue(peer.getBoolean(controller));
+
+    peer.setBoolean(controller, false);
+    controller.markCancelled();
+    assertEquals(1, mQueue.size());
+  }
+
+  @Test
+  public void closingNothingIsNotTold()
+  {
+    final Controller controller = newController();
+    controller.markCancelled();
+    assertTrue(mQueue.isEmpty());
+  }
+
+  @Test
   public void aContainerWithoutAPlanScreenRunsTheCompletionAtOnce()
   {
     final boolean[] ran = {false};

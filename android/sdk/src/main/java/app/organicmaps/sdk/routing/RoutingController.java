@@ -712,8 +712,7 @@ public class RoutingController
 
   public boolean cancel(boolean deleteSavedRoute)
   {
-    if (isPlanning() || isNavigating())
-      markChanged();
+    markCancelled();
 
     if (isPlanning())
     {
@@ -1254,6 +1253,15 @@ public class RoutingController
       quietly(this::cancel);
     else
       cancel();
+  }
+
+  // Closing a route is a change only while there is one, and not for a received route that failed to build: the
+  // other phone's navigation would end for a route this phone never had.
+  @VisibleForTesting
+  void markCancelled()
+  {
+    if ((isPlanning() || isNavigating()) && !(mRouteFromPeer && isErrorEncountered()))
+      markChanged();
   }
 
   // The user of this phone has changed the route: the other phone gets the state when the action is done.

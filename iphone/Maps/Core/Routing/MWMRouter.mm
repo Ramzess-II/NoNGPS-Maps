@@ -137,7 +137,10 @@ using namespace routing;
 
 + (void)stopRouting
 {
-  [self markRouteChanged];
+  // Nothing to end without a route, and a received route that failed to build was never this phone's: telling the
+  // other phone would end its navigation.
+  if ([self isRoutingActive] && !([self router].routeFromPeer && ![self isRouteBuilt]))
+    [self markRouteChanged];
   [self stop:YES];
 }
 
