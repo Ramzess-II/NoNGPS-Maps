@@ -6,7 +6,8 @@ This repo is a fork of Organic Maps. Two people build the navigation without GPS
   in CI.
 - **koloboid**. macOS: can build desktop targets and run `map_tests`.
 
-Everyone works on every part: the core `libs/map/nogps`, its road search (`libs/routing/index_router.*`,
+The workspace holds three repos (`app/`, `firmware/`, and `server/`, the private backend `koloboid/NoNGPS-Server`,
+branch `main`, its rules in its own `CLAUDE.md`). Everyone works on every part: the core `libs/map/nogps`, its road search (`libs/routing/index_router.*`,
 `libs/map/routing_manager.*`), `android/` and `iphone/`, `xcode/`. A change to behavior that both apps show is made
 on both platforms in the same PR. The author builds and verifies what their machine can; the rest is checked by CI
 or by the other person on a device.
@@ -51,6 +52,9 @@ the same time its own worktree made by `tools/unix/nogps_worktree.sh`:
   `ccache --set-config cache_dir="$HOME/.cache/ccache"` in any case. Not `~/.ccache`:
   that directory makes ccache read its legacy config file `~/.ccache/ccache.conf` instead and lose the three
   settings above. `add` warns about the cache_dir too.
+- `server/` is not served by the script: it works in the app's repo. A server worktree is plain git, as the roller and
+  the train make it: `git -C <ws>/server worktree add --no-track -b feature/<name> <ws>/worktrees/srv-<name>
+  origin/main`, then `npm ci` in it. Remove it with `git -C <ws>/server worktree remove <path>`.
 - Build iOS in the main checkout: Xcode's DerivedData is per path, so a worktree builds it from scratch.
 - Claude Code's `--worktree`, EnterWorktree and `isolation: "worktree"` use the script through hooks in
   `.claude/settings.local.json` of the folder you start Claude in (drop `app/` from the path when that is `app/`):
@@ -70,8 +74,8 @@ the same time its own worktree made by `tools/unix/nogps_worktree.sh`:
 
 ## Issue roller
 
-`/nogps-roll [count | <issue numbers>] [--dry]` works through the open issues of koloboid and Ramzess-II in both
-repos, oldest first, in 4 parallel worktrees, at most one of them on iOS. It closes an issue that a merged PR or a
+`/nogps-roll [count | <issue numbers>] [--dry]` works through the open issues of koloboid and Ramzess-II in all three
+repos (the server's are `koloboid/NoNGPS-Server#N`), oldest first, in 4 parallel worktrees, at most one of them on iOS. It closes an issue that a merged PR or a
 newer issue covers. It takes the rest through this flow up to a PR labeled `roller`, without asking. It postpones
 what needs a car, a phone, a box or a person's decision: it comments on the issue with what is missing and
 labels it `postponed`. Remove the label when the answer is there. `--dry` only triages and writes nothing. The
@@ -84,7 +88,7 @@ them such a PR says "Not replayed".
 ## Merge train
 
 `/nogps-merge [<PR numbers>] [--no-roll] [--rounds N] [--max-reviews N] [--slots N] [--dry]` lands the open PRs of
-both repos. It runs the issue roller first, unless `--no-roll` or PR numbers are given, then splits what is left
+all three repos. It runs the issue roller first, unless `--no-roll` or PR numbers are given, then splits what is left
 into two sets and takes each PR through: merge the PR's own default branch into it and push, review with Opus which
 posts its findings on the PR, fix with Sonnet which replies on the same PR, review again, and merge with a merge
 commit once a review comes back clean and CI is green. Up to `--rounds` rounds (default 3). A review that finds
@@ -126,8 +130,12 @@ Ramzess-II, one from a fork of anyone but the two of us, or one whose
 branch is checked out in the main checkout or a worktree -- the train would push commits under the session working
 there.
 
-The train lands the PRs of both repos: each PR of its queue carries its repo, and a firmware PR is prepped in a
-worktree of `firmware/` whose name ends in `-fw`, off `origin/main` (that repo has no `master`). A firmware PR gets a CI
+The train lands the PRs of all three repos: each PR of its queue carries its repo, and a firmware PR is prepped in a
+worktree of `firmware/` whose name ends in `-fw`, off `origin/main` (that repo has no `master`). A server PR is
+prepped in a worktree of `server/` whose name ends in `-srv`, off `origin/main`, with `npm ci` run in it. Its check is
+the repo's CI (format, lint, `tsc`, `vitest`, the image build), and the gate runs `npm run typecheck` and `npm test`
+(Docker must run: the tests start PostGIS) on the PR merged into `main`; where Docker is missing the PR is
+`blocked`, not merged. The same author rule holds there. A firmware PR gets a CI
 build for S3 and C3 (`.github/workflows/build.yml`, a throwaway signing key) and the gate waits for its checks like
 for an app PR, besides its own `idf.py build` of the PR merged into `main`, which is the only one with the main
 checkout's `sdkconfig`; the worktree needs `keys/` linked
@@ -211,6 +219,10 @@ a cap, an error — touches the spec in this repo, and the simulator changes in 
 A test in `tools/python/nogps_box_sim_test.py` comes with it. A firmware change that leaves the protocol alone — a
 driver, OBD, the power rules — doesn't touch the simulator.
 
+The server's API, the OpenAPI document generated from its Zod schemas in `koloboid/NoNGPS-Server`, is a shared
+interface too: a change that breaks it changes the server and the app (the bridge and the code that calls it) in
+step. The PR of one links the PR or issue of the other, and neither lands alone while the other is red.
+
 ## Living docs
 
 Update these in the same PR, in a separate `[docs]` commit:
@@ -227,7 +239,8 @@ Work left to do lives in issues, not in markdown lists.
 
 ## Language
 
-Don't write in Russian: not in issues, PRs, comments, commits, docs, or the firmware repo `Ramzess-II/ELMandIMU`.
+Don't write in Russian: not in issues, PRs, comments, commits, docs, or the firmware repo `Ramzess-II/ELMandIMU` and
+the server repo `koloboid/NoNGPS-Server`.
 Write in English. Where a text needs a local language, e.g. a new section of a doc written in Russian, use
 Ukrainian. The app's Russian translations in `data/strings/` stay as they are.
 

@@ -132,6 +132,10 @@ public:
     /// Called once, and not again until a box has proved itself.
     virtual void OnBoxRefused() {}
 
+    /// The journal of the box tells that the car drove without any phone: it lost the phones, and the car then
+    /// stopped Esp32Source::kDroveWithoutPhoneMs or more after, see Esp32Source::OnEvent(). Told once for a journal.
+    virtual void OnBoxDroveWithoutPhone() {}
+
     /// The other phone on the box has sent its place, carried to now, see PeerSync.
     virtual void OnPeerPlace(PeerPlace const & /* place */) {}
 

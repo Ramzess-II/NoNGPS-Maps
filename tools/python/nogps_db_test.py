@@ -213,6 +213,30 @@ class ImportTest(unittest.TestCase):
         self.assertIn('box_factory_reset', found)
         self.assertEqual(found - nogps_db.ACTIONS, set())
 
+    def test_logged_tags_are_known(self):
+        """Every tag the core and the search write is in TAGS, every SEARCH name in NAMES: else a day fails (#769)."""
+        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'libs', 'map')
+        paths = [os.path.join(root, 'nogps', n) for n in os.listdir(os.path.join(root, 'nogps'))
+                 if n.endswith(('.cpp', '.hpp'))] + [os.path.join(root, 'search_api.cpp')]
+        tags, search = set(), set()
+        for path in paths:
+            with open(path, encoding='utf-8') as f:
+                text = f.read()
+            tags.update(re.findall(r'LogHead\([^,]+,\s*"([A-Z][A-Z_0-9]*)"', text))
+            search.update(re.findall(r'LogHead\([^,]+,\s*"SEARCH",\s*"(\w+)"', text))
+        self.assertIn('SEARCH', tags)
+        self.assertEqual(tags - set(nogps_db.TAGS), set())
+        self.assertEqual(search - nogps_db.NAMES['SEARCH'], set())
+
+    def test_search_lines_import(self):
+        self.run_import(GOOD + [core('X', 'SEARCH query ms=%d chars=3 results=5' % T0),
+                                core('X', 'SEARCH tap ms=%d rank=1' % (T0 + 1))])
+        rows = self.db().execute("SELECT tag, text FROM note WHERE tag = 'SEARCH' ORDER BY ms").fetchall()
+        self.assertEqual([tuple(r) for r in rows], [('SEARCH', 'query chars=3 results=5'), ('SEARCH', 'tap rank=1')])
+
+    def test_unknown_search_name_fails(self):
+        self.fails(GOOD[:1] + [core('X', 'SEARCH other ms=%d x' % T0)], 'unknown search name other')
+
     def test_box_factory_reset_imports(self):
         self.run_import(GOOD + [core('X', 'ACTION box_factory_reset ms=%d Full reset of the box' % T0)])
         self.assertEqual(self.db().execute("SELECT COUNT(*) FROM action WHERE kind = 'box_factory_reset'").fetchone()[0], 1)

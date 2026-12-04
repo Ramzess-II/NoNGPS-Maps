@@ -8243,4 +8243,95 @@ UNIT_TEST(NoGps_Engine_DoesNotLogShakeOfOldFirmware)
   env.Drive(3000, 0, 0, kCalibratedFlags, -1);
   TEST(LoggedLines::Starting("SHAKE ").empty(), ());
 }
+
+// The car was left at a place, and the app starts anew: the box then tells its journal.
+struct RestoredCar
+{
+  RestoredCar()
+    : m_env(true /* inertial */, nullptr,
+            [](TestStorage & storage) { storage.Set(Storage::kCarPosition, std::string("50.45,30.52,90,1,0")); })
+  {
+    m_env.Drive(2000, 0, 0);
+  }
+
+  void Event(int number, int64_t timeMs, std::string const & code)
+  {
+    m_env.m_engine.OnEsp32BleBytes(
+        BoxLine("NGE,1," + std::to_string(number) + "," + std::to_string(timeMs) + ",I," + code + ",ble"));
+  }
+
+  // The status of the box tells the number of its last event.
+  void Status(int last)
+  {
+    m_env.m_engine.OnEsp32BleBytes(BoxLine("NGS,1,0.6.0,ICM20602,500,OK,,12,331,0,OK,0x12,NONE,38400,-386," +
+                                           std::to_string(last) + ",RUN,0,14100,,"));
+  }
+
+  double Accuracy()
+  {
+    m_env.Drive(6000, 0, 0);
+    return m_env.Last().m_accuracyM;
+  }
+
+  Env m_env;
+};
+
+UNIT_TEST(NoGps_Engine_RestoredCarIsRoughAfterTheBoxSawItDriveWithoutPhone)
+{
+  RestoredCar car;
+  auto const known = car.Accuracy();
+  TEST_LESS(known, Engine::kDroveWithoutPhoneAccuracyM, ());
+  car.Event(0, 1000, "PHONE_CONNECTED");
+  car.Event(1, 600'000, "PHONE_LOST");
+  car.Event(2, 700'000, "WIFI_OFF");
+  car.Status(4);
+  TEST_EQUAL(car.Accuracy(), known, ());
+  // The car stops 14 minutes after the phone was lost, the new connection of this phone comes last.
+  car.Event(3, 1'440'000, "OBD_NO_SPEED");
+  car.Event(4, 1'500'000, "PHONE_CONNECTED");
+  car.Status(4);
+  TEST_EQUAL(car.Accuracy(), Engine::kDroveWithoutPhoneAccuracyM, ());
+}
+
+UNIT_TEST(NoGps_Engine_RestoredCarIsKeptWhenThePhoneLeftAfterParking)
+{
+  RestoredCar car;
+  auto const known = car.Accuracy();
+  car.Event(0, 1000, "PHONE_CONNECTED");
+  // The engine is off, the phone is closed a few seconds later.
+  car.Event(1, 600'000, "OBD_NO_SPEED");
+  car.Event(2, 610'000, "PHONE_LOST");
+  car.Event(3, 660'000, "WIFI_OFF");
+  car.Event(4, 700'000, "PHONE_CONNECTED");
+  car.Status(4);
+  TEST_EQUAL(car.Accuracy(), known, ());
+}
+
+UNIT_TEST(NoGps_Engine_RestoredCarIsKeptWhenAnotherTripSawItAfterTheDrive)
+{
+  RestoredCar car;
+  auto const known = car.Accuracy();
+  car.Event(0, 1000, "PHONE_LOST");
+  car.Event(1, 400'000, "OBD_NO_SPEED");
+  // A phone has connected after that drive and has kept the place since.
+  car.Event(2, 500'000, "PHONE_CONNECTED");
+  car.Event(3, 900'000, "PHONE_LOST");
+  car.Event(4, 1'000'000, "PHONE_CONNECTED");
+  car.Status(4);
+  TEST_EQUAL(car.Accuracy(), known, ());
+}
+
+UNIT_TEST(NoGps_Engine_RestoredCarWaitsForTheWholeJournal)
+{
+  RestoredCar car;
+  auto const known = car.Accuracy();
+  // The new event is first, the journal is asked for and comes later.
+  car.Status(4);
+  car.Event(4, 1'500'000, "PHONE_CONNECTED");
+  car.Event(1, 600'000, "PHONE_LOST");
+  TEST_EQUAL(car.Accuracy(), known, ());
+  car.Event(2, 1'440'000, "OBD_NO_SPEED");
+  car.Event(3, 1'450'000, "WIFI_OFF");
+  TEST_EQUAL(car.Accuracy(), Engine::kDroveWithoutPhoneAccuracyM, ());
+}
 }  // namespace nogps_engine_tests

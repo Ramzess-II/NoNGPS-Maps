@@ -34,7 +34,8 @@ Tables (times are unix ms, UTC, as the core writes them):
               restore_car -- and what the box and the router tell about themselves: ble_state, box_info, box_factory_reset, route, route_follow, route_share, route_peer. payload is the JSON of the
               keys of the line, text its sentence
   rule        the rules that move the mark, event what happened to the state of the core: the same
-  note        BOXACC, TURN, RPM, POTHOLE, SPRINT, SHAKE, SPEEDING and MAPS lines, the text after the tag
+  note        BOXACC, TURN, RPM, POTHOLE, SPRINT, SHAKE, SPEEDING and MAPS lines, the text after the tag; SEARCH
+              lines (query, tap), the text is '<name> <keys>'
   flag        the flags of the day (<day folder>/flags/<yyyyMMdd-HHmmss>.json|.png|.m4a, see nogps_logs.py fetch):
               name, ms (UTC, NULL when the day's logs don't tell the phone's offset, see utc_offset_ms()), n, lat,
               lon, voice_s, sent, and png and m4a, the paths of the files relative to the day folder (NULL without)
@@ -60,7 +61,7 @@ TRIP_SPLIT_S = 300
 MOVING_GAP_S = 2
 
 TAGS = ('TRIP', 'ACC', 'ACCB', 'ACCB_BEFORE', 'GYRO', 'BOXACC', 'TURN', 'CALIBRATION', 'RPM', 'POTHOLE', 'SPRINT',
-        'SHAKE', 'SPEEDING', 'MAPS', 'RULE', 'ACTION', 'EVENT')
+        'SHAKE', 'SPEEDING', 'MAPS', 'SEARCH', 'RULE', 'ACTION', 'EVENT')
 NOTE_TAGS = ('BOXACC', 'TURN', 'RPM', 'POTHOLE', 'SPRINT', 'SHAKE', 'SPEEDING', 'MAPS')
 RULES = frozenset((
     'road_lost late_turn turn_moved_to_crossing turn_followed_roads bend_confirmed bend_moved bend_moved_repeated '
@@ -83,7 +84,7 @@ FLAG_FOLDER = 'flags'
 OFFSET_WINDOW_MS = 14 * 3600_000
 OFFSET_STEP_MS = 15 * 60_000
 LOG_START_NAME = re.compile(r'^(\d{6})(?:-\d+)?\.log$', re.I)
-NAMES = {'RULE': RULES, 'ACTION': ACTIONS, 'EVENT': EVENTS}
+NAMES = {'RULE': RULES, 'ACTION': ACTIONS, 'EVENT': EVENTS, 'SEARCH': frozenset(('query', 'tap'))}
 CALIBRATION_KEYS = ('car', 'scale', 'table', 'rough', 'factor', 'unit', 'lag', 'accel')
 
 # "... nogps/engine.cpp:1010 LogTrip(): TRIP ms=1763800000000 src=GPS ..."; the same on both platforms.
@@ -516,7 +517,8 @@ def insert_file(conn, path, data, phone, day, imported_at):
             conn.execute('INSERT INTO %s VALUES (?,?,?,?,?)' % line.tag.lower(),
                          (trip_id, line.ms, line.name, json.dumps(line.keys, sort_keys=True), line.sentence))
         else:
-            conn.execute('INSERT INTO note VALUES (?,?,?,?)', (trip_id, line.ms, line.tag, line.rest))
+            text = '%s %s' % (line.name, line.rest) if line.tag == 'SEARCH' else line.rest
+            conn.execute('INSERT INTO note VALUES (?,?,?,?)', (trip_id, line.ms, line.tag, text))
 
 
 def local_ms(day, hhmmss):
