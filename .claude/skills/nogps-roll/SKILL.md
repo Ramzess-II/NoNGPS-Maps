@@ -9,27 +9,27 @@ argument-hint: "[count | <issue numbers>] [--dry]"
 Input, all optional:
 - `count` (default 4): how many issues go into implementation. Issues that triage closes, skips or postpones don't
   count, so their slot takes the next issue.
-- Issue numbers instead of a count, e.g. `341 338 ELMandIMU#5`: roll only these, in this order.
+- Issue numbers instead of a count, e.g. `341 338 ELMandIMU#5 NoNGPS-Server#7`: roll only these, in this order.
 - `--dry`: triage only. Nothing is written to GitHub and no worktree is made. `count` is then the number of issues
   triaged.
 
 The user started the run, so it publishes without asking: comments, closes, labels, pushes and PRs. Don't ask for
 confirmation at any step.
 
-1. **Paths.** `ws` is the folder that holds `app/` and `firmware/`. Run `git -C <ws>/app fetch -q origin` and
-   `git -C <ws>/firmware fetch -q origin`.
-2. **Queue.** Issues by koloboid or Ramzess-II, open, oldest first, in both repos. Leave out issues labeled
-   `postponed`, firmware issues whose last comment is a roller postpone, and
+1. **Paths.** `ws` is the folder that holds `app/`, `firmware/` and `server/`. Run `git -C <ws>/app fetch -q origin`,
+   `git -C <ws>/firmware fetch -q origin` and `git -C <ws>/server fetch -q origin`.
+2. **Queue.** Issues by koloboid or Ramzess-II, open, oldest first, in all three repos. Leave out issues labeled
+   `postponed`, firmware and server issues whose last comment is a roller postpone, and
    issues that an open PR fixes:
 
    ```bash
-   for r in Ramzess-II/NoNGPS-Maps Ramzess-II/ELMandIMU; do
+   for r in Ramzess-II/NoNGPS-Maps Ramzess-II/ELMandIMU koloboid/NoNGPS-Server; do
      gh pr list -R $r --state open --limit 200 --json closingIssuesReferences \
        --jq "{repo: \"$r\", fixed: [.[].closingIssuesReferences[].number]}"
      gh issue list -R $r --state open --limit 300 --json number,title,labels,author,createdAt,comments --jq '[.[]
        | select(.author.login == "koloboid" or .author.login == "Ramzess-II")
        | select([.labels[].name] | index("postponed") | not)
-       | select("'$r'" != "Ramzess-II/ELMandIMU"
+       | select("'$r'" == "Ramzess-II/NoNGPS-Maps"
            or ((.comments | last | .body // "") | startswith("**Roller: postponed.**") | not))
        | {repo: "'$r'", number, title, createdAt,
           ios: ((([.labels[].name] | index("ios")) != null) or (.title | test("\\[ios\\]")))}]'
@@ -55,8 +55,8 @@ confirmation at any step.
    removes the worktree.
 6. **Report.** Print the table it returns: issue → PR / closed / postponed / skipped, with the reason and links,
    and the number of issues not taken. Then run
-   `<ws>/app/tools/unix/nogps_worktree.sh list` and `git -C <ws>/firmware worktree list`. Name any worktree a
+   `<ws>/app/tools/unix/nogps_worktree.sh list` and `git -C <ws>/firmware worktree list` and `git -C <ws>/server worktree list`. Name any worktree a
    failed agent left behind, and don't remove it: it may hold work.
 
-A postponed issue comes back to the queue when someone removes its `postponed` label, or in `ELMandIMU` adds a
+A postponed issue comes back to the queue when someone removes its `postponed` label, or, in `ELMandIMU` and `NoNGPS-Server`, adds a
 comment after the roller's.
