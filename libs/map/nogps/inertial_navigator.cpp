@@ -627,6 +627,8 @@ void InertialNavigator::SetRoadPoint(ms::LatLon const & position)
   ResetOffRoadSpeed();
   m_roadLost = false;
   m_roadLostDrivenM = 0;
+  m_lostCar.reset();
+  m_lostCandidate.reset();
   m_waitAhead.reset();
 }
 
@@ -772,7 +774,7 @@ bool InertialNavigator::MatchLateTurn(int64_t timestampNs)
   return m_offRoadM < kLostRoadM;
 }
 
-void InertialNavigator::LoseRoad(std::string const & after)
+void InertialNavigator::LoseRoad(std::string const & after, std::optional<ms::LatLon> const & car)
 {
   // The car is on another road the turn has fitted. A mark off its road for a moment lives too, see
   // FollowOtherMarks(): the road is lost when none is left.
@@ -794,6 +796,8 @@ void InertialNavigator::LoseRoad(std::string const & after)
               *m_roadPoint));
   m_roadLost = true;
   m_roadLostDrivenM = 0;
+  m_lostCar = car ? *car : m_deadReckoning.GetPosition();
+  m_lostCandidate.reset();
   m_roughStretch.reset();
   m_deadReckoning.MoveTo(*m_roadPoint);
   NotifyRoadLost();
@@ -838,9 +842,11 @@ bool InertialNavigator::WaitAhead(double rotatedDeg, double distanceM)
   if (m_waitAhead->m_waitedM >= m_waitAhead->m_limitM)
   {
     double const waitedM = m_waitAhead->m_waitedM;
+    // The mark stood still while the car drove on: the car is where the probe went.
+    auto const car = m_waitAhead->m_probe;
     m_waitAhead.reset();
     m_onRoad = false;
-    LoseRoad("waiting " + std::to_string(std::lround(waitedM)) + " m for the car going straight");
+    LoseRoad("waiting " + std::to_string(std::lround(waitedM)) + " m for the car going straight", car);
   }
   return true;
 }
@@ -1003,6 +1009,8 @@ void InertialNavigator::MoveStartSegment(int turned)
   double const heading = m_deadReckoning.GetHeading();
   if (m_offRoadCar)
     m_offRoadCar = Move(*m_offRoadCar, heading, turned * m_direction.GetSegmentCarM());
+  else if (m_lostCar)
+    m_lostCar = Move(*m_lostCar, heading, turned * m_direction.GetSegmentCarM());
   else if (m_deadReckoning.IsReady() && !m_roadLost)
     m_deadReckoning.MoveTo(Move(m_deadReckoning.GetPosition(), heading, turned * m_direction.GetSegmentMarkM()));
   for (auto & mark : m_otherMarks)
@@ -1102,7 +1110,7 @@ bool InertialNavigator::IsRoadConfirmed(RoadPoint const & road, double headingDe
 }
 
 bool InertialNavigator::IsRoadConfirmed(RoadPoint const & road, double headingDeg,
-                                        std::optional<RoadCandidate> & candidate)
+                                        std::optional<RoadCandidate> & candidate, double confirmM)
 {
   double const bearing = Orient(road.m_bearingDeg, headingDeg);
   if (std::fabs(AngleDiff(bearing, headingDeg)) > DeadReckoning::kMaxSnapHeadingDiffDeg)
@@ -1117,7 +1125,7 @@ bool InertialNavigator::IsRoadConfirmed(RoadPoint const & road, double headingDe
     candidate = RoadCandidate{bearing, m_pathM, headingDeg};
     return false;
   }
-  return m_pathM - candidate->m_pathM >= kRoadConfirmM;
+  return m_pathM - candidate->m_pathM >= confirmM;
 }
 
 void InertialNavigator::PutOnRoad(ms::LatLon const & point, double bearingDeg, bool aside)
@@ -1176,6 +1184,48 @@ void InertialNavigator::CheckBackOnRoad()
               "m aside, after", std::round(m_offRoadM), "m off the roads"));
   PutOnRoad(road->m_point, Orient(road->m_bearingDeg, heading),
             shift > kMaxManeuverSnapM && m_deadReckoning.GetSpeed() <= kMaxManeuverSpeedMps);
+}
+
+void InertialNavigator::CheckRoadAfterLost()
+{
+  double const heading = m_deadReckoning.GetHeading();
+  double const searchM = std::min(kMaxLostSearchM, kLostSearchBaseM + kLostSearchShare * m_roadLostDrivenM);
+  std::vector<RoadPoint> roads;
+  for (auto const & road : m_roads.SnapAll(*m_lostCar, heading, searchM))
+  {
+    if (Distance(*m_lostCar, road.m_point) <= searchM &&
+        std::fabs(AngleDiff(Orient(road.m_bearingDeg, heading), heading)) <= DeadReckoning::kMaxSnapHeadingDiffDeg)
+    {
+      roads.push_back(road);
+    }
+  }
+  if (roads.empty())
+  {
+    m_lostCandidate.reset();
+    return;
+  }
+  auto const nearest = std::min_element(roads.begin(), roads.end(), [&](RoadPoint const & a, RoadPoint const & b)
+  { return Distance(*m_lostCar, a.m_point) < Distance(*m_lostCar, b.m_point); });
+  // Where another road is across the first one's line, any of them may be the car's: the one it is put on is not
+  // told by the way driven.
+  for (auto const & road : roads)
+  {
+    double const toM = Distance(nearest->m_point, road.m_point);
+    double const acrossM =
+        toM * std::sin(math::DegToRad(Bearing(nearest->m_point, road.m_point) - nearest->m_bearingDeg));
+    if (std::fabs(acrossM) > kLostSameRoadM)
+    {
+      m_lostCandidate.reset();
+      return;
+    }
+  }
+  if (!IsRoadConfirmed(*nearest, heading, m_lostCandidate, kLostRoadConfirmM))
+    return;
+  LOG(LINFO,
+      (LogHead(m_clock, "RULE", "back_on_road_lost"), "The car drives along a road again, the only one going its way",
+       std::round(Distance(*m_lostCar, nearest->m_point)), "m aside, within", std::round(searchM), "m, after",
+       std::round(m_roadLostDrivenM), "m driven without a road"));
+  PutOnRoad(nearest->m_point, Orient(nearest->m_bearingDeg, heading));
 }
 
 std::optional<double> InertialNavigator::GetRoadCandidateM() const
@@ -1452,7 +1502,10 @@ void InertialNavigator::OnMotion(double yawDeltaDeg, double dtSec, int64_t times
     {
       othersDistanceM = othersStepM = m_deadReckoning.GetSpeed() * dtSec;
       if (m_roadLost)
+      {
         m_roadLostDrivenM += othersStepM;
+        m_lostCar = Move(*m_lostCar, m_deadReckoning.GetHeading(), othersStepM * m_direction.GetDirection());
+      }
     }
   }
   MoveOtherMarks(rotatedDeg, othersDistanceM, othersStepM);
@@ -1464,6 +1517,12 @@ void InertialNavigator::OnMotion(double yawDeltaDeg, double dtSec, int64_t times
   {
     m_lastSnapMs = now;
     CheckBackOnRoad();
+  }
+  if (IsReady() && m_roadLost && m_lostCar && m_deadReckoning.GetSpeed() > kMovingSpeedMps &&
+      now - m_lastSnapMs >= kSnapIntervalMs)
+  {
+    m_lastSnapMs = now;
+    CheckRoadAfterLost();
   }
   if (IsReady() && !stopped && m_waitAhead && m_waitAhead->m_probe && m_deadReckoning.GetSpeed() > kMovingSpeedMps &&
       now - m_lastSnapMs >= kSnapIntervalMs)

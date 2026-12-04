@@ -479,6 +479,14 @@
     Если такой нет, нужен тап.
 - Быстрее 20 км/ч, 30 м вне дорог — дорога потеряна (`lost=1`). Метка стоит в последней точке на дороге,
   напоминание раз в 30 с (`kRoadLostReminderMs`), пока её не поставят тапом или не вернётся GPS.
+  - Після втрати дороги машина веде себе окремо від мітки, від точки зупинки, як та, що з'їхала з дороги
+    (`m_lostCar`, шлях за курсом і швидкістю; після очікування біля кільця вона стартує з того місця, де машина вже
+    проїхала, а не з мітки, що стояла). Щосекунди на ходу шукаються дороги її напрямку (до
+    `DeadReckoning::kMaxSnapHeadingDiffDeg`) на відстані `kLostSearchBaseM` (30 м) плюс `kLostSearchShare` (3 %)
+    шляху, проїханого без дороги, не далі `kMaxLostSearchM` (300 м): шлях без дороги дрейфує. Якщо поруч одна
+    дорога, а інших упоперек неї далі за `kLostSameRoadM` (25 м) немає, і машина їде вздовж неї `kLostRoadConfirmM`
+    (300 м) без повороту, мітка стає на неї (`RULE back_on_road_lost`). У сітці вулиць, де підходить кілька доріг,
+    мітка лишається, поки користувач не торкнеться. Тап чи GPS, як і раніше, ставлять її одразу.
   - Плашка «Дорогу втрачено» вища (10 pt/dp зверху й знизу), зліва від тексту значок прицілу, підказка «tap here to
     place it by GPS». Тап по плашці (`Engine::PlaceMarkByGps`, на мапі `Framework::PlaceNoGpsMarkByGps`) ставить
     мітку за новішим із останніх сирих GPS (`m_rawGps`) і fused (`m_rawFused`), якщо: він не старший за 5 с (`kGpsMaxAgeMs`),
@@ -1442,7 +1450,7 @@
     смужки калібрування (`nogps_log.py shake <logs>`), тож лог не росте;
   - `RULE <назва>`: правила, що рухають позначку: `road_lost`, `late_turn`, `turn_moved_to_crossing`,
     `turn_followed_roads`, `bend_confirmed`, `bend_moved`, `bend_moved_repeated` (ключ `kind=bend|gentle`), `loop`,
-    `fork_branch`, `wait_ahead`, `wait_at_roundabout`, `roundabout_exit`, `followed_apart`, `back_on_road`,
+    `fork_branch`, `wait_ahead`, `wait_at_roundabout`, `roundabout_exit`, `followed_apart`, `back_on_road`, `back_on_road_lost`,
     `mark_switched_by_way`, `far_mark_taken`, `mark_switched_road_lost`, `mark_switched_turn`,
     `mark_switched_stand_lost`, `mark_switched_by_user`;
   - `ACTION <назва>`: що відтворення виконує знову: `start`, `stop`, `ble_state` (рядок `Bluetooth = … bond lost = 0|1`, дія `L`, де прапорець — останнє поле),

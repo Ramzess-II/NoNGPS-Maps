@@ -350,6 +350,16 @@ public:
   static double constexpr kMaxManeuverSnapM = 10;
   // It is put on the road it has driven along for this distance without turning.
   static double constexpr kRoadConfirmM = 15;
+  // A car whose road is lost is followed apart from the stop point and put on a road when it has driven along one that
+  // far, and no other road going its way is across the search from it. The way driven without a road drifts, so the
+  // roads are searched as far across as the base and this share of the way driven since the loss, up to the maximum.
+  // Other roads going its way farther across from the one than the same road's carriageways are a grid: any of
+  // them may be the road the car is on.
+  static double constexpr kLostRoadConfirmM = 300;
+  static double constexpr kLostSearchBaseM = 30;
+  static double constexpr kLostSearchShare = 0.03;
+  static double constexpr kMaxLostSearchM = 300;
+  static double constexpr kLostSameRoadM = 25;
   static double constexpr kMaxRoadConfirmTurnDeg = 15;
   // A road going this much another way is another road.
   static double constexpr kMaxRoadConfirmBearingDiffDeg = 10;
@@ -611,8 +621,8 @@ private:
   // become far marks, see kMaxJumpSearchM.
   bool JumpToRoadGoingCarWay();
   // The car is shown on another mark, on a road first, or it is stopped at the last road point. |after| tells why, for
-  // the log.
-  void LoseRoad(std::string const & after);
+  // the log. |car| is where the car is when the mark has not followed it, else the mark's place.
+  void LoseRoad(std::string const & after, std::optional<ms::LatLon> const & car = std::nullopt);
   // The car has turned less than kWaitStraightDeg in the last kWaitStraightM.
   bool IsDrivingStraight() const;
   // The road has gone away from a car driving straight: the mark waits for it at |at| up to |limitM|, see
@@ -643,10 +653,14 @@ private:
   void LeaveRoundabout();
   // The car followed apart is put on the road it drives along, if there is one.
   void CheckBackOnRoad();
+  // The car whose road is lost drives along a road that is the only one going its way around its calculated place: it
+  // is put on it.
+  void CheckRoadAfterLost();
   /// \returns true if the car has driven along the road far enough to be put on it. |candidate| is that road
   /// while the car drives along it.
   struct RoadCandidate;
-  bool IsRoadConfirmed(RoadPoint const & road, double headingDeg, std::optional<RoadCandidate> & candidate);
+  bool IsRoadConfirmed(RoadPoint const & road, double headingDeg, std::optional<RoadCandidate> & candidate,
+                       double confirmM = kRoadConfirmM);
   /// \returns true if the maneuvering car has driven along the road far enough to be put on it.
   bool IsRoadConfirmed(RoadPoint const & road, double headingDeg);
   // The car is on the road: the maneuver is over.
@@ -954,6 +968,9 @@ private:
   std::optional<RoadCandidate> m_roadCandidate;
   // The road the car leaves a roundabout by, see kRoundaboutExitM.
   std::optional<RoadCandidate> m_exitCandidate;
+  // Where the car whose road is lost is by the calculation from the stop point, and the road it drives along.
+  std::optional<ms::LatLon> m_lostCar;
+  std::optional<RoadCandidate> m_lostCandidate;
   // All the car has driven, followed apart or not.
   double m_pathM = 0;
   // The car speed is not heard since the car stood, e.g. the engine was off. The car may start before it is heard
