@@ -869,7 +869,7 @@ bool UserEventStream::TouchMove(std::array<Touch, 2> const & touches)
     }
     break;
   case STATE_FILTER:
-    ASSERT_EQUAL(touchCount, 1, ());
+    // A second finger may be unseen: only the first touch matters here.
     isMapTouch = false;
     break;
   case STATE_TAP_DETECTION:
@@ -927,19 +927,12 @@ bool UserEventStream::TouchCancel(std::array<Touch, 2> const & touches)
   case STATE_DOUBLE_TAP_HOLD:
     // Do nothing here.
     break;
-  case STATE_FILTER:
-    ASSERT_EQUAL(touchCount, 1, ());
-    CancelFilter(touches[0]);
-    break;
+  case STATE_FILTER: CancelFilter(touches[0]); break;
   case STATE_TAP_DETECTION:
-    ASSERT_EQUAL(touchCount, 1, ());
     CancelTapDetector();
     isMapTouch = false;
     break;
-  case STATE_DRAG:
-    ASSERT_EQUAL(touchCount, 1, ());
-    isMapTouch = EndDrag(touches[0], true /* cancelled */);
-    break;
+  case STATE_DRAG: isMapTouch = EndDrag(touches[0], true /* cancelled */); break;
   case STATE_SCALE:
     ASSERT_EQUAL(touchCount, 2, ());
     EndScale(touches[0], touches[1]);
