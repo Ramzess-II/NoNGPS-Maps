@@ -199,6 +199,50 @@ UNIT_CLASS_TEST(VisualParamsFixture, SimpleDrag)
   test.RunTest();
 }
 
+// Two fingers can be lifted in one event: the drag ends with the first touch instead of asserting.
+UNIT_CLASS_TEST(VisualParamsFixture, DragEndsOnTwoTouchUp)
+{
+  UserEventStreamTest test(false);
+  test.AddExpectation(df::UserEventStream::TRY_FILTER);
+  test.AddExpectation(df::UserEventStream::BEGIN_TAP_DETECTOR);
+  test.AddExpectation(df::UserEventStream::CANCEL_TAP_DETECTOR);
+  test.AddExpectation(df::UserEventStream::BEGIN_DRAG);
+  test.AddExpectation(df::UserEventStream::DRAG);
+  test.AddExpectation(df::UserEventStream::END_DRAG);
+
+  m2::PointD pointer = m2::PointD::Zero();
+  test.AddUserEvent(MakeTouchEvent(pointer, df::TouchEvent::TOUCH_DOWN));
+  for (size_t i = 0; i < 3; ++i)
+  {
+    pointer += m2::PointD(100.0, 0.0);
+    test.AddUserEvent(MakeTouchEvent(pointer, df::TouchEvent::TOUCH_MOVE));
+  }
+  test.AddUserEvent(MakeTouchEvent(pointer, m2::PointD(50.0, 50.0), df::TouchEvent::TOUCH_UP));
+  test.RunTest();
+}
+
+// A drag is cancelled by a two-touch cancel event instead of asserting.
+UNIT_CLASS_TEST(VisualParamsFixture, DragEndsOnTwoTouchCancel)
+{
+  UserEventStreamTest test(false);
+  test.AddExpectation(df::UserEventStream::TRY_FILTER);
+  test.AddExpectation(df::UserEventStream::BEGIN_TAP_DETECTOR);
+  test.AddExpectation(df::UserEventStream::CANCEL_TAP_DETECTOR);
+  test.AddExpectation(df::UserEventStream::BEGIN_DRAG);
+  test.AddExpectation(df::UserEventStream::DRAG);
+  test.AddExpectation(df::UserEventStream::END_DRAG);
+
+  m2::PointD pointer = m2::PointD::Zero();
+  test.AddUserEvent(MakeTouchEvent(pointer, df::TouchEvent::TOUCH_DOWN));
+  for (size_t i = 0; i < 3; ++i)
+  {
+    pointer += m2::PointD(100.0, 0.0);
+    test.AddUserEvent(MakeTouchEvent(pointer, df::TouchEvent::TOUCH_MOVE));
+  }
+  test.AddUserEvent(MakeTouchEvent(pointer, m2::PointD(50.0, 50.0), df::TouchEvent::TOUCH_CANCEL));
+  test.RunTest();
+}
+
 UNIT_CLASS_TEST(VisualParamsFixture, SimpleScale)
 {
   size_t const moveEventCount = 5;

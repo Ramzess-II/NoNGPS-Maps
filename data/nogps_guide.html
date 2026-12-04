@@ -521,7 +521,8 @@
           <li>"+": no box is set up yet, tap it to connect or buy one.</li>
         </ul>
         <p>The "Road lost" pill appears when the car left the roads of the map. The car stops, tap the pill to place
-          it by GPS, or mark yourself on the map. If the car keeps driving along one road that fits its way for
+          it by GPS, or mark yourself on the map. Just after the app comes back, the pill waits a few seconds for a
+          new GPS fix. If the car keeps driving along one road that fits its way for
           about 300 m and no other road could be it, the mark goes back onto that road by itself.</p>
         <p>The potholes the box felt are on the map as marks: yellow below 25%, orange from 25% to 49%, red from
           50%. Tap one to see its strength and how many times it was hit.</p>
@@ -549,7 +550,7 @@
           <li>«+»: блок ще не налаштовано, торкніться, щоб підключити або купити.</li>
         </ul>
         <p>Плашка «Дорогу втрачено» з'являється, коли машина зійшла з доріг мапи. Машина спиняється: торкніться плашки,
-          щоб поставити її за GPS, або вкажіть себе на мапі. Якщо машина їде вздовж однієї дороги, що підходить за напрямком,
+          щоб поставити її за GPS, або вкажіть себе на мапі. Одразу після повернення в застосунок плашка кілька секунд чекає на новий фікс GPS. Якщо машина їде вздовж однієї дороги, що підходить за напрямком,
           приблизно 300 м і жодна інша дорога не підходить, мітка сама повертається на цю дорогу.</p>
         <p>Вибоїни, які відчув блок, є на мапі мітками: жовті до 25 %, помаранчеві від 25 % до 49 %, червоні від
           50 %. Торкніться мітки, щоб побачити силу удару й скільки разів він був.</p>
@@ -790,6 +791,10 @@
           one-time code.</p>
         <p>Two phones in one car: the first one that connected controls the box (calibration, firmware, the name of the
           car and the phones). The second only follows and takes the position from it.</p>
+        <p>A route is shared between two phones of one box: set a destination or start the navigation on one phone, and
+          the other phone sets it too and shows "Route from ...". Each phone builds the route with its own maps. If the
+          route cannot be built there (for example, a map is missing), it shows the usual message and does not start.
+          To turn it off, switch off "Share the route" on the box page of either phone.</p>
         <p>To start over with a box: on the car page of the phone that connected first, tap "Reset the box completely". The
           box forgets all its phones, the calibration and the settings, and the car is forgotten on this phone. Then
           pair the box again with the code 123456. If every phone is lost, use the recovery window (see "Connection
@@ -804,6 +809,10 @@
           новий з одноразовим кодом.</p>
         <p>Два телефони в одній машині: той, що підключився першим, керує блоком (калібрування, прошивка, назва
           машини й телефони). Другий лише слідує і бере позицію від нього.</p>
+        <p>Маршрут спільний для двох телефонів одного блока: задайте пункт призначення або почніть навігацію на одному
+          телефоні, і другий задасть його теж та покаже «Маршрут від ...». Кожен телефон будує маршрут зі своїми
+          картами. Якщо там його не можна збудувати (наприклад, бракує карти), телефон покаже звичайне повідомлення й не
+          почне. Щоб вимкнути, вимкніть «Ділитися маршрутом» на сторінці блока на будь-якому телефоні.</p>
         <p>Почати з блоком спочатку: на сторінці авто телефона, який підключився першим, торкніться «Скинути блок
           повністю». Блок забуде всі телефони, калібрування й налаштування, а авто на цьому телефоні буде забуто.
           Потім спаруйте блок знову з кодом 123456. Якщо всі телефони загублено, скористайтеся вікном відновлення

@@ -8,6 +8,11 @@ argument-hint: "<idea in a few words> | <issue number>"
 
 Input: an idea in words, or an existing issue number. Research only: don't change code in this skill.
 
+0. **Repo.** An idea that is server-only (sign-in, shared potholes, the admin portal, the API) is planned and opened in
+   `koloboid/NoNGPS-Server` (`server/`): run the `gh` commands below with `-R koloboid/NoNGPS-Server`, read its
+   `CLAUDE.md` instead of `navigation-rules.md`, and label it with its own labels. A change of its API (OpenAPI)
+   also changes the app: plan both sides, and open the app's issue in `Ramzess-II/NoNGPS-Maps`, linked from the
+   server's.
 1. **Overlap.** `gh issue list --state open --limit 50` and `gh pr list --state open`. If someone else's open issue
    or PR covers the same code or behavior, stop and show it to the user. Starting a second one wastes both people's
    time.

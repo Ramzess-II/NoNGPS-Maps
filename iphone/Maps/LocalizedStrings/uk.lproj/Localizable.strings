@@ -1322,6 +1322,9 @@
 /* Second line of the status "Road lost": a tap places the mark by GPS */
 "nogps_status_road_lost_gps_hint" = "натисніть, щоб поставити мітку за GPS";
 
+/* Second line of the status "Road lost" after a tap on it: the last GPS fix is old, the mark waits for a new one */
+"nogps_status_road_lost_gps_waiting" = "чекаємо на GPS…";
+
 /* Toast when a tap on the status "Road lost" could not place the mark by GPS: the next tap on the map does */
 "nogps_gps_mark_failed" = "GPS не може поставити мітку: торкніться дороги, де ви";
 
@@ -1709,6 +1712,15 @@
 
 /* Under the disabled switch Ignore GPS in the Box sheet: no box is heard */
 "nogps_gps_block_needs_box" = "GPS можна ігнорувати, лише коли блок підключений: інакше авто ніщо не поведе.";
+
+/* Switch on the Box page: on, a route set on one phone of the box is set on the other phone too */
+"nogps_route_share" = "Ділитися маршрутом";
+
+/* Under the switch Share the route on the Box page */
+"nogps_route_share_hint" = "Пункт призначення, заданий або запущений на одному телефоні цього блоку, задається і на іншому. Якщо вимкнути, цей телефон не надсилає і не приймає маршрути.";
+
+/* Toast when the other phone of the box has set a route: its name */
+"nogps_route_from" = "Маршрут від «%1$@»";
 
 /* At the top of the page of a car in the Box sheet */
 "nogps_cars_text" = "Кожен блок — це одне авто зі своїм калібруванням і місцем паркування.";

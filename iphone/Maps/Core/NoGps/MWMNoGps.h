@@ -1,6 +1,8 @@
 #import <CoreLocation/CoreLocation.h>
 #import <Foundation/Foundation.h>
 
+@class MWMRoutePoint;
+
 NS_ASSUME_NONNULL_BEGIN
 
 // The orders of the enums are the same as in the core (libs/map/nogps).
@@ -197,6 +199,8 @@ typedef NS_ENUM(NSInteger, MWMNoGpsEvent) {
   MWMNoGpsEventBoxReset,
   /// The box has not reset itself: MWMNoGpsStatus.boxResetError tells why.
   MWMNoGpsEventBoxResetFailed,
+  /// The tap on the road lost panel waited for a GPS fix, which can't place the mark: the next tap on the map does.
+  MWMNoGpsEventGpsMarkFailed,
 } NS_SWIFT_NAME(NoGpsEvent);
 
 /// The kinds of the runs from a standing start.
@@ -214,6 +218,15 @@ typedef NS_ENUM(NSInteger, MWMNoGpsSpeedMilestone) {
   MWMNoGpsSpeedMilestoneOutOfTown,
   MWMNoGpsSpeedMilestoneFull,
 } NS_SWIFT_NAME(NoGpsSpeedMilestone);
+
+/// What the route is as it is shared with the other phone on the box.
+typedef NS_ENUM(NSInteger, MWMNoGpsRouteMode) {
+  /// There is no route.
+  MWMNoGpsRouteModeEnded,
+  /// The route is built or being planned.
+  MWMNoGpsRouteModePlanned,
+  MWMNoGpsRouteModeNavigating,
+} NS_SWIFT_NAME(NoGpsRouteMode);
 
 /// Posted on the main queue, the MWMNoGpsEvent is in the userInfo by MWMNoGpsEventKey.
 extern NSNotificationName const MWMNoGpsEventNotification NS_SWIFT_NAME(NoGps.eventNotification);
@@ -307,6 +320,8 @@ NS_SWIFT_NAME(NoGpsStatus)
 @property(nonatomic, readonly) BOOL manualMode;
 // The next tap on the map shows where the car is: the button for it is pressed.
 @property(nonatomic, readonly) BOOL markByTap;
+// The road lost panel is tapped and the mark waits for a new GPS fix.
+@property(nonatomic, readonly) BOOL gpsMarkWaiting;
 // Since the user has set the position in the manual mode.
 @property(nonatomic, readonly) NSTimeInterval manualAge;
 @property(nonatomic, readonly) BOOL gpsSpoofed;
@@ -445,7 +460,8 @@ NS_SWIFT_NAME(NoGps)
 /// The next single tap on the map shows where the car is, the core handles it. Pass NO to take it back.
 + (void)setMarkByTap:(BOOL)armed;
 /// The mark goes by the last GPS fix near the car, see nogps::Engine::PlaceMarkByGps().
-/// @return NO if GPS can't place it: the caller tells the user and arms the tap with setMarkByTap:.
+/// @return NO if GPS can't place it: the caller tells the user and arms the tap with setMarkByTap:. YES also when it
+/// waits for a new fix, MWMNoGpsStatus.gpsMarkWaiting, and MWMNoGpsEventGpsMarkFailed tells when that fails.
 + (BOOL)placeMarkByGps;
 /// The car is at the point: the mark goes to the nearest road, the map follows the car.
 /// @return NO if there is no road near, MWMNoGpsEventMarkNoRoad is posted then.
@@ -508,6 +524,17 @@ NS_SWIFT_NAME(NoGps)
 + (void)startAddPhone;
 /// The code is not shown any more.
 + (void)endAddPhone;
+
+/// The user has changed the route on this phone: the other phone on the box gets it, see nogps::PeerRouteState.
+/// `router`: routing::RouterType as a number. `points`: the start if `startPoint`, otherwise the start is the position
+/// of the phone that gets the route; then the stops in their order and the finish last. None for an ended route.
++ (void)shareRouteWithMode:(MWMNoGpsRouteMode)mode
+                    router:(NSInteger)router
+                startPoint:(BOOL)startPoint
+                    points:(NSArray<MWMRoutePoint *> *)points;
+/// The switch "Share the route", on by default. Off, this phone neither sends nor takes routes.
++ (BOOL)isRouteShared;
++ (void)setRouteShared:(BOOL)shared;
 
 /// The bytes of the ESP32 sensor box and the state of the connection to it.
 + (void)onEsp32BleBytes:(NSData *)data;

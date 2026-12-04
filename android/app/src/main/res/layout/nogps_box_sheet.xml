@@ -726,6 +726,28 @@
         android:id="@+id/box_item_imu"
         layout="@layout/nogps_box_section" />
     </LinearLayout>
+
+    <!-- The route of this phone and of the other one on the box. -->
+    <View
+      android:layout_width="match_parent"
+      android:layout_height="@dimen/divider_height"
+      android:layout_marginTop="4dp"
+      android:background="?dividerHorizontal" />
+    <androidx.appcompat.widget.SwitchCompat
+      android:id="@+id/box_share_route"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:minHeight="56dp"
+      android:text="@string/nogps_route_share"
+      android:textSize="16sp" />
+    <TextView
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginHorizontal="4dp"
+      android:layout_marginTop="6dp"
+      android:text="@string/nogps_route_share_hint"
+      android:textColor="?android:textColorSecondary"
+      android:textSize="14sp" />
   </LinearLayout>
 
   <LinearLayout

@@ -16,23 +16,27 @@ const A = args || {}
 const WS = A.ws
 const APP = `${WS}/app`
 const FW = `${WS}/firmware`
+const SRV = `${WS}/server`
 const DRY = !!A.dry
 const COUNT = A.count ?? 4
 const SLOTS = 4
 const MIN_FREE_GB = 15
 const APP_REPO = 'Ramzess-II/NoNGPS-Maps'
 const FW_REPO = 'Ramzess-II/ELMandIMU'
+const SRV_REPO = 'koloboid/NoNGPS-Server'
 const MAPS = A.maps || ''
 const SETTINGS = A.settings || ''
 const REPLAY = !!(MAPS && SETTINGS)
 const LOGS = `${APP}/trip-logs`
 const queue = [...(A.queue || [])]
-if (!WS) throw new Error('args.ws is required: the folder that holds app/ and firmware/')
+if (!WS) throw new Error('args.ws is required: the folder that holds app/, firmware/ and server/')
 
 const ENV = `NonGPS Maps workspace: ${WS}. App repo ${APP_REPO}, main checkout ${APP}. Firmware repo ${FW_REPO} \
 (ESP-IDF 5.5, C) in ${FW}; both of us have write access there: a firmware branch is pushed to origin and the PR \
-goes from it, labels work, and an issue either of us opened can be closed.
-Don't change the main checkouts ${APP} and ${FW}: other sessions work in them. The shell's working directory can \
+goes from it, labels work, and an issue either of us opened can be closed. Server repo ${SRV_REPO} (private, \
+TypeScript, Fastify + PostgreSQL/PostGIS, default branch main, its rules in ${SRV}/CLAUDE.md) in ${SRV}; both of us \
+have write access there too, and its OpenAPI document is a shared interface with the app.
+Don't change the main checkouts ${APP}, ${FW} and ${SRV}: other sessions work in them. The shell's working directory can \
 reset between commands: use absolute paths, git -C <path>, or "cd <path> && ..." in each command.
 You are one of up to ${SLOTS} parallel agents of the issue roller (/nogps-roll). Nobody answers questions during the \
 run: never wait for a confirmation, decide or postpone. Write English only on GitHub. Other agents run git in the \
@@ -40,13 +44,15 @@ same repos: a git command that fails on a lock (index.lock, "cannot lock ref") i
 
 const POSTPONE = `To postpone: comment on the issue with a body that starts with "**Roller: postponed.**" and says \
 what is missing and what a person has to do or decide; if a WIP branch was pushed, name it. In ${APP_REPO} also add \
-the label: gh issue edit <n> -R ${APP_REPO} --add-label postponed. In ${FW_REPO} the comment is the mark.`
+the label: gh issue edit <n> -R ${APP_REPO} --add-label postponed. In ${FW_REPO} and ${SRV_REPO} the comment is the mark.`
 
 const WORKTREES = `App worktree: git -C ${APP} fetch -q origin && ${APP}/tools/unix/nogps_worktree.sh add <name>; it \
 prints the path (${WS}/worktrees/<name>), the branch is feature/<name>. Firmware worktree: git -C ${FW} fetch -q \
 origin && git -C ${FW} worktree add --no-track -b feature/<name> ${WS}/worktrees/fw-<name> origin/main. Remove: \
 ${APP}/tools/unix/nogps_worktree.sh remove <path> (it refuses uncommitted changes: commit or drop them first), and \
-git -C ${FW} worktree remove <path> for firmware.`
+git -C ${FW} worktree remove <path> for firmware. Server worktree: git -C ${SRV} fetch -q origin && git -C ${SRV} \
+worktree add --no-track -b feature/<name> ${WS}/worktrees/srv-<name> origin/main, then npm ci in it; remove it with \
+git -C ${SRV} worktree remove <path>.`
 
 // Replay on macOS: the skill passes args.maps and args.settings only when this machine has them.
 const REPLAY_RULES = REPLAY
@@ -65,6 +71,9 @@ so its PR says "Not replayed".`
 
 const ref = (it) => `${it.repo}#${it.number}`
 const isFw = (it) => it.repo === FW_REPO
+const isSrv = (it) => it.repo === SRV_REPO
+const repoDirOf = (it) => (isFw(it) ? FW : isSrv(it) ? SRV : APP)
+const baseOf = (it) => (isFw(it) || isSrv(it) ? 'origin/main' : 'origin/master')
 
 const TRIAGE_SCHEMA = {
   type: 'object',
@@ -75,6 +84,7 @@ const TRIAGE_SCHEMA = {
     name: { type: 'string', description: 'kebab-case branch name for feature/<name>, when implement' },
     app: { type: 'boolean', description: 'the change touches the app repo' },
     firmware: { type: 'boolean', description: 'the change touches the firmware repo' },
+    server: { type: 'boolean', description: 'the change touches the server repo' },
     ios: { type: 'boolean', description: 'the change touches iphone/ or xcode/' },
     freeGb: { type: 'number', description: 'free GB on the disk of the workspace, from df -g' },
   },
@@ -86,7 +96,7 @@ const WORKTREE_LIST = {
   items: {
     type: 'object',
     properties: {
-      repo: { type: 'string', enum: [APP_REPO, FW_REPO] },
+      repo: { type: 'string', enum: [APP_REPO, FW_REPO, SRV_REPO] },
       path: { type: 'string' },
       branch: { type: 'string' },
     },
@@ -144,8 +154,8 @@ const PUBLISH_SCHEMA = {
 const DISK_SCHEMA = { type: 'object', properties: { freeGb: { type: 'number' } }, required: ['freeGb'] }
 
 function triagePrompt(it) {
-  const repoDir = isFw(it) ? FW : APP
-  const base = isFw(it) ? 'origin/main' : 'origin/master'
+  const repoDir = repoDirOf(it)
+  const base = baseOf(it)
   return `${ENV}
 
 Triage ${ref(it)} "${it.title}" (opened ${it.createdAt}) for the issue roller.
@@ -165,10 +175,10 @@ ${it.number} -R ${it.repo} --reason completed, or --reason "not planned" when a 
 5. "postponed" when it only looks outdated (the code moved, its plan names things that changed) and nothing \
 clearly covers it; when only a drive, a phone, a flashed box or a trip replay can show what to change or that the \
 change works; when it needs a decision of a person or the expected behavior is unclear; or when the work is outside \
-both repos (e.g. the web site). A core change that unit tests can show is not postponed for a missing replay. ${REPLAY_RULES} \
+the three repos (e.g. the web site). A core change that unit tests can show is not postponed for a missing replay. ${REPLAY_RULES} \
 ${POSTPONE}
 6. Otherwise "implement". Give a short kebab-case name for the branch feature/<name> that no branch (git -C ${APP} \
-branch -a, git -C ${FW} branch -a) or ${WS}/worktrees/<name> uses yet. Say which repos it touches, and whether it \
+branch -a, git -C ${FW} branch -a, git -C ${SRV} branch -a) or ${WS}/worktrees/<name> uses yet. Say which repos it touches (a change of the server's API, the OpenAPI document, touches the app too), and whether it \
 touches iOS: iphone/ or xcode/, which includes a behavior both apps show, a change of a bridge, and a new file in \
 libs/map/nogps (it goes into the Xcode project).
 Always run df -g ${WS} and report the free GB (the "Avail" column).`
@@ -180,16 +190,21 @@ function implementPrompt(it, t) {
 Implement ${ref(it)} "${it.title}" for the issue roller, up to commits ready for review.
 Triage notes: ${JSON.stringify(t)}
 
-- Worktrees: name ${t.name}. ${WORKTREES} A change of the box protocol changes both repos: make both worktrees.
+- Worktrees: name ${t.name}. ${WORKTREES} A change of the box protocol changes both the app and the firmware: make both worktrees. A change of the server's API \
+(OpenAPI) changes the server and the app in step: make both, and link the two PRs.
 - Follow .claude/rules/nogps-workflow.md and steps 1-4 of .claude/skills/nogps-pr/SKILL.md (read it in the \
 worktree): scope, verification, living docs in a separate [docs] commit, both platforms, follow-up issues for \
 everything left. Build in <worktree>/build-${t.name}. Core tests: cmake --preset debug -B build-${t.name} \
 -DSKIP_QT_GUI=ON, then just test "NoGps_.*" build-${t.name}. Run each build and test command (cmake --build, just \
 test, ctest, ./gradlew, xcodebuild, idf.py) as tools/unix/nogps_quiet.sh <command> from the app worktree root (../tools/... \
-in android/; in a firmware worktree use ${APP}/tools/unix/nogps_quiet.sh, or run bare while that file is missing): it prints the tail, or on failure the error lines and the tail, and names the file with the full output. \
+in android/; in a firmware or server worktree use ${APP}/tools/unix/nogps_quiet.sh, or run bare while that file is missing): it prints the tail, or on failure the error lines and the tail, and names the file with the full output. \
 iOS: build with -derivedDataPath \
 <worktree>/build-${t.name}-ios, so removing the worktree frees it. Firmware: build it with ESP-IDF the way \
-${FW}/README.md says (". ~/esp/esp-idf/export.sh" on the Mac); build unsigned when the signing key is missing.
+${FW}/README.md says (". ~/esp/esp-idf/export.sh" on the Mac); build unsigned when the signing key is missing. Server: \
+read ${SRV}/CLAUDE.md first; in its worktree run npm ci, then ${APP}/tools/unix/nogps_quiet.sh npm run format:check, \
+npm run lint, npm run typecheck and npm test, the checks of its CI (the tests start PostGIS through testcontainers, so \
+Docker must run: postpone when it doesn't and the change needs the tests). Its commits are \
+"[area] Summary" with git commit -s, areas auth, holes, admin, db, api, deploy, ci, docs, repo.
 - Commits: the "Commit messages" format of CLAUDE.md, git commit -s. Run the formatters and checks CI gates for \
 the files you changed (clang-format 23: uvx --from clang-format==23.1.3 clang-format -i <files>; swiftformat; \
 ktlint).
@@ -206,13 +221,13 @@ Report the worktrees with their branches, and the PR text parts: title, why, wha
 }
 
 function reviewPrompt(it, impl) {
-  const trees = impl.worktrees.map((w) => `${w.path} (${w.repo}, diff against ${w.repo === FW_REPO ? 'origin/main' : 'origin/master'})`)
+  const trees = impl.worktrees.map((w) => `${w.path} (${w.repo}, diff against ${w.repo === APP_REPO ? 'origin/master' : 'origin/main'})`)
   return `${ENV}
 
 Review the change for ${ref(it)} "${it.title}" in ${trees.join(' and ')}: git -C <path> diff <base>...HEAD. You \
 didn't write it. Read the issue (gh issue view ${it.number} -R ${it.repo} --comments) and the code around the diff.
 Look for correctness bugs only: wrong behavior, missed corner cases, a behavior both apps show changed on one \
-platform only, a shared interface changed in one bridge only, tests that don't test the change, living docs \
+platform only, a shared interface changed in one bridge only (the server's OpenAPI document changed with no change or issue for the app), tests that don't test the change, living docs \
 (docs/nogps/navigation-rules.md, esp32-firmware-spec.md) that no longer match the code, generated files edited by \
 hand. Give each finding a file, a line and a concrete failing scenario. Leave out style preferences and defensive \
 code for cases that can't happen. Change nothing: no edits, commits or GitHub writes.`
@@ -230,7 +245,9 @@ and run the tests of the report again. Up to 3 attempts when they fail, then pos
 resolution isn't clear, postpone.
 3. Push: git -C <worktree> push -u origin <branch>.
 4. PR, without asking: gh pr create -R ${APP_REPO} --base master --head <branch> --label roller --title "<title>" \
---body-file -. Firmware: gh pr create -R ${FW_REPO} --base main --head <branch> (no label there). The body \
+--body-file -. Firmware: gh pr create -R ${FW_REPO} --base main --head <branch> (no label there). Server: gh pr create -R \
+${SRV_REPO} --base main --head <branch> (no label there; its CI has no other-platform check, but keep the \
+**Other platform** line, and say there whether the app needs a change for an API change). The body \
 is bold-label paragraphs, no ## headings (CI's other-platform check reads only a "**Other platform**" line): \
 "Fixes ${it.repo === APP_REPO ? '#' + it.number : ref(it)}", **Why**:, **What**:, **Tested**:, **Other platform**:, \
 then "Opened by the issue roller (/nogps-roll). Written with Claude Code." and the model name. With PRs in both \
@@ -280,7 +297,7 @@ async function freeDisk(it) {
 }
 
 async function implement(it, t) {
-  const tag = `${isFw(it) ? 'fw' : ''}#${it.number}`
+  const tag = `${isFw(it) ? 'fw' : isSrv(it) ? 'srv' : ''}#${it.number}`
   const impl = await agent(implementPrompt(it, t), { label: `implement:${tag}`, phase: 'Implement', schema: IMPL_SCHEMA })
   if (!impl) return record(it, 'failed', 'the implementing agent stopped; check its worktree')
   if (impl.status !== 'ready') return record(it, 'postponed', impl.reason)

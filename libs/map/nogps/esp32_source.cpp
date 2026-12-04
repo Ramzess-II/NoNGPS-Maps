@@ -1019,6 +1019,15 @@ void Esp32Source::OnEvent(esp32::Event const & event)
     return;
   if (m_loggedEvents.size() > kMaxLoggedEvents)
     m_loggedEvents.erase(m_loggedEvents.begin());
+  if (!m_droveWithoutPhoneTold &&
+      (event.m_code == "PHONE_LOST" || event.m_code == "PHONE_CONNECTED" || event.m_code == "OBD_NO_SPEED" ||
+       event.m_code == "BOOT" || event.m_code == "WIFI_ON"))
+  {
+    m_driveEvents.emplace(event.m_number, event);
+    if (m_driveEvents.size() > kMaxLoggedEvents)
+      m_driveEvents.erase(m_driveEvents.begin());
+  }
+  TellDroveWithoutPhone();
   // The errors of the box are logged to find later why the speed or the gyroscope was lost.
   if (event.m_level == "I")
     LOG(LINFO, (LogHead(m_clock, "EVENT", "box_event"), "Box event #", event.m_number, "at", event.m_timeMs,
@@ -1074,6 +1083,55 @@ void Esp32Source::OnEvent(esp32::Event const & event)
     RequestLostEvents(lastNumber + 1);
 }
 
+void Esp32Source::TellDroveWithoutPhone()
+{
+  if (m_droveWithoutPhoneTold || !DroveWithoutPhone())
+    return;
+  m_droveWithoutPhoneTold = true;
+  LOG(LINFO, (LogHead(m_clock, "EVENT", "drove_without_phone"), "The box saw the car drive without a phone"));
+  m_listener.OnBoxDroveWithoutPhone();
+}
+
+bool Esp32Source::DroveWithoutPhone() const
+{
+  // The journal is still coming: the box has told its last event and the ones before it are not all here yet.
+  if (m_boxLastEvent < 0 || m_loggedEvents.empty() || *m_loggedEvents.rbegin() < m_boxLastEvent ||
+      static_cast<int64_t>(m_loggedEvents.size()) != *m_loggedEvents.rbegin() - *m_loggedEvents.begin() + 1)
+    return false;
+  int phones = 0;
+  bool drove = false;
+  int connectsSince = 0;
+  std::optional<int64_t> lostMs;
+  for (auto const & entry : m_driveEvents)
+  {
+    auto const & event = entry.second;
+    if (event.m_code == "PHONE_CONNECTED")
+    {
+      ++phones;
+      lostMs.reset();
+      // The first connection after the drive is this phone, which asks for the journal. Another one has seen the car,
+      // and the place was kept from then.
+      if (drove)
+        ++connectsSince;
+    }
+    else if (event.m_code == "PHONE_LOST")
+    {
+      phones = std::max(0, phones - 1);
+      if (phones == 0 && !lostMs)
+        lostMs = event.m_timeMs;
+    }
+    // The time of the box starts again, or the car stands and starts again with the radio.
+    else if (event.m_code == "BOOT" || event.m_code == "WIFI_ON")
+    {
+      phones = 0;
+      lostMs.reset();
+    }
+    else if (lostMs && event.m_timeMs - *lostMs >= kDroveWithoutPhoneMs)
+      drove = true;
+  }
+  return drove && connectsSince <= 1;
+}
+
 void Esp32Source::RequestLostEvents(int64_t fromNumber)
 {
   // The events were lost or came before the connection, the journal of the box has them.
@@ -1088,6 +1146,9 @@ void Esp32Source::ForgetJournal()
 {
   // The journal is asked from its start again.
   m_loggedEvents.clear();
+  m_driveEvents.clear();
+  m_droveWithoutPhoneTold = false;
+  m_boxLastEvent = -1;
   m_poweredOn = false;
 }
 
@@ -1101,6 +1162,8 @@ void Esp32Source::OnLastEventNumber(int64_t lastNumber)
   int64_t const loggedNumber = m_loggedEvents.empty() ? -1 : *m_loggedEvents.rbegin();
   if (lastNumber > loggedNumber)
     RequestLostEvents(loggedNumber + 1);
+  m_boxLastEvent = lastNumber;
+  TellDroveWithoutPhone();
 }
 
 void Esp32Source::OnReply(esp32::Reply const & reply)

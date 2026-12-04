@@ -1002,6 +1002,8 @@
     <string name="nogps_status_road_lost">Дорогу втрачено</string>
     <!-- Second line of the status "Road lost": a tap places the mark by GPS -->
     <string name="nogps_status_road_lost_gps_hint">натисніть, щоб поставити мітку за GPS</string>
+    <!-- Second line of the status "Road lost" after a tap on it: the last GPS fix is old, the mark waits for a new one -->
+    <string name="nogps_status_road_lost_gps_waiting">чекаємо на GPS…</string>
     <!-- Toast when a tap on the status "Road lost" could not place the mark by GPS: the next tap on the map does -->
     <string name="nogps_gps_mark_failed">GPS не може поставити мітку: торкніться дороги, де ви</string>
     <!-- State of the sensor box, shown after its name: "Box: ESP32 · searching by Bluetooth" -->
@@ -1284,6 +1286,12 @@
     <string name="nogps_gps_block_hint">Авто ведуть блок і ваші мітки. Для місць, де GPS підмінений, а застосунок цього не бачить.</string>
     <!-- Under the disabled switch Ignore GPS in the Box sheet: no box is heard -->
     <string name="nogps_gps_block_needs_box">GPS можна ігнорувати, лише коли блок підключений: інакше авто ніщо не поведе.</string>
+    <!-- Switch on the Box page: on, a route set on one phone of the box is set on the other phone too -->
+    <string name="nogps_route_share">Ділитися маршрутом</string>
+    <!-- Under the switch Share the route on the Box page -->
+    <string name="nogps_route_share_hint">Пункт призначення, заданий або запущений на одному телефоні цього блоку, задається і на іншому. Якщо вимкнути, цей телефон не надсилає і не приймає маршрути.</string>
+    <!-- Toast when the other phone of the box has set a route: its name -->
+    <string name="nogps_route_from">Маршрут від «%1$s»</string>
     <!-- At the top of the page of a car in the Box sheet -->
     <string name="nogps_cars_text">Кожен блок — це одне авто зі своїм калібруванням і місцем паркування.</string>
     <!-- On the Add a car page while the box of the new car is searched -->

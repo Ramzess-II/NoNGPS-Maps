@@ -110,6 +110,7 @@ import app.organicmaps.sdk.location.LocationListener;
 import app.organicmaps.sdk.location.LocationState;
 import app.organicmaps.sdk.location.LocationUtils;
 import app.organicmaps.sdk.location.NoGps;
+import app.organicmaps.sdk.location.PeerRouteState;
 import app.organicmaps.sdk.location.SensorListener;
 import app.organicmaps.sdk.location.TrackRecorder;
 import app.organicmaps.sdk.maplayer.isolines.IsolinesState;
@@ -310,6 +311,12 @@ public class MwmActivity extends BaseMwmFragmentActivity
   @NonNull
   private DisplayManager mDisplayManager;
   private final LocationHelper.NoGpsListener mNoGpsListener = this::onNoGpsEvent;
+  // The other phone on the box has set a route: its name is shown, the route itself is taken by RoutingController.
+  private final LocationHelper.PeerRouteListener mPeerRouteListener = (state, senderName) ->
+  {
+    if (state.mMode != PeerRouteState.Mode.ENDED)
+      Toast.makeText(this, getString(R.string.nogps_route_from, senderName), Toast.LENGTH_LONG).show();
+  };
 
   private boolean mRemoveDisplayListener = true;
   private static int mLastUiMode = Configuration.UI_MODE_TYPE_UNDEFINED;
@@ -1110,6 +1117,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
       case BOX_REFUSED -> onBoxRefused();
       case BOX_RESET -> onBoxReset();
       case BOX_RESET_FAILED -> R.string.nogps_box_reset_failed;
+      case GPS_MARK_FAILED -> R.string.nogps_gps_mark_failed;
       // The buttons show the mode, they are updated every second.
       case MANUAL_MODE_CHANGED -> 0;
       case GPS_BACK -> R.string.nogps_gps_back_auto;
@@ -1505,6 +1513,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
     LocationState.nativeSetListener(this);
     MwmApplication.from(this).getLocationHelper().addListener(this);
     MwmApplication.from(this).getLocationHelper().addNoGpsListener(mNoGpsListener);
+    MwmApplication.from(this).getLocationHelper().addPeerRouteListener(mPeerRouteListener);
     Utils.keepScreenOn(Config.isKeepScreenOnEnabled() || RoutingController.get().isNavigating(), getWindow());
   }
 
@@ -1517,6 +1526,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
     BookmarkManager.INSTANCE.removeLoadingListener(this);
     MwmApplication.from(this).getLocationHelper().removeListener(this);
     MwmApplication.from(this).getLocationHelper().removeNoGpsListener(mNoGpsListener);
+    MwmApplication.from(this).getLocationHelper().removePeerRouteListener(mPeerRouteListener);
     if (mDisplayManager.isDeviceDisplayUsed() && !RoutingController.get().isNavigating())
       LocationState.nativeRemoveListener();
     // Attached unconditionally in onStart()
