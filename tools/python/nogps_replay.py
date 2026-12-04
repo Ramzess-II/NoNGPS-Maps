@@ -128,6 +128,7 @@ DATA_MS_RE = re.compile(r'^([A-Z][A-Z_\d]*) ms=\d+ ')
 SLICE_MS = 200
 # A break of the box data longer than this is another trip.
 MAX_STAND_FILL_MS = 600_000
+SHORT_FILL_MS = 10_000
 # A standing car is written once in this time, Engine::kTripLogStandIntervalMs, with a margin.
 STAND_TRIP_MS = 35_000
 # The car standing before the first data of the box is driven again for this long at most.
@@ -726,15 +727,21 @@ def build_input(args, src):
                                                              flags_at(t), accel_field(t))))
         elif gap > SLICE_MS / 2:
             # Nothing is written about the box while the car stands. A second of a driving car is lost from the
-            # log now and then: the car has driven on with the speed of the trip line of that second, and has
-            # rotated as much as the total rotation tells.
+            # log now and then, on iOS for 20 s on a straight road: the car has driven on with the speed of the trip
+            # line of that second, and has rotated as much as the total rotation tells.
             count = max(1, round(gap / SLICE_MS))
-            moves = gap <= 10_000 and any(speed_at(previous + gap * (i + 1) / count) > 0 for i in range(count))
-            for i in range(count):
-                t = previous + gap * (i + 1) / count
+            times = [previous + gap * (i + 1) / count for i in range(count)]
+            speeds = [speed_at(t) for t in times]
+            driving = sum(v > 0 for v in speeds)
+            # A longer gap is the car driving only when most of its seconds say so: a stray second of 1 km/h at
+            # the edge of a stop is not.
+            short = gap <= SHORT_FILL_MS
+            if driving == 0 or (not short and 2 * driving <= count):
+                speeds = [0] * count
+            for t, v in zip(times, speeds):
+                turn = round(between * 1000 / (count if short else driving)) if short and driving or v > 0 else 0
                 records.append((t, 5, 'B %d %d %d %d %s %s' % (
-                    round(t), round(gap / count), round(between * 1000 / count) if moves else 0,
-                    speed_at(t) if moves else 0, flags_at(t), accel_field(t))))
+                    round(t), round(gap / count), turn, v, flags_at(t), accel_field(t))))
         records.append((at, 5, 'B %d %d %d %d %s %s' % (round(at), round(duration), round(delta * 1000), speed,
                                                         flags_at(at), accel_field(at))))
         previous = at

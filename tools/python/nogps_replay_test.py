@@ -159,6 +159,21 @@ class ReplayInputTest(unittest.TestCase):
         with open(args.output) as f:
             self.assertEqual([r for r in f.read().splitlines() if r[0] in 'NF'], [])
 
+    def test_a_gap_of_the_box_over_10_s_is_driven_at_the_speed_of_the_trip_lines(self):
+        # Box data at 3 s and 4 s, then none until 24 s, while the TRIP lines say 36 km/h.
+        lines = make_log()[:6]
+        for second in range(3, 26):
+            if second in (3, 4, 24, 25):
+                lines += box_data(second)
+            lines.append(trip(second))
+        lines.append(line('18:00:26.000', 'Stop', 'ACTION stop ms=@ Stop'))
+        text, db = self.inputs(lines)
+        self.assertEqual(db, text)
+        filled = [r.split() for r in text if r.startswith('B ') and at('18:00:04.500') < int(r.split()[1]) <
+                  at('18:00:23.100')]
+        self.assertGreaterEqual(len(filled), 90)
+        self.assertTrue(all(r[4] == '36' for r in filled), filled)
+
     def test_a_file_that_goes_on_has_no_start_of_the_application(self):
         lines = [l for l in make_log() if 'initNativePlatform' not in l]
         text, db = self.inputs(lines)
