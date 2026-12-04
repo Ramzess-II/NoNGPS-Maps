@@ -18,7 +18,7 @@ namespace nogps
 //   D <MM-DD> [fresh]             the date for the stamps of the output; "fresh" drives the trip as the first one:
 //                                 the speed scale and tables are not taken from the settings
 //   S <ms> <0|1|2>                the navigation is stopped, started, or the application is started anew
-//   C <ms> <lat> <lon> <bearing or -> <manual 0|1> <age ms>
+//   C <ms> <lat> <lon> <bearing or -> <manual 0|1> <age ms> [<way m> <accuracy m>]
 //                                 where the application kept the car when it was started anew: the next start shows
 //                                 the car there, unless the trip driven again has kept a car of its own by then
 //   J <ms>                        the time jumps on: nothing has happened meanwhile
