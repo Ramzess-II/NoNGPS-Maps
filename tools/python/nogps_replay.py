@@ -130,6 +130,8 @@ SLICE_MS = 200
 # A break of the box data longer than this is another trip.
 MAX_STAND_FILL_MS = 600_000
 SHORT_FILL_MS = 10_000
+# A run of driving in a longer gap is written only when it lasts this long.
+MIN_DRIVE_RUN_MS = 5000
 # A standing car is written once in this time, Engine::kTripLogStandIntervalMs, with a margin.
 STAND_TRIP_MS = 35_000
 # The car standing before the first data of the box is driven again for this long at most.
@@ -741,12 +743,19 @@ def build_input(args, src):
             count = max(1, round(gap / SLICE_MS))
             times = [previous + gap * (i + 1) / count for i in range(count)]
             speeds = [speed_at(t) for t in times]
-            driving = sum(v > 0 for v in speeds)
-            # A longer gap is the car driving only when most of its seconds say so: a stray second of 1 km/h at
-            # the edge of a stop is not.
             short = gap <= SHORT_FILL_MS
-            if driving == 0 or (not short and 2 * driving <= count):
-                speeds = [0] * count
+            if not short:
+                # A longer gap drives only the runs of seconds that are driving for long enough: a stray second of
+                # 1 km/h at the edge of a stop is not, a drive before or after a stop is.
+                k = 0
+                while k < count:
+                    end_run = k
+                    while end_run < count and (speeds[end_run] > 0) == (speeds[k] > 0):
+                        end_run += 1
+                    if speeds[k] > 0 and (end_run - k) * gap / count < MIN_DRIVE_RUN_MS:
+                        speeds[k:end_run] = [0] * (end_run - k)
+                    k = end_run
+            driving = sum(v > 0 for v in speeds)
             for t, v in zip(times, speeds):
                 turn = round(between * 1000 / (count if short else driving)) if short and driving or v > 0 else 0
                 records.append((t, 5, 'B %d %d %d %d %s %s' % (
