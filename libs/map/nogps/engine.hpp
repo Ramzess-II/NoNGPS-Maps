@@ -228,6 +228,9 @@ public:
   static double constexpr kGpsMarkMaxAccuracyM = 300;
   static double constexpr kGpsMarkMaxSnapM = 100;
   static double constexpr kGpsMarkMarginM = 50;
+  // The place restored at the start is this rough when the box has seen the car drive without a phone: how far it
+  // went is not known, the recorded starts were 0.6 to 9.7 km off.
+  static double constexpr kDroveWithoutPhoneAccuracyM = 1000;
   // A road going another way is a crossing road: the car is on it, but it does not drive along it.
   static double constexpr kMaxRoadBearingDiffDeg = 45;
   // A point of the route closer than this to a road is on it, and goes along it within the angle.
@@ -539,6 +542,7 @@ private:
   /// The link to the box is made or has ended: one made after kTripFileLinkGapMs without it starts a trip.
   void OnBoxLink(bool linked);
   void OnSprint(SprintTimer::Result const & result) override;
+  void OnBoxDroveWithoutPhone() override;
   void OnPeerPlace(PeerPlace const & place) override;
   void OnPeerRoute(PeerRouteState const & state, std::string const & senderName) override;
   bool IsPeerRouteShared() const override { return IsRouteShared(); }
