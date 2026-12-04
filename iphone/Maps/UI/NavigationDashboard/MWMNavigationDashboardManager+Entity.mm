@@ -278,7 +278,7 @@ NSTextAttachment * walkAttachment(UIFont * font)
 {
   if ([MWMRouter isRouteFinished])
   {
-    [MWMRouter stopRouting];
+    [MWMRouter finishRouting];
     AudioServicesPlaySystemSound(kSystemSoundID_Vibrate);
     return;
   }

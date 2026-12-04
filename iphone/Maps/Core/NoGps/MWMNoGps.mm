@@ -1,5 +1,7 @@
 #import "MWMNoGps.h"
 #import "MWMLocationManager.h"
+#import "MWMRoutePoint.h"
+#import "MWMRouter.h"
 #import "SwiftBridge.h"
 
 #import <CoreApi/AppInfo.h>
@@ -43,6 +45,25 @@ public:
   void Esp32BleSendFirmware(std::string const & piece) override { [m_esp32 sendFirmware:ToData(piece)]; }
   void Esp32BleClose() override { [m_esp32 close]; }
   std::string GetPhoneName() override { return AppInfo.sharedInfo.deviceModel.UTF8String; }
+
+  void OnPeerRoute(nogps::PeerRouteState const & state, std::string const & senderName) override
+  {
+    NSMutableArray<MWMRoutePoint *> * points = [NSMutableArray arrayWithCapacity:state.m_points.size()];
+    for (auto const & point : state.m_points)
+    {
+      m2::PointD const mercatorPoint = mercator::FromLatLon(point.m_position);
+      [points addObject:[[MWMRoutePoint alloc] initWithCGPoint:CGPointMake(mercatorPoint.x, mercatorPoint.y)
+                                                         title:@(point.m_name.c_str())
+                                                      subtitle:@""
+                                                          type:MWMRoutePointTypeIntermediate
+                                             intermediateIndex:0]];
+    }
+    [MWMRouter applyPeerRouteWithMode:static_cast<MWMNoGpsRouteMode>(state.m_mode)
+                               router:state.m_router
+                           startPoint:state.m_startPoint
+                               points:points
+                           senderName:@(senderName.c_str())];
+  }
 
   bool IsBoxPairing() const { return m_esp32.isPairing; }
   void ForgetBoxes() { [m_esp32 forgetKnownBoxes]; }
@@ -469,6 +490,30 @@ static CLLocation * lastPlatformLocation;
 + (void)setGpsDisabled:(BOOL)disabled
 {
   Engine().SetGpsDisabled(disabled);
+}
+
++ (void)shareRouteWithMode:(MWMNoGpsRouteMode)mode
+                    router:(NSInteger)router
+                startPoint:(BOOL)startPoint
+                    points:(NSArray<MWMRoutePoint *> *)points
+{
+  nogps::PeerRouteState state;
+  state.m_mode = static_cast<nogps::RouteMode>(mode);
+  state.m_router = static_cast<int>(router);
+  state.m_startPoint = startPoint;
+  for (MWMRoutePoint * point in points)
+    state.m_points.push_back({ms::LatLon(point.latitude, point.longitude), point.title.UTF8String});
+  Engine().ShareRoute(state);
+}
+
++ (BOOL)isRouteShared
+{
+  return Engine().IsRouteShared();
+}
+
++ (void)setRouteShared:(BOOL)shared
+{
+  Engine().SetRouteShared(shared);
 }
 
 + (void)setInertialNavigationEnabled:(BOOL)enabled

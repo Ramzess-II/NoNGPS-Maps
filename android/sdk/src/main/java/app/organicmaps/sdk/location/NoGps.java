@@ -781,6 +781,14 @@ public final class NoGps
     String getPhoneName();
 
     /**
+     * The other phone on the box has changed the route, see {@link PeerRouteState#fromNative}. Not called while
+     * {@link #nativeIsRouteShared} is off.
+     */
+    @Keep
+    void onPeerRoute(int mode, int router, boolean startPoint, @NonNull double[] lats, @NonNull double[] lons,
+                     @NonNull String[] names, @NonNull String senderName);
+
+    /**
      * The position to show and to navigate by.
      */
     @Keep
@@ -963,6 +971,19 @@ public final class NoGps
   public static native void nativeSetElm327Address(@NonNull String address);
 
   public static native void nativeSetEsp32Source(boolean esp32);
+
+  /**
+   * The user has changed the route on this phone: the other phone on the box gets it, see PeerRouteState.
+   */
+  static native void nativeShareRoute(int mode, int router, boolean startPoint, @NonNull double[] lats,
+                                      @NonNull double[] lons, @NonNull String[] names);
+
+  /**
+   * The switch "Share the route", on by default. Off, this phone neither sends nor takes routes.
+   */
+  public static native boolean nativeIsRouteShared();
+
+  public static native void nativeSetRouteShared(boolean shared);
 
   public static native void nativeCalibrate();
 
