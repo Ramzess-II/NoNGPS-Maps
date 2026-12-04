@@ -1,6 +1,8 @@
 #import <CoreLocation/CoreLocation.h>
 #import <Foundation/Foundation.h>
 
+@class MWMRoutePoint;
+
 NS_ASSUME_NONNULL_BEGIN
 
 // The orders of the enums are the same as in the core (libs/map/nogps).
@@ -214,6 +216,15 @@ typedef NS_ENUM(NSInteger, MWMNoGpsSpeedMilestone) {
   MWMNoGpsSpeedMilestoneOutOfTown,
   MWMNoGpsSpeedMilestoneFull,
 } NS_SWIFT_NAME(NoGpsSpeedMilestone);
+
+/// What the route is as it is shared with the other phone on the box.
+typedef NS_ENUM(NSInteger, MWMNoGpsRouteMode) {
+  /// There is no route.
+  MWMNoGpsRouteModeEnded,
+  /// The route is built or being planned.
+  MWMNoGpsRouteModePlanned,
+  MWMNoGpsRouteModeNavigating,
+} NS_SWIFT_NAME(NoGpsRouteMode);
 
 /// Posted on the main queue, the MWMNoGpsEvent is in the userInfo by MWMNoGpsEventKey.
 extern NSNotificationName const MWMNoGpsEventNotification NS_SWIFT_NAME(NoGps.eventNotification);
@@ -508,6 +519,17 @@ NS_SWIFT_NAME(NoGps)
 + (void)startAddPhone;
 /// The code is not shown any more.
 + (void)endAddPhone;
+
+/// The user has changed the route on this phone: the other phone on the box gets it, see nogps::PeerRouteState.
+/// `router`: routing::RouterType as a number. `points`: the start if `startPoint`, otherwise the start is the position
+/// of the phone that gets the route; then the stops in their order and the finish last. None for an ended route.
++ (void)shareRouteWithMode:(MWMNoGpsRouteMode)mode
+                    router:(NSInteger)router
+                startPoint:(BOOL)startPoint
+                    points:(NSArray<MWMRoutePoint *> *)points;
+/// The switch "Share the route", on by default. Off, this phone neither sends nor takes routes.
++ (BOOL)isRouteShared;
++ (void)setRouteShared:(BOOL)shared;
 
 /// The bytes of the ESP32 sensor box and the state of the connection to it.
 + (void)onEsp32BleBytes:(NSData *)data;

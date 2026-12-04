@@ -117,6 +117,8 @@ public abstract class CarAppSessionBase
     if (mDisplayManager.isCarDisplayUsed())
     {
       LocationState.nativeSetListener(this);
+      RoutingController.get().addNavigationStateListener(mNavigationStateListener);
+      RoutingController.get().setCarConnected(true);
       Framework.nativePlacePageActivationListener(this);
       mCurrentCountryChangedListener.onStart(getCarContext(), mOrganicMapsContext);
     }
@@ -142,6 +144,8 @@ public abstract class CarAppSessionBase
     if (mDisplayManager.isCarDisplayUsed())
     {
       LocationState.nativeRemoveListener();
+      RoutingController.get().removeNavigationStateListener(mNavigationStateListener);
+      RoutingController.get().setCarConnected(false);
       Framework.nativeRemovePlacePageActivationListener(this);
     }
 
@@ -196,6 +200,15 @@ public abstract class CarAppSessionBase
     // stack unwinds back to ContinueRouteToPoint. User-initiated close goes through
     // PlaceScreen.onBackPressed(), which already calls RoutingController.cancel() explicitly.
     mScreenManager.popToRoot();
+  }
+
+  // The navigation of the other phone starts after its route ended the NavigationScreen: no screen is left to show it.
+  private final RoutingController.NavigationStateListener mNavigationStateListener = this::onNavigationStateChanged;
+
+  private void onNavigationStateChanged(boolean isNavigating)
+  {
+    if (isNavigating && !hasNavigationScreenInStack() && !(mScreenManager.getTop() instanceof PlaceScreen))
+      onRestoreRoute();
   }
 
   private void onRestoreRoute()
