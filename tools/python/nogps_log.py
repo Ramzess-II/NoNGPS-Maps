@@ -122,6 +122,7 @@ EVENT_KINDS = [
     ('road', 'loop', r'^Loop: ', None),
     ('road', 'other marks dropped', r'^Other marks? (dropped|not added)', None),
     ('road', 'car started', r'^The car has started', None),
+    ('road', 'way by the sideways pull', r'by the sideways pull', None),
     ('road', 'car drives fast', r'^The car drives fast', None),
     ('road', 'no road its way', r'no road goes its way', None),
     ('road', 'speed table', r'^(Rough speed table|Speed table|Speed factor)', None),

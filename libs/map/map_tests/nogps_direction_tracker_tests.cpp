@@ -5,6 +5,10 @@
 #include "map/nogps/direction_tracker.hpp"
 #include "map/nogps/speed_lag.hpp"
 
+#include <algorithm>
+#include <cmath>
+#include <functional>
+
 namespace nogps_direction_tracker_tests
 {
 using namespace nogps;
@@ -187,5 +191,140 @@ UNIT_TEST(NoGps_DirectionTracker_DrivenBackLately)
   env.m_tracker.OnDrivingBack(env.m_clock.NowMs());
   env.m_tracker.ForgetLastBack();
   TEST(!env.m_tracker.HasDrivenBackLately(), ());
+}
+
+// A sensor box with the car along its second axis and the vertical along its third, a car driving and turning.
+// The sensor feels the pull across the car as |m_sideScale| times its speed with the sign times its rotation rate.
+struct SideDrive
+{
+  Env & m_env;
+  double m_sideScale = -0.9;
+  int m_ms = 0;
+
+  // The car has the speed |speed| (negative backward) and the rotation rate |rate| (rad/s) at the second since the
+  // start. The sensor feels the acceleration along the car only if |along|.
+  void Run(int seconds, std::function<double(double)> const & speed, std::function<double(double)> const & rate,
+           bool along)
+  {
+    double const lagSec = 1.2;
+    for (int const end = m_ms + seconds * 1000; m_ms < end; m_ms += 20)
+    {
+      double const t = m_ms / 1000.0;
+      int64_t const now = m_env.m_clock.NowMs();
+      double const a = along ? (speed(t + 0.01) - speed(t - 0.01)) / 0.02 : 0;
+      double const w = rate(t);
+      m_env.m_accel.OnAccel(now, {m_sideScale * speed(t) * w, a, 0});
+      m_env.m_accel.OnRotation(now, w * 0.02, 0.02);
+      if (m_ms % 200 == 0)
+      {
+        // The car has no sign and reports it late, rounded down to 1 km/h.
+        int const kmh = static_cast<int>(std::fabs(speed(t - lagSec)) * 3.6 + 1e-6);
+        m_env.m_accel.OnCarSpeed(now, kmh / 3.6);
+        m_env.m_tracker.OnSpeed(kmh, 0);
+      }
+      m_env.m_clock.Advance(20);
+    }
+  }
+
+  // The sensor learns where the car is and how it is pulled: it drives fast and speeds up and brakes, turning.
+  void Learn()
+  {
+    auto const speed = [](double t)
+    {
+      double const x = std::fmod(t, 40);
+      return x < 10 ? 1.5 * x : x < 20 ? 15.0 : x < 30 ? 1.5 * (30 - x) : 0.0;
+    };
+    Run(400, speed, [](double) { return 0.15; }, true /* along */);
+    TEST(m_env.m_accel.IsDirectionKnown(), ());
+    // The car stands for a while: what the sensor feels then is its stand.
+    Run(6, [](double) { return 0.0; }, [](double) { return 0.0; }, true /* along */);
+  }
+
+  // Starts at |startSec|, speeds up to |mps| in 3 s and drives, the sensor doesn't feel the start along the car: on
+  // a slope its pull and the one of the start are the same.
+  std::function<double(double)> Maneuver(double mps, double startSec) const
+  {
+    return [mps, startSec](double t)
+    { return std::copysign(std::min(std::fabs(mps), std::fabs(mps) / 3 * (t - startSec)), mps) * (t >= startSec); };
+  }
+};
+
+UNIT_TEST(NoGps_DirectionTracker_SidewaysPullTurnsBackwardArc)
+{
+  Env env;
+  SideDrive drive{env};
+  drive.Learn();
+  TEST(env.m_accel.GetSideScale().has_value(), ());
+  TEST_ALMOST_EQUAL_ABS(std::fabs(*env.m_accel.GetSideScale()), 0.9, 0.1, ());
+  TEST_EQUAL(env.m_tracker.GetDirection(), 1, ());
+
+  // A car backing in an arc at 3 m/s, which the start didn't tell: forward until the pull has been summed.
+  double const start = drive.m_ms / 1000.0;
+  drive.Run(2, drive.Maneuver(-3, start), [](double) { return 0.4; }, false /* along */);
+  TEST_EQUAL(env.m_tracker.GetDirection(), 1, ());
+  drive.Run(12, drive.Maneuver(-3, start), [](double) { return 0.4; }, false /* along */);
+  TEST_EQUAL(env.m_tracker.GetDirection(), -1, ());
+  TEST(env.m_turned < 0, ());
+}
+
+UNIT_TEST(NoGps_DirectionTracker_SidewaysPullKeepsForwardArc)
+{
+  Env env;
+  SideDrive drive{env};
+  drive.Learn();
+  double const start = drive.m_ms / 1000.0;
+  drive.Run(15, drive.Maneuver(3, start), [](double) { return 0.4; }, false /* along */);
+  TEST_EQUAL(env.m_tracker.GetDirection(), 1, ());
+  TEST_EQUAL(env.m_turned, 0, ());
+  TEST_EQUAL(env.m_forgotten, 0, ());
+}
+
+UNIT_TEST(NoGps_DirectionTracker_SidewaysPullTurnsForwardArcToldBackward)
+{
+  Env env;
+  SideDrive drive{env};
+  drive.Learn();
+  double const start = drive.m_ms / 1000.0;
+  // The start was told backward, e.g. a jerk of the car: the pull across has the other sign.
+  // The car stands until the lag of its speed is over; the wrong way is set once the start has been judged (felt
+  // after kStartFeltAfterMs of the first speed), or the start judgment turns it forward and not the pull.
+  drive.Run(3, drive.Maneuver(3, start), [](double) { return 0.4; }, false /* along */);
+  env.m_tracker.SetDirection(-1);
+  TEST_EQUAL(env.m_tracker.GetDirection(), -1, ());
+  TEST_EQUAL(env.m_turned, -2, ());
+  drive.Run(12, drive.Maneuver(3, start), [](double) { return 0.4; }, false /* along */);
+  TEST_EQUAL(env.m_tracker.GetDirection(), 1, ());
+  TEST_EQUAL(env.m_turned, 0, ());
+}
+
+UNIT_TEST(NoGps_DirectionTracker_SidewaysPullTellsNothingStraightOrCrawling)
+{
+  Env env;
+  SideDrive drive{env};
+  drive.Learn();
+  double start = drive.m_ms / 1000.0;
+  // Backing straight: no rotation, no pull.
+  drive.Run(15, drive.Maneuver(-3, start), [](double) { return 0.0; }, false /* along */);
+  TEST_EQUAL(env.m_tracker.GetDirection(), 1, ());
+  drive.Run(8, [](double) { return 0.0; }, [](double) { return 0.0; }, true /* along */);
+  // 1-2 km/h in an arc: the pull is too small to tell.
+  start = drive.m_ms / 1000.0;
+  drive.Run(15, drive.Maneuver(-0.5, start), [](double) { return 0.2; }, false /* along */);
+  TEST_EQUAL(env.m_tracker.GetDirection(), 1, ());
+  TEST_EQUAL(env.m_turned, 0, ());
+}
+
+UNIT_TEST(NoGps_DirectionTracker_SidewaysPullDoesNotTurnClearStart)
+{
+  Env env;
+  SideDrive drive{env};
+  drive.Learn();
+  double const start = drive.m_ms / 1000.0;
+  // The start is felt clearly forward, the pull across says backward: the start wins.
+  drive.m_sideScale = 0.9;
+  auto const speed = drive.Maneuver(3, start);
+  drive.Run(15, speed, [](double) { return 0.4; }, true /* along */);
+  TEST_EQUAL(env.m_tracker.GetDirection(), 1, ());
+  TEST_EQUAL(env.m_turned, 0, ());
 }
 }  // namespace nogps_direction_tracker_tests

@@ -1097,6 +1097,7 @@ EVENTS = [
     ('turn moved to a crossing', r'is moved to the crossing'), ('turn not at a crossing', r'is not at a crossing'),
     ('roundabout or winding road', r'roundabout or a winding'), ('off the roads at a roundabout', r'at a roundabout'),
     ('started backward', r'has started backward'), ('way of a start changed', r'by the accelerometer, it has felt'),
+    ('way turned by the sideways pull', r'by the sideways pull'),
     ('mark moved to the road of the car', r'the mark is put on the road going its way'),
     ('no road at the tap', r'^No road at the tap'), ('bend moved', r'^Bend: moved'),
     ('bend told nothing', r'^Bend: tells nothing'),

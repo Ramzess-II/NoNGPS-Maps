@@ -989,10 +989,14 @@ void InertialNavigator::CheckBoxAccel()
   char direction[64] = "-";
   if (auto const d = m_boxAccelSpeed.GetDirection())
     std::snprintf(direction, sizeof(direction), "%.3f,%.3f,%.3f", (*d)[0], (*d)[1], (*d)[2]);
-  char buf[160];
-  std::snprintf(buf, sizeof(buf), "dir=%s n=%.0f corr=%.2f recent=%.2f/%.2f usable=%d", direction,
+  // The sideways pull the sensor feels of a turning car: its scale and what it was learned from, (m/s2)2*s.
+  char side[32] = "-";
+  if (auto const scale = m_boxAccelSpeed.GetSideScale())
+    std::snprintf(side, sizeof(side), "%+.2f/%.0f", *scale, m_boxAccelSpeed.GetSideWeight());
+  char buf[192];
+  std::snprintf(buf, sizeof(buf), "dir=%s n=%.0f corr=%.2f recent=%.2f/%.2f usable=%d side=%s", direction,
                 m_boxAccelSpeed.GetSamples(), m_boxAccelSpeed.GetCorrelation(), m_boxAccelSpeed.GetRecentCorrelation(),
-                m_boxAccelSpeed.GetRecentScale(), m_boxAccelSpeed.IsUsable() ? 1 : 0);
+                m_boxAccelSpeed.GetRecentScale(), m_boxAccelSpeed.IsUsable() ? 1 : 0, side);
   LOG(LINFO, (LogHead(m_clock, "BOXACC"), buf));
   if (m_boxAccelSpeed.IsUsable())
     SaveBoxAccel();
@@ -1389,6 +1393,8 @@ void InertialNavigator::OnMotion(double yawDeltaDeg, double dtSec, int64_t times
   auto const gyroLine = m_gyroLog.OnSample(timestampNs, yawDeltaDeg, IsSpeedFresh() ? m_speedKmh : -1);
   if (gyroLine && (m_moving || m_gyroLog.GetLineRotationDeg() >= kGyroLogMinRotationDeg))
     LOG(LINFO, (LogHead(m_clock, "GYRO"), *gyroLine));
+
+  m_boxAccelSpeed.OnRotation(m_clock.NowMs(), yawDeltaDeg * math::pi / 180, dtSec);
 
   bool const speedFresh = IsSpeedFresh();
   m_deadReckoning.SetSpeed(speedFresh ? m_speedKmh / 3.6 * GetSpeedScale(m_speedKmh) : 0);
