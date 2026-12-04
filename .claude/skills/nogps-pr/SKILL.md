@@ -6,6 +6,10 @@ argument-hint: "[issue number]"
 
 # Finish a NoGPS change
 
+0. **Server.** A change that is only in `server/` is finished there, not here: its flow is `server/CLAUDE.md`
+   (`npm run format:check`, `lint`, `typecheck`, `npm test` for verification, `gh pr create -R koloboid/NoNGPS-Server
+   --base main`, the same **Why**/**What**/**Tested** body). A change of its API (OpenAPI) changes the server and the
+   app in step: two PRs that link each other.
 1. **Scope.** `git fetch origin`, then review `git diff origin/master...HEAD` and `git status`. Commit only what
    belongs to this change. Local Xcode project noise and unrelated files stay out. If `origin/master` moved under
    the branch, tell the user before merging it in.

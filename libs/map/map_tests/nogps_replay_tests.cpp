@@ -124,6 +124,20 @@ std::string Standing(int64_t fromMs, int64_t toMs)
   return box;
 }
 
+UNIT_TEST(NoGps_Replay_KeptCarWithTheWay)
+{
+  std::string const input =
+      "D 11-02\n"
+      "S 36000000 2\n"
+      "C 36000000 53.9040184 27.5567595 90.0 1 60000 120 15\n"
+      "S 36000000 1\n"
+      "L 36000000 CONNECTED\n"
+      "J 36001000\n" +
+      Standing(36001000, 36006000) + "S 36006000 0\n";
+  std::string const log = Drive(input);
+  TEST(log.find("The car is where it was left = 53.9040184,27.5567595,90.0,1,120,15,") != std::string::npos, (log));
+}
+
 UNIT_TEST(NoGps_Replay_DrivesTripLog)
 {
   // The application started anew has kept the car on a street of Minsk, a minute ago, without GPS.
