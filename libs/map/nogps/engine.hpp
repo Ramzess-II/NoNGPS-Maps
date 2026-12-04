@@ -397,7 +397,7 @@ public:
   bool PlaceMarkByTap(ms::LatLon const & position);
   /// The user has tapped the road lost panel: the mark goes to the road nearest the last GPS fix along the car's
   /// heading, if the fix is fresh and trusted, however far from the mark. A coarse fix needs the mark to be less
-  /// accurate than it, and Event::MarkByRoughGps tells the user.
+  /// accurate than it, and Event::MarkByRoughGps tells the user; the tap on the map stays armed to correct it.
   /// The platform tells the user and arms SetMarkByTap() when it fails, the log tells which condition.
   /// \returns false if GPS can't place the mark.
   bool PlaceMarkByGps();

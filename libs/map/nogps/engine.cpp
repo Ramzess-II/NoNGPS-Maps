@@ -2099,7 +2099,8 @@ bool Engine::PlaceMarkByGps()
     LOG(LINFO, ("The fix is taken while GPS is turned off"));
   SetManualMode(true, "gps_mark");
   PutMark(fix->m_position, *road, "gps_mark", std::max(kManualAccuracyM, fix->m_accuracyM));
-  m_markByTap = false;
+  // A rough place asks the user to tap the road to correct it, so the tap stays armed.
+  m_markByTap = rough;
   if (rough)
     Notify(Event::MarkByRoughGps);
   return true;

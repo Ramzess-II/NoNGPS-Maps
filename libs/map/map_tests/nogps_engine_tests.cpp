@@ -1038,6 +1038,7 @@ UNIT_TEST(NoGps_Engine_PlaceMarkByGpsTakesRoughFixWhenCarHasDrivenFartherLost)
   env.Drive(60'000, 25, 0);
   TEST(PlaceByGpsFix(env, markEastM - 250, 3, 400), (env.m_engine.GetTripLine()));
   TEST(env.m_delegate.HasEvent(Event::MarkByRoughGps), ());
+  TEST(env.m_engine.IsMarkByTap(), ());
 }
 
 UNIT_TEST(NoGps_Engine_PlaceMarkByGpsTakesFixBehindMarkWhenRoadIsLost)
