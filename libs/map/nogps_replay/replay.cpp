@@ -467,13 +467,21 @@ private:
       std::string bearing;
       int manual = 0;
       int64_t ageMs = 0;
+      double wayM = 0;
+      double accuracyM = 0;
       // Of the car the engine has heard, as the engine reads it.
       CarStorage cars(m_storage);
       if ((in >> lat >> lon >> bearing >> manual >> ageMs) && !cars.GetString(Storage::kCarPosition))
       {
+        // The way since the known place and its accuracy follow in a car saved by the core of today.
+        bool const withWay = static_cast<bool>(in >> wayM >> accuracyM);
         char buf[128];
-        std::snprintf(buf, sizeof(buf), "%.7f,%.7f,%s,%d,%lld", lat, lon, bearing.c_str(), manual,
-                      static_cast<long long>(m_clock.UnixNowMs() - ageMs));
+        auto const unixMs = static_cast<long long>(m_clock.UnixNowMs() - ageMs);
+        if (withWay)
+          std::snprintf(buf, sizeof(buf), "%.7f,%.7f,%s,%d,%.0f,%.0f,%lld", lat, lon, bearing.c_str(), manual, wayM,
+                        accuracyM, unixMs);
+        else
+          std::snprintf(buf, sizeof(buf), "%.7f,%.7f,%s,%d,%lld", lat, lon, bearing.c_str(), manual, unixMs);
         cars.SetString(Storage::kCarPosition, buf);
       }
       break;

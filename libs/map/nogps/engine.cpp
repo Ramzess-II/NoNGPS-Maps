@@ -1013,6 +1013,23 @@ void Engine::RestoreCarPosition(bool otherCar)
     StartInertialAtMark(wayM, accuracyM);
 }
 
+void Engine::OnBoxDroveWithoutPhone()
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+  // Only the place restored at the start is wrong: a mark that the user, GPS or the calculation has set is known.
+  bool const restored = m_parkedAt && m_manualMode && m_manualLocation && m_manualLocation->m_position == *m_parkedAt &&
+                        (!m_savedLocation || m_savedLocation->m_position == *m_parkedAt);
+  if (!restored || m_manualLocation->m_accuracyM >= kDroveWithoutPhoneAccuracyM)
+    return;
+  LOG(LINFO, (LogHead(m_clock, "ACTION", "restore_car_rough"),
+              "The car drove without this phone from =", m_manualLocation->m_position));
+  m_manualLocation->m_accuracyM = kDroveWithoutPhoneAccuracyM;
+  if (m_inertial)
+    m_inertial->SetPosition(m_manualLocation->m_position, kDroveWithoutPhoneAccuracyM, kDroveWithoutPhoneAccuracyM);
+  if (m_active)
+    ApplyManualLocation();
+}
+
 void Engine::OnCarChanged()
 {
   if (m_inertial)

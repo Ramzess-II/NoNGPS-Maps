@@ -27,8 +27,10 @@ const WS = A.ws
 if (!WS) throw new Error('args.ws is required: the folder that holds app/')
 const APP = `${WS}/app`
 const FIRMWARE = `${WS}/firmware`
+const SERVER = `${WS}/server`
 const APP_REPO = 'Ramzess-II/NoNGPS-Maps'
 const FW_REPO = 'Ramzess-II/ELMandIMU'
+const SRV_REPO = 'koloboid/NoNGPS-Server'
 const GATE = 'merge-train'
 const ROUNDS = A.rounds ?? 3
 // --rounds bounds one run; this bounds a PR over all runs. Every review is Opus or Fable, and a PR that keeps
@@ -37,7 +39,7 @@ const ROUNDS = A.rounds ?? 3
 const MAX_REVIEWS = A.maxReviews ?? 5
 const MIN_FREE_GB = 15
 
-// The train lands the PRs of both repos. Each one has its own checkout, its own default branch -- the firmware repo
+// The train lands the PRs of three repos. Each one has its own checkout, its own default branch -- the firmware repo
 // has no master, its default branch is main -- and its own way of being built and checked: a firmware PR gets the S3
 // and C3 builds of `.github/workflows/build.yml`, and the gate's local build stays as well, it is not optional: it
 // is the only one that uses the chip-specific sdkconfig of the main checkout.
@@ -47,40 +49,53 @@ const MIN_FREE_GB = 15
 // the target at esp32 and the scheme at secure boot v1 (ECDSA), while the box is an esp32s3 signed with the v2 RSA
 // scheme, and the build then dies on "Incorrect ECDSA private key". sdkconfig is copied, not linked: idf.py
 // rewrites it, and it has to be in place before the first build, which caches the target in CMakeCache.txt.
+// The server repo is private, TypeScript, default branch main as well. It has no submodules and no gitignored
+// inputs the build needs, but its worktree needs `npm ci` (node_modules is gitignored); its CI runs format check,
+// lint, tsc, vitest (PostGIS through testcontainers, so Docker) and an image build.
 const REPOS = {
-  [APP_REPO]: { dir: APP, base: 'master', suffix: '', what: 'the app' },
-  [FW_REPO]: { dir: FIRMWARE, base: 'main', suffix: '-fw', what: 'the box firmware' },
+  [APP_REPO]: { dir: APP, base: 'master', suffix: '', tag: '', what: 'the app' },
+  [FW_REPO]: { dir: FIRMWARE, base: 'main', suffix: '-fw', tag: 'fw', what: 'the box firmware' },
+  [SRV_REPO]: { dir: SERVER, base: 'main', suffix: '-srv', tag: 'srv', what: 'the backend' },
 }
 const repoName = (pr) => pr.repo || APP_REPO
 const R = (pr) => {
   const r = REPOS[repoName(pr)]
-  if (!r) throw new Error(`PR #${pr.number}: unknown repo ${pr.repo}, not ${APP_REPO} or ${FW_REPO}`)
+  if (!r) throw new Error(`PR #${pr.number}: unknown repo ${pr.repo}, not ${APP_REPO}, ${FW_REPO} or ${SRV_REPO}`)
   return r
 }
+const isFw = (pr) => R(pr).suffix === '-fw'
+const isSrv = (pr) => R(pr).suffix === '-srv'
+const DIR_OF = (suffix) => Object.values(REPOS).find((r) => r.suffix === suffix).dir
 
 const WT = (name) => `${WS}/worktrees/${name}`
 const BUILD = (name) => `${WT(name)}/build-${name}` // absolute, for cmake -B
 const BUILD_REL = (name) => `build-${name}` // relative, `just test` takes the dir name
 const slotName = (i) => `merge-${i}`
-// A worktree belongs to one repo, so a slot that takes a firmware PR gets a second one next to its app worktree.
+// A worktree belongs to one repo, so a slot that takes a firmware or server PR gets another one next to its app worktree.
 const wtName = (slot, pr) => `${slot}${R(pr).suffix}`
 // The app's worktrees come from the helper, which clones the submodules from the main checkout with no network and
 // links the gitignored inputs. The firmware repo has no submodules, so plain git plus the keys/ link is enough.
 const ADD_WT = (pr, name) =>
-  R(pr).suffix
+  isFw(pr)
     ? `git -C ${FIRMWARE} worktree add --no-track -b feature/${name} ${WT(name)} origin/main && \
 ln -sfn ${FIRMWARE}/keys ${WT(name)}/keys && cp ${FIRMWARE}/sdkconfig ${WT(name)}/sdkconfig`
-    : `${APP}/tools/unix/nogps_worktree.sh add ${name}`
+    : isSrv(pr)
+      ? `git -C ${SERVER} worktree add --no-track -b feature/${name} ${WT(name)} origin/main && \
+(cd ${WT(name)} && npm ci)`
+      : `${APP}/tools/unix/nogps_worktree.sh add ${name}`
 // The gate's worktree is made at launch and can be removed under a running train. Its branch outlives the directory:
 // prune the stale registration and reuse the branch, as `add -b` fails on one that exists.
 const REMAKE_GATE = (pr, wt) => {
   const name = GATE + R(pr).suffix
-  const repo = R(pr).suffix ? FIRMWARE : APP
+  const repo = R(pr).dir
   // A directory that is no registered worktree (only build-${name} left, or a remove that failed midway) is not a
   // worktree either: clear it, or `add` refuses the path.
   const clear = `git -C ${repo} worktree prune && git -C ${repo} fetch -q origin && (git -C ${repo} worktree list --porcelain | \
 grep -qx 'worktree ${wt}' || rm -rf ${wt})`
-  return R(pr).suffix
+  if (isSrv(pr))
+    return `${clear} && (git -C ${SERVER} worktree add --no-track -b feature/${name} ${wt} origin/main || \
+git -C ${SERVER} worktree add ${wt} feature/${name}) && (cd ${wt} && npm ci)`
+  return isFw(pr)
     ? `${clear} && (git -C ${FIRMWARE} worktree add --no-track -b feature/${name} ${wt} origin/main || \
 git -C ${FIRMWARE} worktree add ${wt} feature/${name}) && ln -sfn ${FIRMWARE}/keys ${wt}/keys && \
 cp ${FIRMWARE}/sdkconfig ${wt}/sdkconfig`
@@ -96,7 +111,9 @@ const GONE = (repo, wt) => `${wt} isn't listed by git -C ${repo} worktree list -
 const RM_WT = (name) =>
   name.endsWith('-fw')
     ? `git -C ${FIRMWARE} worktree remove --force ${WT(name)}`
-    : `${APP}/tools/unix/nogps_worktree.sh remove ${WT(name)}`
+    : name.endsWith('-srv')
+      ? `git -C ${SERVER} worktree remove --force ${WT(name)}`
+      : `${APP}/tools/unix/nogps_worktree.sh remove ${WT(name)}`
 // The firmware build of the PR merged into main: the only build that uses the main checkout's sdkconfig. A missing toolchain or
 // signing key is not a test failure: nothing was built, so the gate refuses to merge the PR ("blocked") and says why.
 // Relative to the worktree (or its android/ for the gradle calls): the main checkout may not have the script on its branch.
@@ -104,13 +121,18 @@ const QUIET = 'tools/unix/nogps_quiet.sh'
 // The firmware repo has no such script: take the app checkout's, and run the build bare while that checkout lacks it.
 const FW_QUIET = `$(test -x ${APP}/${QUIET} && echo ${APP}/${QUIET})`
 const FW_BUILD = (name) => `cd ${WT(name)} && . ~/esp/esp-idf/export.sh >/dev/null && ${FW_QUIET} idf.py build`
+// The server's checks, as its CI runs them. The tests start PostGIS through testcontainers, so Docker must run: a
+// machine without it has not tested the PR, which is "not tested", not a failure. The quiet script is the app's.
+const SRV_CHECKS = (name) =>
+  `cd ${WT(name)} && ${FW_QUIET} npm ci && ${FW_QUIET} npm run format:check && ${FW_QUIET} npm run lint && ${FW_QUIET} npm run typecheck && \
+${FW_QUIET} npm test`
 // Why every build and test command below goes through QUIET: it prints the tail on success and the error lines plus the
 // tail on failure, so a build log doesn't fill the agent's context. The full output is in the log file it names.
 
 // The skill splits the queue in step 3. args.queue, the single queue of the serial train, is taken as the serial
 // set, so a call written by hand still works.
 const pending = [...(A.parallel || [])]
-// Keyed by repo and number: the two repos number their PRs apart, so ELMandIMU#19 is not NoNGPS-Maps#19.
+// Keyed by repo and number: the repos number their PRs apart, so ELMandIMU#19 is not NoNGPS-Maps#19.
 const key = (pr) => `${repoName(pr)}#${pr.number}`
 const taken = new Set(pending.map(key))
 const serial = (A.serial || A.queue || []).filter((pr) => !taken.has(key(pr)))
@@ -137,9 +159,11 @@ const SUFFIXES = [...new Set(QUEUE.map((pr) => R(pr).suffix))]
 const NAMES = SUFFIXES.flatMap((s) => [GATE + s, ...Array.from({ length: SLOTS }, (_, i) => slotName(i + 1) + s)])
 
 const ENV = `NonGPS Maps workspace: ${WS}. ${APP_REPO} (the app) in ${APP}, ${FW_REPO} (the box firmware) in \
-${FIRMWARE}. Each PR says which of the two it belongs to; the firmware repo's default branch is main, not master.
-Don't change either main checkout (${APP}, ${FIRMWARE}): another session works in them. Every step of the train \
-works in the worktree the step names, under ${WS}/worktrees/ (the firmware's worktrees end in -fw). The shell's \
+${FIRMWARE}, ${SRV_REPO} (the backend, TypeScript, private) in ${SERVER}. Each PR says which of the three it belongs \
+to; the default branch of the firmware and the server repos is main, not master.
+Don't change any main checkout (${APP}, ${FIRMWARE}, ${SERVER}): another session works in them. Every step of the \
+train works in the worktree the step names, under ${WS}/worktrees/ (the firmware's worktrees end in -fw, the \
+server's in -srv). The shell's \
 working directory can reset between commands: use absolute paths, git -C <path>, or "cd <path> && ..." in each \
 command.
 You are one step of the merge train (/nogps-merge), which runs up to ${STEPS} ${STEPS === 1 ? 'step' : 'steps'} \
@@ -184,8 +208,8 @@ const CHECKOUT = (pr, wt) => `${FETCH(pr, wt)} && git -C ${wt} checkout --force 
 const PUSH = (pr, wt) => `git -C ${wt} push ${REMOTE(pr)} HEAD:refs/heads/${pr.branch}`
 // Like R() above: the whole queue is checked before any agent runs, not when a step first builds its prompt.
 ;[...pending, ...serial].forEach((pr) => REMOTE(pr))
-// The label of a step, and of the PR in the log: the firmware's numbers are its own, so they are told apart.
-const tag = (pr) => `${R(pr).suffix ? 'fw' : ''}#${pr.number}`
+// The label of a step, and of the PR in the log: each repo's numbers are its own, so they are told apart.
+const tag = (pr) => `${R(pr).tag}#${pr.number}`
 
 const SETUP_SCHEMA = {
   type: 'object',
@@ -280,11 +304,17 @@ function setupPrompt() {
 Prepare the worktrees of the train: ${NAMES.join(', ')} under ${WS}/worktrees/. ${SUFFIXES.map((s) => GATE + s).join(' and ')} \
 ${SUFFIXES.length > 1 ? 'are the merge gates, one per repo' : 'is the merge gate'}, which merges every PR and preps \
 the ones the train takes one at a time; the others are the prep slots, one PR at a time in each. A name ending in \
--fw belongs to ${FW_REPO} in ${FIRMWARE}, the others to ${APP_REPO} in ${APP}.
-1. git -C ${APP} fetch -q origin${SUFFIXES.includes('-fw') ? ` && git -C ${FIRMWARE} fetch -q origin` : ''}.
+-fw belongs to ${FW_REPO} in ${FIRMWARE}, one ending in -srv to ${SRV_REPO} in ${SERVER}, the others to ${APP_REPO} \
+in ${APP}.
+1. git -C ${APP} fetch -q origin${SUFFIXES.includes('-fw') ? ` && git -C ${FIRMWARE} fetch -q origin` : ''}${
+    SUFFIXES.includes('-srv') ? ` && git -C ${SERVER} fetch -q origin` : ''
+  }.
 2. Make the gate worktree of each repo in the queue, the ones that don't exist yet:
 ${SUFFIXES.map((s) =>
-  s
+  s === '-srv'
+    ? `   - ${WT(GATE + s)}: git -C ${SERVER} worktree add --no-track -b feature/${GATE + s} ${WT(GATE + s)} \
+origin/main && (cd ${WT(GATE + s)} && npm ci) (node_modules is gitignored there: the tests and the type check need it)`
+    : s
     ? `   - ${WT(GATE + s)}: git -C ${FIRMWARE} worktree add --no-track -b feature/${GATE + s} ${WT(GATE + s)} \
 origin/main && ln -sfn ${FIRMWARE}/keys ${WT(GATE + s)}/keys && cp ${FIRMWARE}/sdkconfig \
 ${WT(GATE + s)}/sdkconfig (keys/ and sdkconfig are gitignored there: without the key the signed build fails, and \
@@ -312,7 +342,7 @@ ${wt}.
 IMPORTANT: never rebase this branch and never force-push it, with or without a lease. The branch is only ever \
 moved forward: ${base} is merged into it, so the push is a fast-forward. A push that would need a force is a \
 "moved" report, not a force push.
-1. If ${GONE(R(pr).suffix ? FIRMWARE : APP, wt)}: ${name.startsWith(GATE) ? `${REMAKE_GATE(pr, wt)} Report remade true.` : ADD_WT(pr, name)}
+1. If ${GONE(R(pr).dir, wt)}: ${name.startsWith(GATE) ? `${REMAKE_GATE(pr, wt)} Report remade true.` : ADD_WT(pr, name)}
    Another step of the train may hold the worktree lock of the main checkout: run it again after a few seconds.
 2. ${CHECKOUT(pr, wt)}
    If the PR's head on GitHub is no longer ${pr.head} (gh pr view ${pr.number} -R ${repo} --json headRefOid), \
@@ -367,7 +397,12 @@ only, the shared interface changed in one bridge only (see "Shared interface" in
 a test that doesn't test the change, living docs (docs/nogps/navigation-rules.md, esp32-firmware-spec.md) that no \
 longer match the code, a generated file edited by hand, and a merge of ${base} that dropped a change or undid \
 something of ${base}.${
-    R(pr).suffix
+    isSrv(pr)
+      ? ` This is a server PR: its API is the OpenAPI document generated from the Zod schemas, a shared interface \
+(see "Shared interface" in ${APP}/.claude/rules/nogps-workflow.md). Report a change that breaks the contract with \
+the app with no linked PR or issue in ${APP_REPO} for the app side, a migration of the repo edited after it landed on \
+main, a route outside /v1 other than /healthz, a test that mocks the database, and stored data that joins hits into a route.`
+      : isFw(pr)
       ? ` This is a firmware PR: the box protocol it follows is \
 ${APP}/docs/nogps/esp32-firmware-spec.md in the app repo, which is not in this worktree -- read it there (don't \
 change it) and report a firmware change that the spec doesn't describe, or that contradicts it.`
@@ -375,7 +410,11 @@ change it) and report a firmware change that the spec doesn't describe, or that 
   }
 Leave out style preferences, defensive code for cases that can't happen, and whatever CI already gates: \
 formatting, lint, translation keys, the other-platform check.${
-    R(pr).suffix ? ' The CI of that repo only builds the firmware for S3 and C3, so nothing else of this PR is gated elsewhere.' : ''
+    isFw(pr)
+      ? ' The CI of that repo only builds the firmware for S3 and C3, so nothing else of this PR is gated elsewhere.'
+      : isSrv(pr)
+        ? ' The CI of that repo runs format check, lint, tsc and the tests: leave those out.'
+        : ''
   }
 Give every finding a file, a line and a concrete failing scenario. Say nothing about the PR that isn't a finding.
 Then post exactly one comment on the PR: gh pr comment ${pr.number} -R ${repo} --body-file - with a first line \
@@ -399,15 +438,18 @@ open an issue as "Work you don't do now goes to an issue" in .claude/rules/nogps
 one first, label it, assign it, name the PR), and report its link.
 2. Keep the PR's scope: fix the finding, no refactors and no new features. A behavior change gets a unit test.
 3. Commit each fix with git commit -s and the "Commit messages" format of ${
-    R(pr).suffix ? `${FIRMWARE}/CLAUDE.md` : 'CLAUDE.md'
+    isFw(pr) ? `${FIRMWARE}/CLAUDE.md` : isSrv(pr) ? `${SERVER}/CLAUDE.md` : 'CLAUDE.md'
   }.${
-    R(pr).suffix
+    isFw(pr) || isSrv(pr)
       ? ''
       : ` Run the formatters CI gates for the files you changed: clang-format 23 \
 (uvx --from clang-format==23.1.3 clang-format -i <files>), swiftformat <files>, tools/unix/ktlint_format.sh.`
   }
 4. ${
-    R(pr).suffix
+    isSrv(pr)
+      ? `A fix that breaks the API (the OpenAPI document) also changes the app, which you can't commit from here: \
+report what the app needs in your reply and open an issue for it in ${APP_REPO} (look for an open one first).`
+      : isFw(pr)
       ? `A fix that changes the box protocol -- a line, a field, a command, a flag, a cap, an error -- also \
 changes ${APP}/docs/nogps/esp32-firmware-spec.md and the box simulator in the app repo. You can't commit those \
 from here: report what the spec needs in your reply and open an issue for it.`
@@ -416,7 +458,12 @@ separate [docs] commit; one that changes the box protocol into docs/nogps/esp32-
 simulator. A fix to a behavior both apps show is made on both platforms.`
   }
 5. Tests: ${
-    R(pr).suffix
+    isSrv(pr)
+      ? `${SRV_CHECKS(name)}
+   The tests need Docker (PostGIS through testcontainers). When Docker doesn't run, run the other three and say so \
+in the reply: that is not a failure. A check that runs and fails: up to 3 attempts, then report "failed" with the \
+output and push nothing.`
+      : isFw(pr)
       ? `build the firmware, as the CI of this repo does for S3 and C3: ${FW_BUILD(name)}
    A build that can't run at all (no ~/esp/esp-idf/export.sh, no keys/) is not a failure: say so in the reply and \
 go on. A build that runs and fails is: up to 3 attempts, then report "failed" with the output and push nothing.`
@@ -456,8 +503,8 @@ Merge PR #${pr.number} "${pr.title}" of ${repo}. It has ${base} merged in, it is
 clean. You are the merge gate: the PRs go through you one at a time, and this is the only step that moves ${base}.
 Work in the gate worktree ${wt}. IMPORTANT: never push ${base}, never push the PR's branch, and never rebase or \
 force-push anything. The only write to the repo is the gh pr merge of step 7.
-0. If ${GONE(suffix ? FIRMWARE : APP, wt)}, somebody removed it during the run: remake it and report remade true. ${REMAKE_GATE(pr, wt)} \
-${suffix ? `The keys/ link and the sdkconfig copy are part of it: a bare firmware worktree builds for the esp32 target \
+0. If ${GONE(R(pr).dir, wt)}, somebody removed it during the run: remake it and report remade true. ${REMAKE_GATE(pr, wt)} \
+${isFw(pr) ? `The keys/ link and the sdkconfig copy are part of it: a bare firmware worktree builds for the esp32 target \
 with secure boot v1 and dies on "Incorrect ECDSA private key", which would read as a failure of the PR. ` : ''}Another \
 step may hold the worktree lock: run it again after a few seconds. A worktree that exists is used as it is.
 1. Did ${base} move under this PR? ${staleStep}
@@ -476,7 +523,14 @@ train/gate is local and thrown away after the run: don't push it.
 before the other PRs were merged and theirs ran before this one. Look at what that merge's diff touches: \
 git -C ${wt} diff --name-only origin/${base}...HEAD
 ${
-  suffix
+  isSrv(pr)
+    ? `   - The server, whatever the diff touches: ${SRV_CHECKS(GATE + suffix)}
+     (format check, lint, tsc and the tests, as the CI of this repo runs them; npm ci comes first, as main may have \
+changed the lockfile since the setup). The tests start PostGIS through testcontainers: on arm64 \
+they pick the right image themselves. When Docker doesn't run, nothing was tested: that is not a failure of the PR \
+but not a test either, and the CI run does not stand in for the pair, so don't merge it. Report "blocked" with \
+"not tested: <why>" in reason and combinedTest, and stop; the PR stays open.`
+    : isFw(pr)
     ? `   - The firmware, whatever the diff touches: ${FW_BUILD(GATE + suffix)}
      The CI of this repo builds S3 and C3 from its own config, not from the main checkout's sdkconfig, so this build is not optional. The worktree needs \
 ${FIRMWARE}/keys linked and ${FIRMWARE}/sdkconfig copied in, which its setup did; a build that complains about an \
@@ -503,7 +557,7 @@ report "ci" with the names of the failing checks and the run's URL; the PR stays
 Claude review check are not failures. If three minutes after the push no check ran at all for the \
 new head, the hooks missed it: gh pr close ${pr.number} -R ${repo} && gh pr reopen ${pr.number} -R ${repo}, then \
 watch again.
-7. Merge: gh pr merge ${pr.number} -R ${repo} --merge --delete-branch. Both repos merge with a merge commit, as \
+7. Merge: gh pr merge ${pr.number} -R ${repo} --merge --delete-branch. Every repo merges with a merge commit (the server follows the app's flow), as \
 their history shows; don't squash and don't rebase-merge. A warning that the local branch can't be deleted is \
 fine, the train's local branches are its own.
 8. Check it: gh pr view ${pr.number} -R ${repo} --json state,mergeCommit. Report the merge commit's sha.
@@ -513,15 +567,15 @@ Don't comment on the PR beyond the failing tests of step 5: the review and fix c
 function cleanPrompt(left) {
   // The branches this run made: train/<number> for each PR of its queue and train/gate, in the PR's own repo.
   const TRAIN_BRANCHES = SUFFIXES.map((s) => {
-    const repo = s ? FIRMWARE : APP
+    const repo = DIR_OF(s)
     const prs = QUEUE.filter((pr) => R(pr).suffix === s).map((pr) => 'train/' + pr.number)
     return `   - ${repo}: ${[...prs, 'train/gate'].join(', ')}`
   }).join('\n')
   return `${ENV}
 
 The train is done. Take its worktrees away: ${NAMES.join(', ')} under ${WS}/worktrees/ -- the ones that exist, as \
-a prep slot is made only when a PR needed it. A name ending in -fw is a worktree of ${FIRMWARE}, the others of \
-${APP}; the default branch is main there and master here.
+a prep slot is made only when a PR needed it. A name ending in -fw is a worktree of ${FIRMWARE}, one ending in \
+-srv of ${SERVER}, the others of ${APP}; the default branch is main in the first two and master here.
 1. In each: git -C <path> status --short and git -C <path> log --oneline origin/<its default branch>..HEAD. A \
 commit nobody pushed belongs to a PR the train left open (${left || 'none'}): push it to its PR's branch first \
 (git -C <path> push <that PR's remote> HEAD:refs/heads/<branch>: origin for a PR opened from a branch of the repo, \
@@ -531,6 +585,7 @@ away with the branch.
 2. In each: git -C <path> checkout --force feature/<the worktree's name> && git -C <path> reset --hard && \
 git -C <path> clean -fdx (the build dir goes with the worktree anyway), then remove it:
    - a worktree whose name ends in -fw: git -C ${FIRMWARE} worktree remove --force <path>
+   - a worktree whose name ends in -srv: git -C ${SERVER} worktree remove --force <path>
    - the others: ${APP}/tools/unix/nogps_worktree.sh remove <path>
    The keys/ symlink of a firmware worktree points into ${FIRMWARE}: clean -fdx removes the link, never its target.
 3. Delete the train's local branches, after the worktrees are gone, by the exact names below and no others: \
@@ -538,13 +593,13 @@ git -C <repo> branch -D <names> for those that exist. Never glob refs/heads/trai
 repo at the same time has branches of that shape too.
 ${TRAIN_BRANCHES}
    ${APP}/tools/unix/nogps_worktree.sh remove deletes the feature/<name> branch of an app worktree itself; \
-git worktree remove doesn't, so delete those of the firmware worktrees by name\
-${SUFFIXES.includes('-fw') ? ` (${NAMES.filter((n) => n.endsWith('-fw')).map((n) => 'feature/' + n).join(', ')})` : ''}, \
+git worktree remove doesn't, so delete those of the firmware and server worktrees by name\
+${NAMES.some((n) => /-(fw|srv)$/.test(n)) ? ` (${NAMES.filter((n) => /-(fw|srv)$/.test(n)).map((n) => 'feature/' + n).join(', ')})` : ''}, \
 and nothing else: another session's branch may also start with feature/merge-.
 4. A worktree that refuses to go: leave it, and report its path and what is in it. It may hold work.
 The closed list: this step touches only the paths of ${NAMES.join(', ')} that exist and the branches named in step \
 3. It must not list worktrees to tidy, and must not inspect, reset, clean, push from or remove any other worktree \
-or branch, in either repo, even one that looks like a train's leftover: it belongs to another run. A repo whose \
+or branch, in any repo, even one that looks like a train's leftover: it belongs to another run. A repo whose \
 suffix is not in this run's queue is not touched at all.
 Report in one or two lines what you did. No GitHub writes beyond a push named in step 1.`
 }
