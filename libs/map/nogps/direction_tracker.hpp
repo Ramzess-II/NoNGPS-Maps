@@ -62,10 +62,11 @@ public:
   // is told by what was felt till now, for longer. Summed for that long, a jerk or a slope tells the wrong way more
   // often: not after a start felt clearly forward (October 19 at 07:55:51, +1.4 m/s, then braking), nor with the stand
   // taken from before (October 15 at 09:47:12, the car then drove 85 m forward).
-  // The check ends 3 s after the start: on November 30 three cars driving forward were told backward 3.3-3.5 s after
-  // theirs by a late weak pull.
+  // The check ends 2.5 s after the start: on November 30 three cars driving forward were told backward 3.3-3.5 s after
+  // theirs by a late weak pull, and on December 1-3 three more at 3.0-3.8 s, as GPS has shown. The start backward of
+  // November 13 is told at 1.3 s.
   static int constexpr kCrawlSpeedKmh = 5;
-  static int64_t constexpr kCrawlCheckBackMs = 3000;
+  static int64_t constexpr kCrawlCheckBackMs = 2500;
   static double constexpr kCrawlClearForwardMps = 0.5;
   // The stop of a slow segment is a clearer pull than its start: a car driving forward brakes with a pull backward,
   // and one driving backward with a pull forward. Where the start of a segment was not felt clearly, the way told by

@@ -9,14 +9,14 @@ public class ShakeTraceViewTest
   private static final float HEIGHT = 100;
   private static final float DELTA = 0.01f;
 
-  // The limit is at 45% from the top, 0 at the bottom, 1000 and more at the top edge, 300 is 3x on the log scale.
+  // The limit is at 45% from the top, 0 at the bottom, 500 and more at the top edge, 300 is 3x on the log scale.
   @Test
   public void splitScale()
   {
     assertEquals(100, ShakeTraceView.y(0, HEIGHT), DELTA);
     assertEquals(45, ShakeTraceView.y(100, HEIGHT), DELTA);
-    assertEquals(45 * (1 - (float) Math.log10(3)), ShakeTraceView.y(300, HEIGHT), DELTA);
-    assertEquals(0, ShakeTraceView.y(1000, HEIGHT), DELTA);
+    assertEquals(45 * (1 - (float) (Math.log10(3) / Math.log10(5))), ShakeTraceView.y(300, HEIGHT), DELTA);
+    assertEquals(0, ShakeTraceView.y(500, HEIGHT), DELTA);
     assertEquals(0, ShakeTraceView.y(9999, HEIGHT), DELTA);
     assertEquals(100, ShakeTraceView.y(-5, HEIGHT), DELTA);
   }

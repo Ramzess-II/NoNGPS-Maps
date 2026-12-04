@@ -32,13 +32,13 @@ final class NoGpsCalibrationBarTests: XCTestCase {
     XCTAssertEqual(ShakeTraceView.points([Double](repeating: 50, count: 200), in: size).count, 150)
   }
 
-  /// Linear under the limit, log10 above it up to 1000, a value over it is on the top edge.
+  /// Linear under the limit, log10 above it up to 500, a value over it is on the top edge.
   func test_GivenSplitScale_WhenValueIsOver_ThenItIsOnTheLogScale() {
     XCTAssertEqual(ShakeTraceView.y(0, height: 100), 100, accuracy: 0.001)
     XCTAssertEqual(ShakeTraceView.y(50, height: 100), 72.5, accuracy: 0.001)
     XCTAssertEqual(ShakeTraceView.y(100, height: 100), 45, accuracy: 0.001)
-    XCTAssertEqual(ShakeTraceView.y(300, height: 100), 45 * (1 - log10(3.0)), accuracy: 0.001)
-    XCTAssertEqual(ShakeTraceView.y(1000, height: 100), 0, accuracy: 0.001)
+    XCTAssertEqual(ShakeTraceView.y(300, height: 100), 45 * (1 - log10(3.0) / log10(5.0)), accuracy: 0.001)
+    XCTAssertEqual(ShakeTraceView.y(500, height: 100), 0, accuracy: 0.001)
     XCTAssertEqual(ShakeTraceView.y(9999, height: 100), 0, accuracy: 0.001)
   }
 

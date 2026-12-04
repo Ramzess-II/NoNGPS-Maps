@@ -405,8 +405,8 @@ class ShakeTest(unittest.TestCase):
         self.assertFalse([e for e in analysis.groups[0].events if e['text'].startswith('SHAKE')])
         bands, failed = nogps_log.shake_days(analysis)
         self.assertEqual({k: dict(v) for k, v in bands.items()}, {
-            ('Pixel_7-a3f9', '2026-10-08', 0): {'<100': 2, '100-300': 1, '>=1000': 1},
-            ('Pixel_7-a3f9', '2026-10-08', 1): {'<100': 1, '300-1000': 1}})
+            ('Pixel_7-a3f9', '2026-10-08', 0): {'<100': 2, '100-300': 1, '>=500': 1},
+            ('Pixel_7-a3f9', '2026-10-08', 1): {'<100': 1, '300-500': 1}})
         # The seconds 4..7 are within 3 s of the event at second 7.
         self.assertEqual([(f[3]) for f in failed], [2000])
         out = io.StringIO()
