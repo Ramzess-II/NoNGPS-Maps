@@ -109,7 +109,8 @@ IOS_NEW_RUN_MS = 60_000
 IOS_ZONE_TOLERANCE_S = 120
 IOS_STARTED = ' started, detected CPU cores'
 FIELD = re.compile(r' (\w+)=(\S+)')
-SOURCE = re.compile(r'^\S+:\d+ (\w+)\(\): (.*)$')
+# A lambda is "operator()".
+SOURCE = re.compile(r'^\S+:\d+ (\w+(?:\(\))?)\(\): (.*)$')
 BOX_INFO = re.compile(r'^Box (?!firmware\b)(\S+) firmware')
 # The switches of the user; the core wrote "disabled = " and "enabled = " before 2026-10-29.
 GPS_OFF = re.compile(r'^(?:GPS ignored by the user|disabled) = (\d)')
@@ -655,12 +656,14 @@ def build_input(args, src):
     # The car kept is given with the start that has found it, as old as the first trip line after it tells.
     for ms, kept in restores:
         opened = max((s for s in started if ms - 10_000 <= s <= ms), default=None)
-        if opened is None or len(kept) != 5:
+        # Saved with the way since the known place and its accuracy, or without them.
+        if opened is None or len(kept) not in (5, 7):
             continue
         i = bisect.bisect_left(trip_times, ms)
         age = next((number(f, 'markAge') * 1000 - (f['ms'] - ms) for f in trips[i:i + 5] if 'markAge' in f), 0)
-        actions.append((opened, 0, 'C %d %s %s %s %s %d' % (opened, kept[0], kept[1], kept[2], kept[3], max(0, age)),
-                        False))
+        way = ' %s %s' % (kept[4], kept[5]) if len(kept) == 7 else ''
+        actions.append((opened, 0, 'C %d %s %s %s %s %d%s' % (opened, kept[0], kept[1], kept[2], kept[3], max(0, age),
+                                                              way), False))
 
     def accel_at(ms, window):
         i = bisect.bisect_left(accel_times, ms)

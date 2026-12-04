@@ -291,6 +291,19 @@ class ReplayInputTest(unittest.TestCase):
         self.assertEqual([r.split()[2] for r in text if r.startswith('K ')], ['car=AAAA', 'car=BBBB'])
         self.assertEqual(self.text_source, 'log AAAA,BBBB')
 
+    def test_a_restored_car_with_the_way_and_a_lambda_event_are_read(self):
+        lines = make_log()
+        lines.insert(4, line('18:00:00.210', 'RestoreCarPosition', 'ACTION restore_car ms=@ The car is where it was '
+                             'left = 48.4100000,35.0700000,90.0,1,120,15,%d' % (MIDNIGHT + at('17:59:00.000'))))
+        lines.insert(5, line('18:00:04.000', 'operator()', 'EVENT gps_signal ms=@ from=GOOD to=COARSE '
+                             'GPS signal GOOD -> COARSE'))
+        text, db = self.inputs(lines)
+        self.assertEqual(text, db)
+        (carried,) = [r for r in text if r.startswith('C ')]
+        self.assertTrue(carried.endswith(' 120 15'), carried)
+        src = nogps_replay.collect_text(*nogps_replay.read([self.path], '11-22'))
+        self.assertEqual(len(src.gps_signals), 1)
+
 
 if __name__ == '__main__':
     unittest.main()
