@@ -159,6 +159,64 @@ class ReplayInputTest(unittest.TestCase):
         with open(args.output) as f:
             self.assertEqual([r for r in f.read().splitlines() if r[0] in 'NF'], [])
 
+    def test_a_gap_of_the_box_over_10_s_is_driven_at_the_speed_of_the_trip_lines(self):
+        # Box data at 3 s and 4 s, then none until 24 s, while the TRIP lines say 36 km/h.
+        lines = make_log()[:6]
+        for second in range(3, 26):
+            if second in (3, 4, 24, 25):
+                lines += box_data(second)
+            lines.append(trip(second))
+        lines.append(line('18:00:26.000', 'Stop', 'ACTION stop ms=@ Stop'))
+        text, db = self.inputs(lines)
+        self.assertEqual(db, text)
+        filled = [r.split() for r in text if r.startswith('B ') and at('18:00:04.500') < int(r.split()[1]) <
+                  at('18:00:23.100')]
+        self.assertGreaterEqual(len(filled), 90)
+        self.assertTrue(all(r[4] == '36' for r in filled), filled)
+
+    def test_a_gap_of_the_box_over_10_s_with_a_short_driving_edge_is_not_driven(self):
+        # The TRIP lines say 36 km/h for 2 s of the 20 s gap and 0 after: a stop with a stray driving edge.
+        lines = make_log()[:6]
+        for second in range(3, 26):
+            if second in (3, 4, 24, 25):
+                lines += box_data(second)
+            lines.append(trip(second).replace('speed=36', 'speed=36' if second < 7 else 'speed=0'))
+        lines.append(line('18:00:26.000', 'Stop', 'ACTION stop ms=@ Stop'))
+        text, db = self.inputs(lines)
+        filled = [r.split() for r in text if r.startswith('B ') and at('18:00:04.500') < int(r.split()[1]) <
+                  at('18:00:23.100')]
+        self.assertTrue(all(r[4] == '0' for r in filled), filled)
+
+    def test_a_gap_of_the_box_over_10_s_with_a_drive_before_a_stop_is_driven_there(self):
+        # 8 s of 36 km/h, then a stand with no TRIP lines but the last ones.
+        lines = make_log()[:6]
+        for second in range(3, 26):
+            if second in (3, 4, 24, 25):
+                lines += box_data(second)
+            if second < 12 or second > 22:
+                lines.append(trip(second))
+        lines.append(line('18:00:26.000', 'Stop', 'ACTION stop ms=@ Stop'))
+        text, db = self.inputs(lines)
+        filled = [r.split() for r in text if r.startswith('B ') and at('18:00:04.500') < int(r.split()[1]) <
+                  at('18:00:23.100')]
+        self.assertTrue(any(r[4] == '36' for r in filled), filled)
+        self.assertTrue(any(r[4] == '0' for r in filled), filled)
+
+    def test_a_gap_of_the_box_over_10_s_with_sparse_trip_lines_is_driven(self):
+        # TRIP lines every 4 s say 36 km/h: the seconds between them are driving too, not stops.
+        lines = make_log()[:6]
+        for second in range(3, 26):
+            if second in (3, 4, 24, 25):
+                lines += box_data(second)
+            if second % 4 == 0 and 4 <= second <= 24:
+                lines.append(trip(second))
+        lines.append(line('18:00:26.000', 'Stop', 'ACTION stop ms=@ Stop'))
+        text, db = self.inputs(lines)
+        filled = [r.split() for r in text if r.startswith('B ') and at('18:00:04.500') < int(r.split()[1]) <
+                  at('18:00:23.100')]
+        self.assertGreaterEqual(len(filled), 90)
+        self.assertTrue(all(r[4] == '36' for r in filled), filled)
+
     def test_a_file_that_goes_on_has_no_start_of_the_application(self):
         lines = [l for l in make_log() if 'initNativePlatform' not in l]
         text, db = self.inputs(lines)
