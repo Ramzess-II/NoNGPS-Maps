@@ -748,5 +748,43 @@ for (const kind of ['undo', 'again']) {
   check('no bare build or test command in a prompt', bare.length === 0, bare.join('\n'))
 }
 
+// --- 36. a server PR: its own repo, main branch, npm worktree and checks ---
+{
+  const prompts = {}
+  const SRV = 'koloboid/NoNGPS-Server'
+  const r = await runScript({
+    args: { ws: '/ws', parallel: [pr(1), pr(7, { repo: SRV, files: ['src/holes/routes.ts'] })], slots: 2 },
+    reply: (label, opts, prompt) => {
+      prompts[label] = prompt
+      return base(label)
+    },
+  })
+  console.log('36. one app PR and one server PR')
+  check('both merged', r.out.merged === 2, r.out.results.map((x) => [x.pr, x.repo, x.outcome]))
+  check('the repo is in the report', r.out.results.find((x) => x.pr === 7).repo === SRV)
+  check('the server steps are labelled apart', 'update:srv#7' in prompts, Object.keys(prompts))
+  const u = prompts['update:srv#7']
+  check('it works in the -srv worktree', /\/ws\/worktrees\/merge-\d-srv/.test(u), u.slice(0, 400))
+  check('main, not master', /origin\/main/.test(u) && !/origin\/master/.test(u), u.slice(0, 600))
+  check('the worktree is plain git with npm ci', /git -C \/ws\/server worktree add/.test(u) && /npm ci/.test(u), u)
+  check('no firmware keys for the server', !/sdkconfig|keys\//.test(u), u)
+  check('gh is pointed at the server repo', /-R koloboid\/NoNGPS-Server/.test(u) && !/-R Ramzess-II/.test(u), u)
+  const g = prompts['merge:srv#7']
+  check('the gate runs the server checks', /npm test/.test(g) && /npm run typecheck/.test(g) && !/idf\.py/.test(g), g)
+  check('an untested server PR is refused', /"blocked" with\s+"not tested/.test(g.replace(/\\\n/g, '')) && /don't merge it/.test(g), g)
+  check('the gate waits for its checks', /gh pr checks 7 -R koloboid\/NoNGPS-Server/.test(g), g)
+  check('the gate remakes a missing worktree with npm ci', /worktree add[^\n]*merge-train-srv/.test(g) && /npm ci/.test(g), g.slice(0, 1500))
+  let clean = ''
+  await runScript({
+    args: { ws: '/ws', parallel: [pr(7, { repo: SRV })], slots: 1 },
+    reply: (label, opts, prompt) => {
+      if (label === 'clean') clean = prompt
+      return base(label)
+    },
+  })
+  check('clean removes the server worktree with git and names its branches', /git -C \/ws\/server worktree remove --force/.test(clean) && /\/server: train\/7, train\/gate/.test(clean), clean)
+  check('a PR of an unknown repo is refused', await runScript({ args: { ws: '/ws', parallel: [pr(1, { repo: 'x/y' })] }, reply: base }).then(() => false, () => true))
+}
+
 console.log(failures ? `\n${failures} check(s) FAILED` : '\nall checks passed')
 process.exit(failures ? 1 : 0)
