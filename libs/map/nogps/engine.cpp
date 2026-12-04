@@ -2089,6 +2089,12 @@ void Engine::StopWaitingForGpsMark()
 void Engine::WaitForGpsMark()
 {
   CHECK_THREAD_CHECKER(m_threadChecker, ());
+  // The pill is gone (GPS took over by itself or the mark is back on a road): nothing is left to place.
+  if (m_inertial && !m_inertial->IsUserNeeded())
+  {
+    m_gpsMarkWaiting = false;
+    return;
+  }
   auto const result = TryPlaceMarkByGps();
   if (result == GpsMarkTry::Stale && MsSince(m_gpsMarkWaitStartMs) < kGpsMarkWaitMs)
   {

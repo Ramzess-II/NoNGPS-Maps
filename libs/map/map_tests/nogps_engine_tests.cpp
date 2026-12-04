@@ -1085,6 +1085,29 @@ UNIT_TEST(NoGps_Engine_PlaceMarkByGpsRadiusGrowsWithDistanceDrivenWhenRoadIsLost
   TEST(PlaceByGpsFix(env, markEastM - 250, 3, 4), (env.m_engine.GetTripLine()));
 }
 
+// The pill is tapped on an old fix, then GPS takes the position over by itself: the wait ends without the manual mode.
+UNIT_TEST(NoGps_Engine_PlaceMarkByGpsWaitStopsWhenRoadIsNoLongerLost)
+{
+  auto roads = StreetWithSideRoad(90);
+  Env env(true /* inertial */, &roads);
+  TurnLeftSlowly(env, 46);
+  TEST(env.m_engine.GetStatus().m_roadLost, ());
+  env.m_engine.SetManualMode(false);
+  TEST(env.m_engine.PlaceMarkByGps(), ());
+  TEST(env.m_engine.GetStatus().m_gpsMarkWaiting, ());
+  double const markEastM = East(env.Last().m_position);
+  for (int i = 0; i < 8; ++i)
+  {
+    env.m_clock.Advance(1000);
+    env.m_engine.OnFix(GpsAt(env.m_clock, markEastM + i * 10, 0, 90.0, 10.0));
+  }
+  TEST(!env.m_engine.GetStatus().m_roadLost, (env.m_engine.GetTripLine()));
+  env.m_clock.Advance(Engine::kGpsMarkPollMs);
+  TEST(!env.m_engine.GetStatus().m_gpsMarkWaiting, ());
+  TEST(!env.m_engine.IsManualMode(), ());
+  TEST(!env.m_delegate.HasEvent(Event::GpsMarkFailed), ());
+}
+
 UNIT_TEST(NoGps_Engine_SlowDriftOffRoadIsNotTurn)
 {
   // The heading drifts by 34 degrees, less than a turn: the road is lost as before, no turn is matched.
