@@ -342,6 +342,7 @@ IndexRouter::IndexRouter(VehicleType vehicleType, bool loadAltitudes,
   : m_vehicleType(vehicleType)
   , m_loadAltitudes(loadAltitudes)
   , m_name("astar-bidirectional-" + ToString(m_vehicleType))
+  , m_observedDataSource(dataSource)
   , m_dataSource(dataSource, numMwmIds)
   , m_vehicleModelFactory(CreateVehicleModelFactory(m_vehicleType, countryParentNameGetterFn))
   , m_countryFileFn(countryFileFn)
@@ -373,6 +374,12 @@ IndexRouter::IndexRouter(VehicleType vehicleType, bool loadAltitudes,
   CHECK(m_numMwmTree, ());
   CHECK(m_estimator, ());
   CHECK(m_directionsEngine, ());
+  VERIFY(m_observedDataSource.AddObserver(*this), ());
+}
+
+IndexRouter::~IndexRouter()
+{
+  VERIFY(m_observedDataSource.RemoveObserver(*this), ());
 }
 
 std::unique_ptr<WorldGraph> IndexRouter::MakeSingleMwmWorldGraph()

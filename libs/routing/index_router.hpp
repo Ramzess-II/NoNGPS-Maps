@@ -44,7 +44,9 @@ namespace routing
 class IndexGraph;
 class IndexGraphStarter;
 
-class IndexRouter : public IRouter
+class IndexRouter
+  : public IRouter
+  , private MwmSet::Observer
 {
 public:
   class BestEdgeComparator final
@@ -102,6 +104,8 @@ public:
 
   bool GetBestOutgoingEdges(m2::PointD const & checkpoint, WorldGraph & graph, std::vector<Edge> & edges);
 
+  ~IndexRouter() override;
+
   VehicleType GetVehicleType() const { return m_vehicleType; }
   std::shared_ptr<NumMwmIds> const & GetNumMwmIds() const { return m_numMwmIds; }
 
@@ -112,6 +116,10 @@ public:
   }
 
 private:
+  // MwmSet::Observer overrides. A map that is added may hold roads of the kept square: drop the kept ones. Called on
+  // any thread, so it only raises the flag the GUI thread acts on.
+  void OnMapRegistered(platform::LocalCountryFile const &) override { m_clearPositionState = true; }
+
   /// The roads that cross |rect|, as m_positionRoadGraph.FindRoads() finds them, from the roads kept around the
   /// last lookup: the map index is read once for a square around the lookups, not on every one. The result is
   /// valid until the next call.
@@ -296,6 +304,7 @@ private:
   VehicleType m_vehicleType;
   bool m_loadAltitudes;
   std::string const m_name;
+  DataSource & m_observedDataSource;
   MwmDataSource m_dataSource;
   std::shared_ptr<VehicleModelFactoryInterface> m_vehicleModelFactory;
 
