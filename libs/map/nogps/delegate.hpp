@@ -88,6 +88,9 @@ enum class Event
   BoxReset,
   // The box has not reset itself: it is busy or does not answer, see Status::m_boxResetError.
   BoxResetFailed,
+  // The tap on the road lost panel waited for a GPS fix and GPS can't place the mark: the next tap on the map does,
+  // see Engine::PlaceMarkByGps().
+  GpsMarkFailed,
 };
 
 /// What the platform does about the ESP32 sensor box over Bluetooth LE, told to Engine::OnEsp32BleState().
