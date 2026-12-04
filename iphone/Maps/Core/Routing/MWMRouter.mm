@@ -596,7 +596,14 @@ using namespace routing;
       code != routing::RouterResultCode::Cancelled)
   {
     [MWMRouter router].startWhenBuilt = NO;
-    [MWMRouter router].routeBuildFailed = YES;
+    // NeedMoreMaps over a valid route leaves it usable, as on Android.
+    if (code != routing::RouterResultCode::NeedMoreMaps || ![MWMRouter isRouteValid])
+      [MWMRouter router].routeBuildFailed = YES;
+  }
+  else if (code != routing::RouterResultCode::Cancelled)
+  {
+    // A build that succeeded later replaces the failed one, as BuildState does on Android.
+    [MWMRouter router].routeBuildFailed = NO;
   }
   switch (code)
   {
