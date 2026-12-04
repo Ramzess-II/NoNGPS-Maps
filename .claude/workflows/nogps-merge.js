@@ -124,7 +124,7 @@ const FW_BUILD = (name) => `cd ${WT(name)} && . ~/esp/esp-idf/export.sh >/dev/nu
 // The server's checks, as its CI runs them. The tests start PostGIS through testcontainers, so Docker must run: a
 // machine without it has not tested the PR, which is "not tested", not a failure. The quiet script is the app's.
 const SRV_CHECKS = (name) =>
-  `cd ${WT(name)} && ${FW_QUIET} npm run format:check && ${FW_QUIET} npm run lint && ${FW_QUIET} npm run typecheck && \
+  `cd ${WT(name)} && ${FW_QUIET} npm ci && ${FW_QUIET} npm run format:check && ${FW_QUIET} npm run lint && ${FW_QUIET} npm run typecheck && \
 ${FW_QUIET} npm test`
 // Why every build and test command below goes through QUIET: it prints the tail on success and the error lines plus the
 // tail on failure, so a build log doesn't fill the agent's context. The full output is in the log file it names.
@@ -462,7 +462,7 @@ simulator. A fix to a behavior both apps show is made on both platforms.`
       ? `${SRV_CHECKS(name)}
    The tests need Docker (PostGIS through testcontainers). When Docker doesn't run, run the other three and say so \
 in the reply: that is not a failure. A check that runs and fails: up to 3 attempts, then report "failed" with the \
-output and push nothing. If package.json or the lockfile changed, run npm ci again first.`
+output and push nothing.`
       : isFw(pr)
       ? `build the firmware, as the CI of this repo does for S3 and C3: ${FW_BUILD(name)}
    A build that can't run at all (no ~/esp/esp-idf/export.sh, no keys/) is not a failure: say so in the reply and \
@@ -525,8 +525,8 @@ git -C ${wt} diff --name-only origin/${base}...HEAD
 ${
   isSrv(pr)
     ? `   - The server, whatever the diff touches: ${SRV_CHECKS(GATE + suffix)}
-     (format check, lint, tsc and the tests, as the CI of this repo runs them; node_modules is there from the \
-setup, run npm ci again when package-lock.json changed). The tests start PostGIS through testcontainers: on arm64 \
+     (format check, lint, tsc and the tests, as the CI of this repo runs them; npm ci comes first, as main may have \
+changed the lockfile since the setup). The tests start PostGIS through testcontainers: on arm64 \
 they pick the right image themselves. When Docker doesn't run, nothing was tested: that is not a failure of the PR \
 but not a test either, and the CI run does not stand in for the pair, so don't merge it. Report "blocked" with \
 "not tested: <why>" in reason and combinedTest, and stop; the PR stays open.`

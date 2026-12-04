@@ -773,6 +773,7 @@ for (const kind of ['undo', 'again']) {
   check('the gate runs the server checks', /npm test/.test(g) && /npm run typecheck/.test(g) && !/idf\.py/.test(g), g)
   check('an untested server PR is refused', /"blocked" with\s+"not tested/.test(g.replace(/\\\n/g, '')) && /don't merge it/.test(g), g)
   check('the gate waits for its checks', /gh pr checks 7 -R koloboid\/NoNGPS-Server/.test(g), g)
+  check('the gate checks start with npm ci', /npm ci && [^\n]*npm run format:check/.test(g), g)
   check('the gate remakes a missing worktree with npm ci', /worktree add[^\n]*merge-train-srv/.test(g) && /npm ci/.test(g), g.slice(0, 1500))
   let clean = ''
   await runScript({
