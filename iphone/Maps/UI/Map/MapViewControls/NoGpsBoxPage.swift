@@ -26,6 +26,8 @@ final class NoGpsBoxPage: MWMTableViewController {
   private enum Row: Equatable {
     case readiness
     case item(Part)
+    /// The switch "Share the route".
+    case shareRoute
     case readOnly
     case fixHint
     case firmware
@@ -54,6 +56,7 @@ final class NoGpsBoxPage: MWMTableViewController {
   private var lastValues: [NoGpsBoxValueItem]
   private var shownRows: [[Row]] = []
   private var shownFooters: [String?] = []
+  private let shareRoute = UISwitch()
   private let speedLagValue: UILabel = {
     let label = UILabel()
     label.font = .preferredFont(forTextStyle: .body)
@@ -82,6 +85,13 @@ final class NoGpsBoxPage: MWMTableViewController {
     super.viewDidLoad()
     navigationItem.backButtonDisplayMode = .minimal
     tableView.register(UITableViewCell.self, forCellReuseIdentifier: Constants.cellId)
+    shareRoute.accessibilityLabel = L("nogps_route_share")
+    shareRoute.addTarget(self, action: #selector(shareRouteChanged), for: .valueChanged)
+  }
+
+  @objc
+  private func shareRouteChanged() {
+    NoGps.setRouteShared(shareRoute.isOn)
   }
 
   override func viewWillAppear(_ animated: Bool) {
@@ -119,6 +129,10 @@ final class NoGpsBoxPage: MWMTableViewController {
       // The speed is learned while the box leads the car.
       let parts: [Part] = status.inertialStarted ? [.box, .obd, .car, .speed, .imu] : [.box, .obd, .car, .imu]
       sections.append(Section(rows: parts.map { .item($0) }))
+      if !shareRoute.isTracking {
+        shareRoute.isOn = NoGps.isRouteShared()
+      }
+      sections.append(Section(rows: [.shareRoute], footer: L("nogps_route_share_hint")))
     }
     // Footers are not updated in place.
     let footers = sections.map(\.footer)
@@ -212,6 +226,9 @@ final class NoGpsBoxPage: MWMTableViewController {
       content.secondaryTextProperties.numberOfLines = 0
       cell.accessoryType = .disclosureIndicator
       cell.selectionStyle = .default
+    case .shareRoute:
+      content.text = L("nogps_route_share")
+      cell.accessoryView = shareRoute
     case .readOnly:
       // The phone that follows the other one shows its place.
       content.text = [L("nogps_box_read_only"), NoGpsStatusBar.peerPositionText(status)].compactMap { $0 }

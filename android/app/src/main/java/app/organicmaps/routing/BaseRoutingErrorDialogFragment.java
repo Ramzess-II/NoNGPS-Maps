@@ -79,7 +79,7 @@ abstract class BaseRoutingErrorDialogFragment extends BaseMwmDialogFragment
   public void onDismiss(DialogInterface dialog)
   {
     if (mCancelled && mCancelRoute)
-      RoutingController.get().cancel();
+      RoutingController.get().cancelFailedRoute();
 
     super.onDismiss(dialog);
   }

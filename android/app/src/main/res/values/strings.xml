@@ -1274,6 +1274,12 @@
     <string name="nogps_gps_block_hint">The box and your marks place the car. For places where GPS is spoofed but the app doesn\'t see it.</string>
     <!-- Under the disabled switch Ignore GPS in the Box sheet: no box is heard -->
     <string name="nogps_gps_block_needs_box">GPS can be ignored only while a box is connected: nothing else would move the car.</string>
+    <!-- Switch on the Box page: on, a route set on one phone of the box is set on the other phone too -->
+    <string name="nogps_route_share">Share the route</string>
+    <!-- Under the switch Share the route on the Box page -->
+    <string name="nogps_route_share_hint">A destination set or started on one phone of this box is set on the other phone too. Off, this phone neither sends nor takes routes.</string>
+    <!-- Toast when the other phone of the box has set a route: its name -->
+    <string name="nogps_route_from">Route from %1$s</string>
     <!-- At the top of the page of a car in the Box sheet -->
     <string name="nogps_cars_text">Each box is one car with its own calibration and parking spot.</string>
     <!-- On the Add a car page while the box of the new car is searched -->

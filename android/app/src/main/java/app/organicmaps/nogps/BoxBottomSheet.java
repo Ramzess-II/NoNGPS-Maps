@@ -209,6 +209,7 @@ public class BoxBottomSheet extends BottomSheetDialogFragment
   private TextView mGpsState;
   private TextView mBluetooth;
   private SwitchCompat mGpsBlock;
+  private SwitchCompat mShareRoute;
   private View mGpsBlockHint;
   private View mGpsBlockNeedsBox;
   private View mShop;
@@ -395,6 +396,9 @@ public class BoxBottomSheet extends BottomSheetDialogFragment
       NoGps.nativeSetGpsDisabled(mGpsBlock.isChecked());
       update();
     });
+    mShareRoute = view.findViewById(R.id.box_share_route);
+    mShareRoute.setChecked(NoGps.nativeIsRouteShared());
+    mShareRoute.setOnClickListener(v -> NoGps.nativeSetRouteShared(mShareRoute.isChecked()));
     mShop = view.findViewById(R.id.box_shop);
     mBuyText = view.findViewById(R.id.box_buy_text);
     mSearchBuyText = view.findViewById(R.id.box_search_buy_text);

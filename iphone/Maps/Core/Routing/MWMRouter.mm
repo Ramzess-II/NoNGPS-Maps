@@ -21,6 +21,8 @@
 
 #include "routing/routing_options.hpp"
 
+#include "geometry/mercator.hpp"
+
 #include "kml/type_utils.hpp"
 #include "map/routing_mark.hpp"
 #include "platform/local_country_file_utils.hpp"
@@ -35,8 +37,23 @@ using namespace routing;
 @property(nonatomic) BOOL isAPICall;
 @property(nonatomic) BOOL isRestoreProcessCompleted;
 @property(strong, nonatomic) MWMRoutingOptions * routingOptions;
+// Above zero, a change is not made by the user of this phone: a route of the other phone, an arrival. It is not told
+// to the other phone.
+@property(nonatomic) NSInteger quietCount;
+// A change is told to the other phone once the user's action is done: the state is read then, not in between.
+@property(nonatomic) BOOL shareQueued;
+// The other phone has started the navigation: this phone starts it when the route is built.
+@property(nonatomic) BOOL startWhenBuilt;
+// The route is the other phone's and the user has not changed it: giving it up is not told back.
+@property(nonatomic) BOOL routeFromPeer;
+// The last build ended with an error: like Android's BuildState.ERROR, it is cleared when a build starts.
+@property(nonatomic) BOOL routeBuildFailed;
 
 + (MWMRouter *)router;
++ (void)quietly:(void (^)(void))action;
++ (void)markRouteChanged;
++ (void)startWhenBuilt;
++ (void)addPoint:(MWMRoutePoint *)point allowOptimization:(BOOL)allowOptimization;
 
 @end
 
@@ -122,7 +139,16 @@ using namespace routing;
 
 + (void)stopRouting
 {
+  // Nothing to end without a route, and a received route that failed to build was never this phone's: telling the
+  // other phone would end its navigation.
+  if ([self isRoutingActive] && !([self router].routeFromPeer && [self router].routeBuildFailed))
+    [self markRouteChanged];
   [self stop:YES];
+}
+
++ (void)finishRouting
+{
+  [self quietly:^{ [self stop:YES]; }];
 }
 
 + (BOOL)isRoutingActive
@@ -240,6 +266,7 @@ using namespace routing;
 
   [self doStop:NO];
   GetFramework().GetRoutingManager().SetRouter(coreRouterType(type));
+  [self markRouteChanged];
 }
 
 + (MWMRouterType)type
@@ -295,6 +322,7 @@ using namespace routing;
   RouteMarkData pt = point.routeMarkData;
   GetFramework().GetRoutingManager().RemoveRoutePoint(pt.m_pointType, pt.m_intermediateIndex);
   [[MWMNavigationDashboardManager sharedManager] onRoutePointsUpdated];
+  [self markRouteChanged];
   [self rebuildWithBestRouter:NO];
 }
 
@@ -327,6 +355,7 @@ using namespace routing;
   RouteMarkData newPt = newPoint.routeMarkData;
   routingManager.ReplaceRoutePoint(pt.m_pointType, pt.m_intermediateIndex, std::move(newPt));
   [[MWMNavigationDashboardManager sharedManager] onRoutePointsUpdated];
+  [self markRouteChanged];
   [self rebuildWithBestRouter:NO];
 }
 
@@ -334,6 +363,7 @@ using namespace routing;
 {
   if (!GetFramework().GetRoutingManager().ReverseRoutePoints())
     return;
+  [self markRouteChanged];
   [self rebuildWithBestRouter:NO];
 }
 
@@ -344,6 +374,11 @@ using namespace routing;
 
 + (void)addPoint:(MWMRoutePoint *)point
 {
+  [self addPoint:point allowOptimization:RoutingOptions::LoadRouteOptimizationFromSettings()];
+}
+
++ (void)addPoint:(MWMRoutePoint *)point allowOptimization:(BOOL)allowOptimization
+{
   if (!point)
   {
     NSAssert(NO, @"Point can not be nil");
@@ -351,8 +386,9 @@ using namespace routing;
   }
 
   RouteMarkData pt = point.routeMarkData;
-  GetFramework().GetRoutingManager().AddRoutePoint(std::move(pt), RoutingOptions::LoadRouteOptimizationFromSettings());
+  GetFramework().GetRoutingManager().AddRoutePoint(std::move(pt), allowOptimization);
   [[MWMNavigationDashboardManager sharedManager] onRoutePointsUpdated];
+  [self markRouteChanged];
 }
 
 + (void)continueRouteToPointAndRebuild:(MWMRoutePoint *)point
@@ -368,6 +404,7 @@ using namespace routing;
     return;
 
   [[MWMNavigationDashboardManager sharedManager] onRoutePointsUpdated];
+  [self markRouteChanged];
   [self rebuildWithBestRouter:NO];
 }
 
@@ -430,6 +467,7 @@ using namespace routing;
   if (bestRouter)
     self.type = routerType(rm.GetBestRouter(points.front().m_position, points.back().m_position));
 
+  [self router].routeBuildFailed = NO;
   [[MWMMapViewControlsManager manager] onRouteRebuild];
   rm.BuildRoute();
 }
@@ -449,6 +487,7 @@ using namespace routing;
       {
         [[MWMRoutingManager routingManager] startRoute];
         [[MWMMapViewControlsManager manager] onRouteStart];
+        [self markRouteChanged];
       }
       else
       {
@@ -544,12 +583,28 @@ using namespace routing;
 
   [[MWMMapViewControlsManager manager] onRouteReady:hasWarnings];
   [self updateFollowingInfo];
+  [MWMRouter startWhenBuilt];
 }
 
 - (void)processRouteBuilderEvent:(routing::RouterResultCode)code
                        countries:(storage::CountriesSet const &)absentCountries
 {
   MWMMapViewControlsManager * mapViewControlsManager = [MWMMapViewControlsManager manager];
+  // The usual error or download dialog is shown below, the navigation of the other phone is not started. The end of an
+  // earlier build says nothing of the one that is asked for.
+  if (code != routing::RouterResultCode::NoError && code != routing::RouterResultCode::HasWarnings &&
+      code != routing::RouterResultCode::Cancelled)
+  {
+    [MWMRouter router].startWhenBuilt = NO;
+    // NeedMoreMaps over a valid route leaves it usable, as on Android.
+    if (code != routing::RouterResultCode::NeedMoreMaps || ![MWMRouter isRouteValid])
+      [MWMRouter router].routeBuildFailed = YES;
+  }
+  else if (code != routing::RouterResultCode::Cancelled)
+  {
+    // A build that succeeded later replaces the failed one, as BuildState does on Android.
+    [MWMRouter router].routeBuildFailed = NO;
+  }
   switch (code)
   {
   case routing::RouterResultCode::NoError: [self onRouteReady:NO]; break;
@@ -594,8 +649,11 @@ using namespace routing;
   switch (recommendation)
   {
   case MWMRouterRecommendationRebuildAfterPointsLoading:
-    [MWMRouter addPointAndRebuild:[[MWMRoutePoint alloc] initWithLastLocationAndType:MWMRoutePointTypeStart
-                                                                   intermediateIndex:0]];
+    // A restored route is not a change of the user.
+    [MWMRouter quietly:^{
+      [MWMRouter addPointAndRebuild:[[MWMRoutePoint alloc] initWithLastLocationAndType:MWMRoutePointTypeStart
+                                                                     intermediateIndex:0]];
+    }];
     break;
   }
 }
@@ -610,7 +668,11 @@ using namespace routing;
     [activeAlertController presentDownloaderAlertWithCountries:countries
         code:code
         cancelBlock:^{
-          if (code != routing::RouterResultCode::NeedMoreMaps)
+          if (code == routing::RouterResultCode::NeedMoreMaps)
+            return;
+          if ([MWMRouter router].routeFromPeer)
+            [MWMRouter finishRouting];
+          else
             [MWMRouter stopRouting];
         }
         downloadBlock:^(storage::CountriesVec const & downloadCountries, MWMVoidBlock onSuccess) {
@@ -712,7 +774,132 @@ using namespace routing;
 {
   // The core keeps the approved order while following or in Ruler mode.
   if ([self isRoutingActive] && GetFramework().GetRoutingManager().OptimizeRoutePoints())
+  {
+    [self markRouteChanged];
     [self rebuildWithBestRouter:NO];
+  }
+}
+
+#pragma mark - The route of the other phone
+
++ (void)quietly:(void (^)(void))action
+{
+  MWMRouter * router = [self router];
+  router.quietCount++;
+  action();
+  router.quietCount--;
+}
+
+// The user of this phone has changed the route: the other phone gets the state when the action is done.
++ (void)markRouteChanged
+{
+  MWMRouter * router = [self router];
+  if (router.quietCount > 0)
+    return;
+  // What the user does supersedes a start the other phone has asked for.
+  router.startWhenBuilt = NO;
+  router.routeFromPeer = NO;
+  if (router.shareQueued)
+    return;
+  router.shareQueued = YES;
+  dispatch_async(dispatch_get_main_queue(), ^{ [self shareRoute]; });
+}
+
++ (void)shareRoute
+{
+  MWMRouter * router = [self router];
+  // The route of the other phone has been taken since: it is the newest, nothing of this phone is left to tell.
+  if (!router.shareQueued)
+    return;
+  router.shareQueued = NO;
+
+  auto & rm = GetFramework().GetRoutingManager();
+  auto const marks = rm.GetRoutePoints();
+  NSMutableArray<MWMRoutePoint *> * points = [NSMutableArray arrayWithCapacity:marks.size()];
+  BOOL startPoint = NO;
+  for (auto const & mark : marks)
+  {
+    if (mark.m_pointType == RouteMarkType::Start)
+    {
+      // The start at the position of the car is the position of the other phone's car.
+      if (mark.m_isMyPosition)
+        continue;
+      startPoint = YES;
+    }
+    [points addObject:[[MWMRoutePoint alloc] initWithRouteMarkData:mark]];
+  }
+  // A lone start would be taken as the finish.
+  if (startPoint && points.count < 2)
+    return;
+
+  MWMNoGpsRouteMode mode = MWMNoGpsRouteModeEnded;
+  if (!marks.empty())
+    mode = [self isOnRoute] ? MWMNoGpsRouteModeNavigating : MWMNoGpsRouteModePlanned;
+  [MWMNoGps shareRouteWithMode:mode router:static_cast<NSInteger>(rm.GetRouter()) startPoint:startPoint points:points];
+}
+
++ (void)applyPeerRouteWithMode:(MWMNoGpsRouteMode)mode
+                        router:(NSInteger)router
+                    startPoint:(BOOL)startPoint
+                        points:(NSArray<MWMRoutePoint *> *)points
+                    senderName:(NSString *)senderName
+{
+  MWMRouter * state = [self router];
+  state.shareQueued = NO;
+  state.startWhenBuilt = NO;
+  NSUInteger const first = startPoint ? 1 : 0;
+  if (mode != MWMNoGpsRouteModeEnded && points.count <= first)
+    return;
+
+  [self quietly:^{
+    if (mode == MWMNoGpsRouteModeEnded)
+    {
+      if ([self pointsCount] > 0 || [self isRoutingActive])
+        [self stop:YES];
+      return;
+    }
+
+    [self stop:YES];
+    if (router >= 0 && router < static_cast<NSInteger>(routing::RouterType::Count))
+      [self setType:routerType(static_cast<routing::RouterType>(router))];
+
+    auto const pointOf = ^MWMRoutePoint *(NSUInteger index, MWMRoutePointType type, NSUInteger stopIndex) {
+      MWMRoutePoint * point = points[index];
+      m2::PointD const mercatorPoint = mercator::FromLatLon(point.latitude, point.longitude);
+      return [[MWMRoutePoint alloc] initWithCGPoint:CGPointMake(mercatorPoint.x, mercatorPoint.y)
+                                              title:point.title
+                                           subtitle:@""
+                                               type:type
+                                  intermediateIndex:stopIndex];
+    };
+    MWMRoutePoint * start = startPoint ? pointOf(0, MWMRoutePointTypeStart, 0)
+                                       : [[MWMRoutePoint alloc] initWithLastLocationAndType:MWMRoutePointTypeStart
+                                                                          intermediateIndex:0];
+    // Start and finish first, then the stops: the order of the stops is the other phone's, it is not optimized.
+    if (start)
+      [self addPoint:start allowOptimization:NO];
+    [self addPoint:pointOf(points.count - 1, MWMRoutePointTypeFinish, 0) allowOptimization:NO];
+    for (NSUInteger i = first; i + 1 < points.count; ++i)
+      [self addPoint:pointOf(i, MWMRoutePointTypeIntermediate, 0) allowOptimization:NO];
+    [self rebuildWithBestRouter:NO];
+    state.startWhenBuilt = mode == MWMNoGpsRouteModeNavigating;
+    state.routeFromPeer = YES;
+  }];
+  if (mode != MWMNoGpsRouteModeEnded)
+    [Toast showWithText:[NSString stringWithFormat:L(@"nogps_route_from"), senderName]];
+}
+
+// The route of the other phone is built and it has started the navigation. It starts here only from the position of
+// the car: a start from another point asks the user, see +start.
++ (void)startWhenBuilt
+{
+  MWMRouter * router = [self router];
+  if (!router.startWhenBuilt)
+    return;
+  router.startWhenBuilt = NO;
+  if (![MWMSettings routingDisclaimerApproved] || ![self startPoint].isMyPosition || ![MWMLocationManager lastLocation])
+    return;
+  [self quietly:^{ [self start]; }];
 }
 
 + (void)showNavigationMapControls
