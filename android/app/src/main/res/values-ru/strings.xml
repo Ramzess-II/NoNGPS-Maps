@@ -1244,6 +1244,12 @@
     <string name="nogps_gps_block_hint">Машину ведут блок и ваши метки. Для мест, где GPS подменён, а приложение этого не видит.</string>
     <!-- Under the disabled switch Ignore GPS in the Box sheet: no box is heard -->
     <string name="nogps_gps_block_needs_box">GPS можно игнорировать, только когда подключён блок: иначе машину ничто не поведёт.</string>
+    <!-- Switch on the Box page: on, a route set on one phone of the box is set on the other phone too -->
+    <string name="nogps_route_share">Делиться маршрутом</string>
+    <!-- Under the switch Share the route on the Box page -->
+    <string name="nogps_route_share_hint">Точка назначения, заданная или запущенная на одном телефоне этого блока, задаётся и на другом. Если выключить, этот телефон не отправляет и не принимает маршруты.</string>
+    <!-- Toast when the other phone of the box has set a route: its name -->
+    <string name="nogps_route_from">Маршрут от «%1$s»</string>
     <!-- At the top of the page of a car in the Box sheet -->
     <string name="nogps_cars_text">Каждый блок — это одна машина со своей калибровкой и местом парковки.</string>
     <!-- On the Add a car page while the box of the new car is searched -->
