@@ -439,6 +439,14 @@ extension CarPlayRouter: RoutingManagerListener {
   }
 
   func processRouteBuilderEvent(with code: RouterResultCode, countries: [String]) {
+    // MWMRouter doesn't see the builder events while CarPlay owns routing. A cancelled build says nothing, and a route
+    // that is still valid after NeedMoreMaps stays usable.
+    switch code {
+    case .noError, .hasWarnings: MWMRouter.noteRouteBuildFailed(false)
+    case .cancelled: break
+    case .needMoreMaps where MWMRouter.isRouteValid(): break
+    default: MWMRouter.noteRouteBuildFailed(true)
+    }
     guard isRoutingPresentationActive, let trip = previewTrip else {
       return
     }

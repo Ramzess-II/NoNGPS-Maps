@@ -809,6 +809,11 @@ using namespace routing;
     [self markRouteChanged];
 }
 
++ (void)noteRouteBuildFailed:(BOOL)failed
+{
+  [self router].routeBuildFailed = failed;
+}
+
 + (void)shareRoute
 {
   MWMRouter * router = [self router];
