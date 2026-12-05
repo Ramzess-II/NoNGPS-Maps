@@ -8183,6 +8183,36 @@ UNIT_TEST(NoGps_LogFormat_LinesTheReplayCompareCountsAreTagged)
     TEST(!env.m_engine.PlaceMarkByTap(At(100'000, 3)), ());
     TEST_EQUAL(LoggedLines::Starting("EVENT no_road_at_tap ms=").size(), 1, ());
   }
+  {
+    // As in NoGps_Engine_CarOnRoadBesideRouteHasLeftRoute.
+    Env env(true /* inertial */);
+    env.m_map.m_navigating = true;
+    env.m_map.m_routeAsideM = 0;
+    MarkCar(env, 0);
+    env.Drive(5000, 54, 0);
+    LoggedLines lines;
+    env.m_map.m_routeAsideM = -25;
+    env.Drive(3500, 54, 0);
+    auto const left = LoggedLines::Starting("RULE route_left_beside ms=");
+    TEST_EQUAL(left.size(), 1, ());
+    TEST(left[0].find(" beside the route, the route is left") != std::string::npos, (left[0]));
+  }
+  {
+    // As in NoGps_Engine_CarAtRoundaboutIsNotLost: the car is off the roads at a roundabout.
+    PieceRoads roads({{-300, 0, -30, 0}, {75, 7.5, 400, 7.5}}, {});
+    roads.AddRoundabout(15, 0, 25);
+    Env env(true /* inertial */, &roads);
+    MarkCar(env, -100);
+    env.Drive(8000, 27, 0);
+    LoggedLines lines;
+    env.Drive(1000, 27, 45);
+    env.Drive(2000, 27, -35);
+    env.Drive(1500, 27, 0);
+    env.Drive(2500, 27, 5);
+    env.Drive(2500, 27, 5);
+    env.Drive(4000, 27, 0);
+    TEST(!LoggedLines::Starting("EVENT off_roads_at_roundabout ms=").empty(), ());
+  }
 }
 
 UNIT_TEST(NoGps_LogFormat_ProseLinesHaveTagAndTime)
