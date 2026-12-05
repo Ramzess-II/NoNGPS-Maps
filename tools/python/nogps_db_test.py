@@ -434,16 +434,19 @@ class OffsetTest(unittest.TestCase):
         self.assertIsNone(nogps_db.utc_offset_ms(self.DAY, starts[:1]))
 
     def test_one_stale_name_does_not_shift_a_day_of_two_files(self):
-        # Two files, one kept the name of the evening before: the offsets are 2 h and 2 h 40 min:
-        # the smaller wins, a stale name being the later time.
-        starts = [('180000.log', utc_ms('2026-11-24 16:00:00')), ('190000.log', utc_ms('2026-11-24 16:20:00'))]
+        # Two files, one kept the name of the evening before. Its after-midnight part was written first, so the
+        # file with the later ms= is the real one, whatever the time of day: offsets 2 h and -9 h 26 min.
+        starts = [('071634.log', utc_ms('2026-11-24 16:42:34')), ('184235.log', utc_ms('2026-11-24 16:42:35'))]
+        self.assertEqual(nogps_db.utc_offset_ms(self.DAY, starts), 2 * 3600_000)
+        # Offsets 2 h 30 min and 2 h: the real file is the later one again.
+        starts = [('173000.log', utc_ms('2026-11-24 15:00:00')), ('180000.log', utc_ms('2026-11-24 16:00:01'))]
         self.assertEqual(nogps_db.utc_offset_ms(self.DAY, starts), 2 * 3600_000)
         starts = [('180000.log', utc_ms('2026-11-24 16:00:00')), ('190000.log', utc_ms('2026-11-24 17:00:00')),
                   ('200000.log', utc_ms('2026-11-24 17:20:00'))]
         self.assertEqual(nogps_db.utc_offset_ms(self.DAY, starts), 2 * 3600_000)
 
-    def test_a_tie_takes_the_smaller_offset_even_when_the_other_is_nearer_zero(self):
-        # Offsets -5 h and -2 h: the stale name is the later time, so the bigger difference is the wrong one.
+    def test_a_tie_takes_the_group_with_the_latest_ms(self):
+        # Offsets -5 h and -2 h: the file of the later ms= is the real one, not the one nearer zero.
         starts = [('180000.log', utc_ms('2026-11-24 23:00:00')), ('190000.log', utc_ms('2026-11-24 21:00:00'))]
         self.assertEqual(nogps_db.utc_offset_ms(self.DAY, starts), -5 * 3600_000)
 
