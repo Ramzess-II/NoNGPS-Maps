@@ -60,8 +60,9 @@ plus the "Time Zone:" next to it.
       reference is fused=, its fixes the ones nogps_log.py measures (ref=fused), and the output says which. The first
       line says which set the day is in. The trip is read from the database; the file driven again is text. The table
       of events then counts what the database has: the rules, events and actions with a name, the route states and the
-      seconds of `lost` and `self`. A day driven with a build older than their tags has the plain lines of the core
-      (a turn not at a crossing, a bend that tells nothing, other marks, ...) uncounted; --text counts them.
+      seconds of `lost` and `self`. A day driven with a build older than the tags of the lines of the core (a turn not
+      at a crossing, a bend that tells nothing, other marks, ...) has no row of them: the table leaves such an event
+      out when the database has none, and --text counts them from the plain text.
 
   nogps_replay.py run logs --tool build-<name>-o2/nogps_replay_tool --data_path <maps> [--settings <ini>]
       [--day MM-DD ...] [-j N] -o <folder> [--no-taps] [--no-route] [--fresh] [--any-maps] [--db <databases>]
@@ -1223,6 +1224,12 @@ DB_EVENTS = {
     'bend told nothing', 'gentle bend told nothing', 'route rebuilt: the mark put off it',
     'route left: the car on a road beside it', 'alternative route followed', 'other mark added', 'other mark dropped',
     'turn place told by the way driven'}
+# The tags of these came later than the others: a day of a build without them has none of the rows, which says
+# nothing about the trip, so the table leaves such an event out when the database has no row of it.
+DB_LATE_EVENTS = DB_EVENTS - {
+    'road lost', 'followed apart off the roads', 'mark waited ahead at a bend', 'mark waited ahead at a roundabout',
+    'mark put on a road past a roundabout', 'turn moved to a crossing', 'bend moved', 'gentle bend moved',
+    'seconds on another branch of a fork', 'mark switched to another road'}
 DB_ROUTE_EVENTS = [('route asked for', r'^Route state = RouteBuilding was'),
                    ('route rebuilt: the car left it', r'^Route state = RouteRebuilding was RouteNeedRebuild')]
 DB_SECONDS = (('seconds stopped as lost', 'lost'), ('seconds followed apart', 'self'))
@@ -1272,6 +1279,8 @@ def compare_stats(trips, others, replayed, replayed_others, start, end, change, 
         rx_replayed = re.compile(pattern)
         a = sum(1 for ms, text, _ in others if start <= ms <= end and rx.search(text))
         b = sum(1 for ms, text, _ in replayed_others if start <= ms <= end and rx_replayed.search(text))
+        if db and a == 0 and name in DB_LATE_EVENTS:
+            continue
         stats['events'].append((name, a, b))
     for name, key in (DB_SECONDS if db else DB_SECONDS + (('seconds paused', 'paused'),)):
         a = sum(1 for f in trips if start <= f['ms'] <= end and f.get(key) == '1' and number(f, 'speed', 0) > 0)

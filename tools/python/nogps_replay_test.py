@@ -389,6 +389,11 @@ class ReplayInputTest(unittest.TestCase):
                      'route left: the car on a road beside it'):
             self.assertEqual((counts[name], c[name]), (1, (1, 1)), name)
         self.assertNotIn('seconds paused', c)
+        # A trip of a build older than the tags has no row of them: the table leaves the event out.
+        untagged = nogps_replay.compare_stats(db_trips, [o for o in db_others if 'Other mark' not in o[1]], trips,
+                                              others, 0, 86_400_000, 15, db=True)['events']
+        self.assertNotIn('other mark added', [name for name, _, _ in untagged])
+        self.assertIn('bend moved', [name for name, _, _ in untagged])
         self.assertEqual(nogps_replay.logged_map_versions(db_others), [['260714']])
 
     def test_the_route_rows_of_the_database_meet_the_session_lines_of_the_replay(self):
