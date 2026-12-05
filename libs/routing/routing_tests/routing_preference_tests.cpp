@@ -158,4 +158,25 @@ UNIT_CLASS_TEST(RoutingPreferenceFixture, RecreatedGraphsUseTheRequestSnapshot)
   auto graph = router->MakeSingleMwmWorldGraph();
   TEST(!graph->IsRoutingOptionsGood(Segment(0, m_ferryFeature, 0, true)), ());
 }
+UNIT_CLASS_TEST(RoutingPreferenceFixture, AddedMapDropsKeptRoads)
+{
+  // The same roads in a second map: they join the roads found around the point once the map is registered.
+  BuildFB(GetPlatform().ReadPathForFile("test_data/osm/routing_options.osm"), "Austria");
+  BuildFeatures("Austria");
+  BuildRouting("Austria", "Austria");
+  auto const file = platform::LocalCountryFile::MakeTemporary(GetMwmPath("Austria"));
+  m_ids->RegisterFile(file.GetCountryFile());
+
+  auto router = Router(VehicleType::Car);
+  auto const point = mercator::FromLatLon(1, 1.01);
+  double constexpr kRadiusM = 50.0;
+  std::vector<RoadAlong> before;
+  router->FindRoadsAlong(point, m2::PointD::Zero(), kRadiusM, before);
+  TEST(!before.empty(), ());
+
+  CHECK_EQUAL(m_data.RegisterMap(file).second, MwmSet::RegResult::Success, ());
+  std::vector<RoadAlong> after;
+  router->FindRoadsAlong(point, m2::PointD::Zero(), kRadiusM, after);
+  TEST_GREATER(after.size(), before.size(), ());
+}
 }  // namespace routing_preference_tests
