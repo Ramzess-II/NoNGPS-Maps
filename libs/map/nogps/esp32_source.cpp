@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cstdio>
 #include <random>
 
@@ -1021,7 +1022,7 @@ void Esp32Source::OnEvent(esp32::Event const & event)
     m_loggedEvents.erase(m_loggedEvents.begin());
   if (!m_droveWithoutPhoneTold &&
       (event.m_code == "PHONE_LOST" || event.m_code == "PHONE_CONNECTED" || event.m_code == "OBD_NO_SPEED" ||
-       event.m_code == "BOOT" || event.m_code == "WIFI_ON"))
+       event.m_code == "BOOT" || event.m_code == "WIFI_ON" || event.m_code == "DROVE"))
   {
     m_driveEvents.emplace(event.m_number, event);
     if (m_driveEvents.size() > kMaxLoggedEvents)
@@ -1085,21 +1086,26 @@ void Esp32Source::OnEvent(esp32::Event const & event)
 
 void Esp32Source::TellDroveWithoutPhone()
 {
-  if (m_droveWithoutPhoneTold || !DroveWithoutPhone())
+  if (m_droveWithoutPhoneTold)
+    return;
+  auto const distanceM = DroveWithoutPhone();
+  if (!distanceM)
     return;
   m_droveWithoutPhoneTold = true;
-  LOG(LINFO, (LogHead(m_clock, "EVENT", "drove_without_phone"), "The box saw the car drive without a phone"));
-  m_listener.OnBoxDroveWithoutPhone();
+  LOG(LINFO, (LogHead(m_clock, "EVENT", "drove_without_phone"),
+              "The box saw the car drive without a phone, dist =", *distanceM, "m"));
+  m_listener.OnBoxDroveWithoutPhone(*distanceM);
 }
 
-bool Esp32Source::DroveWithoutPhone() const
+std::optional<double> Esp32Source::DroveWithoutPhone() const
 {
   // The journal is still coming: the box has told its last event and the ones before it are not all here yet.
   if (m_boxLastEvent < 0 || m_loggedEvents.empty() || *m_loggedEvents.rbegin() < m_boxLastEvent ||
       static_cast<int64_t>(m_loggedEvents.size()) != *m_loggedEvents.rbegin() - *m_loggedEvents.begin() + 1)
-    return false;
+    return std::nullopt;
   int phones = 0;
   bool drove = false;
+  double distanceM = 0;
   int connectsSince = 0;
   std::optional<int64_t> lostMs;
   for (auto const & entry : m_driveEvents)
@@ -1126,10 +1132,20 @@ bool Esp32Source::DroveWithoutPhone() const
       phones = 0;
       lostMs.reset();
     }
+    else if (event.m_code == "DROVE")
+    {
+      // "<meters> m", after the connection of the first phone that came back. The first one after the drive counts.
+      uint32_t meters = 0;
+      std::string_view const text = event.m_text;
+      if (drove && distanceM == 0 && std::from_chars(text.data(), text.data() + text.size(), meters).ec == std::errc())
+        distanceM = meters;
+    }
     else if (lostMs && event.m_timeMs - *lostMs >= kDroveWithoutPhoneMs)
       drove = true;
   }
-  return drove && connectsSince <= 1;
+  if (!drove || connectsSince > 1)
+    return std::nullopt;
+  return distanceM;
 }
 
 void Esp32Source::RequestLostEvents(int64_t fromNumber)

@@ -134,7 +134,9 @@ public:
 
     /// The journal of the box tells that the car drove without any phone: it lost the phones, and the car then
     /// stopped Esp32Source::kDroveWithoutPhoneMs or more after, see Esp32Source::OnEvent(). Told once for a journal.
-    virtual void OnBoxDroveWithoutPhone() {}
+    /// |distanceM| is the path of the car with no phone connected by the event DROVE of the box, 0 if the box
+    /// (before the firmware that sends it) doesn't tell.
+    virtual void OnBoxDroveWithoutPhone(double /* distanceM */) {}
 
     /// The other phone on the box has sent its place, carried to now, see PeerSync.
     virtual void OnPeerPlace(PeerPlace const & /* place */) {}

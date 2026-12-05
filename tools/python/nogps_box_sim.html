@@ -252,7 +252,8 @@ function showBonds(state) {
     '<button id="evKeyMissing" title="Section 10: the box has no key for a phone (LTK request)">BT_KEY_MISSING</button> ' +
     '<button id="evPrevBoot" title="BT_KEY_MISSING as the box brings it back after a reboot: prev boot">prev boot</button> ' +
     '<button id="evRepair" title="Section 10: a repeat pairing has started">BT_REPAIR</button> ' +
-    '<button id="evBtBoot" title="Section 10: the stack is up, with the bonds and IRKs of the store">BT_BOOT</button></p>';
+    '<button id="evBtBoot" title="Section 10: the stack is up, with the bonds and IRKs of the store">BT_BOOT</button> ' +
+    '<button id="evDrove" title="Section 10: the car drove 1500 m while no phone was connected">DROVE</button></p>';
   for (const button of $('bonds').querySelectorAll('button[data-forget]')) {
     button.onclick = () => action('forget_bond', button.dataset.forget);
   }
@@ -263,6 +264,7 @@ function showBonds(state) {
   $('evPrevBoot').onclick = () => action('prev_boot');
   $('evRepair').onclick = () => action('repair');
   $('evBtBoot').onclick = () => action('bt_boot');
+  $('evDrove').onclick = () => action('drove', '1500');
 }
 
 function escape(text) {
