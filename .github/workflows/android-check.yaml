@@ -55,6 +55,18 @@ jobs:
       - name: Checkout sources
         uses: actions/checkout@v6
 
+      # The repositories sometimes fail to resolve a Gradle plugin for a few seconds (#815):
+      # retry only the resolution, so a real lint failure doesn't run twice.
+      - name: Resolve Gradle plugins
+        shell: bash
+        working-directory: android
+        run: |
+          for attempt in 1 2 3; do
+            ./gradlew help -q && exit 0
+            sleep 30
+          done
+          exit 1
+
       - name: Lint
         shell: bash
         working-directory: android
