@@ -1141,7 +1141,10 @@ class GpsTrack:
         the car drives. Its rows are the TRIP fields as nogps_trip_log.parse_trip() gives them."""
         meter = nogps_trip_log.ErrorMeter()
         for f in trips:
-            row = nogps_trip_log.parse_trip(' '.join('%s=%s' % (k, v) for k, v in f.items() if k != 'ms'))
+            # A row of the database calls the age of the mark markAge, the TRIP line age.
+            row = nogps_trip_log.parse_trip(' '.join('%s=%s' % ('age' if k == 'markAge' else k, v)
+                                                     for k, v in f.items() if k != 'ms'))
+            row.setdefault('age', '0')
             meter.add(row, f['ms'] / 1000)
             if row.get('ref') != 'fused' or 'err_why' in row or f.get('spoofed') == '1':
                 continue

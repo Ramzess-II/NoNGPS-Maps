@@ -468,6 +468,10 @@ class ReferenceTest(unittest.TestCase):
         self.assertEqual(stats['reference'], 'fused')
         self.assertEqual(dict(stats['errors'])['the trip, all']['n'], 18)
 
+    def test_database_rows_carry_markage(self):
+        trips = [{('markAge' if k == 'age' else k): v for k, v in t.items()} for t in self.drive('fused')]
+        self.assertNotEqual(nogps_replay.GpsTrack(trips).times, [])
+
     def test_fused_fixes_of_the_error_meter_only(self):
         # Fixes of 100 m, and a fix without a course while the car drives, are not the reference; GPS needs 12 m.
         self.assertEqual(nogps_replay.GpsTrack(self.drive('fused', accuracy=100.0)).times, [])
