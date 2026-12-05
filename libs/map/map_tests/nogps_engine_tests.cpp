@@ -8452,7 +8452,10 @@ UNIT_TEST(NoGps_Engine_KeptCarIsRoughAfterTheBoxSawItDriveWithoutPhoneInTheBackg
   auto const known = car.Accuracy();
   TEST_LESS(known, Engine::kDroveWithoutPhoneAccuracyM, ());
   car.m_env.m_engine.Stop();
+  // The app stays in the background for 14 minutes, then the repeat of the manual mark runs at the start.
+  car.m_env.m_clock.Advance(840'000);
   car.m_env.m_engine.Start();
+  car.m_env.Drive(1000, 0, 0);
   car.Event(0, 1000, "PHONE_CONNECTED");
   car.Event(1, 600'000, "PHONE_LOST");
   car.Event(2, 1'440'000, "OBD_NO_SPEED");

@@ -1023,8 +1023,7 @@ void Engine::OnBoxDroveWithoutPhone()
   // was stopped in the background. A mark that the user, GPS or the calculation has set since is known.
   bool const restored = m_parkedAt && m_manualMode && m_manualLocation && m_manualLocation->m_position == *m_parkedAt &&
                         (!m_savedLocation || m_savedLocation->m_position == *m_parkedAt);
-  bool const kept = m_markAtStop && m_savedLocation && m_savedLocation->m_position == m_markAtStop->m_position &&
-                    m_savedLocation->m_timeMs == m_markAtStop->m_timeMs;
+  bool const kept = m_markAtStop && m_savedLocation && m_savedLocation->m_position == m_markAtStop->m_position;
   if (!restored && !kept)
     return;
   auto & mark = restored ? *m_manualLocation : *m_savedLocation;
@@ -2212,6 +2211,7 @@ void Engine::PutMark(ms::LatLon const & position, RoadPoint const & road, char c
               "location =", location.m_position, "bearing =", road.m_bearingDeg, "heading was =", GetCarBearing()));
 
   m_manualLocation = location;
+  m_markAtStop.reset();
   m_manualSetTimeMs = m_clock.NowMs();
   if (std::string_view(by) != "core" && std::string_view(by) != "peer")
     m_userMovedMs = m_manualSetTimeMs;
@@ -2380,6 +2380,7 @@ double Engine::ShiftPosition(double distanceM)
   // The position is set by the user now, so it is as fresh as a manual mark.
   m_manualSetTimeMs = m_clock.NowMs();
   m_userMovedMs = m_manualSetTimeMs;
+  m_markAtStop.reset();
   if (m_manualLocation)
   {
     m_manualLocation->m_position = shifted->m_position;
