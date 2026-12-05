@@ -51,7 +51,6 @@ using namespace routing;
 
 + (MWMRouter *)router;
 + (void)quietly:(void (^)(void))action;
-+ (void)markRouteChanged;
 + (void)startWhenBuilt;
 + (void)addPoint:(MWMRoutePoint *)point allowOptimization:(BOOL)allowOptimization;
 

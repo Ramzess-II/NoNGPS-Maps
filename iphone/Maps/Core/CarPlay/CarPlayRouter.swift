@@ -54,8 +54,13 @@ final class CarPlayRouter: NSObject {
     isRoutingPresentationActive = isActive
   }
 
-  func completeRouteAndRemovePoints() {
+  /// `notifyPeer` is false when the route is over by itself: the other phone ends it on its own.
+  func completeRouteAndRemovePoints(notifyPeer: Bool = true) {
     let manager = RoutingManager.routingManager
+    // Nothing to end without a route: the other phone's navigation stays.
+    if notifyPeer, MWMRouter.isRoutingActive() {
+      MWMRouter.markRouteChanged()
+    }
     manager.stopRoutingAndRemoveRoutePoints(true)
     manager.deleteSavedRoutePoints()
     manager.apply(routeType: .vehicle)
@@ -101,6 +106,7 @@ final class CarPlayRouter: NSObject {
     let manager = RoutingManager.routingManager
     manager.add(routePoint: startPoint)
     manager.add(routePoint: endPoint)
+    MWMRouter.markRouteChanged()
 
     do {
       try manager.buildRoute()
@@ -129,6 +135,7 @@ final class CarPlayRouter: NSObject {
     }
     manager.add(routePoint: startPoint)
     manager.apply(routeType: .vehicle)
+    MWMRouter.markRouteChanged()
     do {
       try manager.buildRoute()
     } catch let error as NSError {
@@ -142,6 +149,7 @@ final class CarPlayRouter: NSObject {
   func startRoute() {
     let manager = RoutingManager.routingManager
     manager.startRoute()
+    MWMRouter.markRouteChanged()
   }
 
   func setupCarPlaySpeedCameraMode() {
@@ -252,7 +260,7 @@ extension CarPlayRouter {
     routeSession?.finishTrip()
     routeSession = nil
     registeredManeuvers.removeAll()
-    completeRouteAndRemovePoints()
+    completeRouteAndRemovePoints(notifyPeer: false)
     RoutingManager.routingManager.resetOnNewTurnCallback()
   }
 

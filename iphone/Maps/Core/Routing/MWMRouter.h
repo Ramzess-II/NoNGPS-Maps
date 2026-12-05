@@ -35,6 +35,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// The route is over by itself, e.g. the car has arrived: the other phone on the box is not told, it ends the route on
 /// its own.
 + (void)finishRouting;
+/// A route was changed by code that doesn't go through MWMRouter (CarPlay): the other phone on the box gets the state
+/// when the action is done.
++ (void)markRouteChanged;
 
 + (NSArray<MWMRoutePoint *> *)points;
 + (NSInteger)pointsCount;
