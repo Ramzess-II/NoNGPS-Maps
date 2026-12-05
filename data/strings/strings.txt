@@ -45913,6 +45913,13 @@ en = tap here to place it by GPS
 ru = нажмите, чтобы поставить метку по GPS
 uk = натисніть, щоб поставити мітку за GPS
 
+[nogps_status_road_lost_gps_waiting]
+comment = Second line of the status "Road lost" after a tap on it: the last GPS fix is old, the mark waits for a new one
+tags = android-app,apple-maps
+en = waiting for a GPS fix…
+ru = ждём GPS…
+uk = чекаємо на GPS…
+
 [nogps_gps_mark_failed]
 comment = Toast when a tap on the status "Road lost" could not place the mark by GPS: the next tap on the map does
 tags = android-app,apple-maps

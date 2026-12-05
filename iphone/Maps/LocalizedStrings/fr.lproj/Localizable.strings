@@ -1322,6 +1322,9 @@
 /* Second line of the status "Road lost": a tap places the mark by GPS */
 "nogps_status_road_lost_gps_hint" = "tap here to place it by GPS";
 
+/* Second line of the status "Road lost" after a tap on it: the last GPS fix is old, the mark waits for a new one */
+"nogps_status_road_lost_gps_waiting" = "waiting for a GPS fix…";
+
 /* Toast when a tap on the status "Road lost" could not place the mark by GPS: the next tap on the map does */
 "nogps_gps_mark_failed" = "GPS can't place the mark: tap the road where you are";
 

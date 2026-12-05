@@ -293,7 +293,6 @@ UNIT_TEST(NoGps_Engine_PlaceMarkByGpsRefusesBadFix)
 {
   Env env(false /* inertial */);
   MarkCar(env, 0);
-  TEST(!PlaceByGpsFix(env, 60, 3, 4, Engine::kGpsMaxAgeMs + 1000), ());
   TEST(PlaceByGpsFix(env, 60, 3, 4, Engine::kGpsMaxAgeMs - 1000), ());
   TEST(!PlaceByGpsFix(env, 62, 3, 400), ());
   TEST(PlaceByGpsFix(env, 62, 3, 4), ());
@@ -305,6 +304,76 @@ UNIT_TEST(NoGps_Engine_PlaceMarkByGpsRefusesBadFix)
   env.m_engine.OnFix(spoofed);
   TEST(env.m_engine.GetStatus().m_gpsSpoofed, ());
   TEST(!env.m_engine.PlaceMarkByGps(), ());
+}
+
+// The app comes back from the background: the last fix is old, location restarts and a new one comes in a second.
+UNIT_TEST(NoGps_Engine_PlaceMarkByGpsWaitsForNewFixWhenLastIsOld)
+{
+  Env env(false /* inertial */);
+  MarkCar(env, 0);
+  TEST(PlaceByGpsFix(env, 40, 3, 4, Engine::kGpsMaxAgeMs + 5000), ());
+  TEST(env.m_engine.GetStatus().m_gpsMarkWaiting, ());
+  TestAlmostEqualAbs(East(env.Last().m_position), 0, 0.5);
+  env.m_clock.Advance(1000);
+  TEST(env.m_engine.GetStatus().m_gpsMarkWaiting, ());
+  env.m_engine.OnFix(GpsAt(env.m_clock, 60, 3, {}, {}, 4));
+  env.m_clock.Advance(Engine::kGpsMarkPollMs);
+  TEST(!env.m_engine.GetStatus().m_gpsMarkWaiting, ());
+  TEST(env.m_engine.IsManualMode(), ());
+  TestAlmostEqualAbs(East(env.Last().m_position), 60, 0.5);
+  TEST(!env.m_delegate.HasEvent(Event::GpsMarkFailed), ());
+  TEST(!env.m_engine.IsMarkByTap(), ());
+}
+
+UNIT_TEST(NoGps_Engine_PlaceMarkByGpsWaitsForFirstFix)
+{
+  Env env(false /* inertial */);
+  MarkCar(env, 0);
+  TEST(env.m_engine.PlaceMarkByGps(), ());
+  TEST(env.m_engine.GetStatus().m_gpsMarkWaiting, ());
+  env.m_clock.Advance(500);
+  env.m_engine.OnFix(GpsAt(env.m_clock, 30, 3, {}, {}, 4));
+  env.m_clock.Advance(Engine::kGpsMarkPollMs);
+  TEST(!env.m_engine.GetStatus().m_gpsMarkWaiting, ());
+  TestAlmostEqualAbs(East(env.Last().m_position), 30, 0.5);
+}
+
+UNIT_TEST(NoGps_Engine_PlaceMarkByGpsGivesUpWhenNoFixComes)
+{
+  Env env(false /* inertial */);
+  MarkCar(env, 0);
+  TEST(PlaceByGpsFix(env, 60, 3, 4, Engine::kGpsMaxAgeMs + 5000), ());
+  env.m_clock.Advance(Engine::kGpsMarkWaitMs + Engine::kGpsMarkPollMs);
+  TEST(!env.m_engine.GetStatus().m_gpsMarkWaiting, ());
+  TestAlmostEqualAbs(East(env.Last().m_position), 0, 0.5);
+  TEST(env.m_delegate.HasEvent(Event::GpsMarkFailed), ());
+  // The next tap on the map shows where the car is.
+  TEST(env.m_engine.IsMarkByTap(), ());
+}
+
+UNIT_TEST(NoGps_Engine_PlaceMarkByGpsRefusesFarNewFixAfterWaiting)
+{
+  Env env(false /* inertial */);
+  MarkCar(env, 0);
+  TEST(PlaceByGpsFix(env, 60, 3, 4, Engine::kGpsMaxAgeMs + 5000), ());
+  env.m_clock.Advance(1000);
+  env.m_engine.OnFix(GpsAt(env.m_clock, 360, 3, {}, {}, 4));
+  env.m_clock.Advance(Engine::kGpsMarkPollMs);
+  TEST(!env.m_engine.GetStatus().m_gpsMarkWaiting, ());
+  TestAlmostEqualAbs(East(env.Last().m_position), 0, 0.5);
+  TEST(env.m_delegate.HasEvent(Event::GpsMarkFailed), ());
+  TEST(env.m_engine.IsMarkByTap(), ());
+}
+
+UNIT_TEST(NoGps_Engine_PlaceMarkByGpsWaitIsCancelledByTapOnMap)
+{
+  Env env(false /* inertial */);
+  MarkCar(env, 0);
+  TEST(PlaceByGpsFix(env, 60, 3, 4, Engine::kGpsMaxAgeMs + 5000), ());
+  env.m_engine.SetMarkByTap(true);
+  TEST(!env.m_engine.GetStatus().m_gpsMarkWaiting, ());
+  env.m_clock.Advance(Engine::kGpsMarkWaitMs + 1000);
+  TEST(!env.m_delegate.HasEvent(Event::GpsMarkFailed), ());
 }
 
 UNIT_TEST(NoGps_Engine_PlaceMarkByGpsTakesFixWhenGpsIsTurnedOff)
@@ -1014,6 +1083,29 @@ UNIT_TEST(NoGps_Engine_PlaceMarkByGpsRadiusGrowsWithDistanceDrivenWhenRoadIsLost
   // The car drives on, the mark stands: the fix may be that far from it now.
   env.Drive(20'000, 25, 0);
   TEST(PlaceByGpsFix(env, markEastM - 250, 3, 4), (env.m_engine.GetTripLine()));
+}
+
+// The pill is tapped on an old fix, then GPS takes the position over by itself: the wait ends without the manual mode.
+UNIT_TEST(NoGps_Engine_PlaceMarkByGpsWaitStopsWhenRoadIsNoLongerLost)
+{
+  auto roads = StreetWithSideRoad(90);
+  Env env(true /* inertial */, &roads);
+  TurnLeftSlowly(env, 46);
+  TEST(env.m_engine.GetStatus().m_roadLost, ());
+  env.m_engine.SetManualMode(false);
+  TEST(env.m_engine.PlaceMarkByGps(), ());
+  TEST(env.m_engine.GetStatus().m_gpsMarkWaiting, ());
+  double const markEastM = East(env.Last().m_position);
+  for (int i = 0; i < 8; ++i)
+  {
+    env.m_clock.Advance(1000);
+    env.m_engine.OnFix(GpsAt(env.m_clock, markEastM + i * 10, 0, 90.0, 10.0));
+  }
+  TEST(!env.m_engine.GetStatus().m_roadLost, (env.m_engine.GetTripLine()));
+  env.m_clock.Advance(Engine::kGpsMarkPollMs);
+  TEST(!env.m_engine.GetStatus().m_gpsMarkWaiting, ());
+  TEST(!env.m_engine.IsManualMode(), ());
+  TEST(!env.m_delegate.HasEvent(Event::GpsMarkFailed), ());
 }
 
 UNIT_TEST(NoGps_Engine_SlowDriftOffRoadIsNotTurn)
@@ -8173,5 +8265,96 @@ UNIT_TEST(NoGps_Engine_DoesNotLogShakeOfOldFirmware)
   LoggedLines lines;
   env.Drive(3000, 0, 0, kCalibratedFlags, -1);
   TEST(LoggedLines::Starting("SHAKE ").empty(), ());
+}
+
+// The car was left at a place, and the app starts anew: the box then tells its journal.
+struct RestoredCar
+{
+  RestoredCar()
+    : m_env(true /* inertial */, nullptr,
+            [](TestStorage & storage) { storage.Set(Storage::kCarPosition, std::string("50.45,30.52,90,1,0")); })
+  {
+    m_env.Drive(2000, 0, 0);
+  }
+
+  void Event(int number, int64_t timeMs, std::string const & code)
+  {
+    m_env.m_engine.OnEsp32BleBytes(
+        BoxLine("NGE,1," + std::to_string(number) + "," + std::to_string(timeMs) + ",I," + code + ",ble"));
+  }
+
+  // The status of the box tells the number of its last event.
+  void Status(int last)
+  {
+    m_env.m_engine.OnEsp32BleBytes(BoxLine("NGS,1,0.6.0,ICM20602,500,OK,,12,331,0,OK,0x12,NONE,38400,-386," +
+                                           std::to_string(last) + ",RUN,0,14100,,"));
+  }
+
+  double Accuracy()
+  {
+    m_env.Drive(6000, 0, 0);
+    return m_env.Last().m_accuracyM;
+  }
+
+  Env m_env;
+};
+
+UNIT_TEST(NoGps_Engine_RestoredCarIsRoughAfterTheBoxSawItDriveWithoutPhone)
+{
+  RestoredCar car;
+  auto const known = car.Accuracy();
+  TEST_LESS(known, Engine::kDroveWithoutPhoneAccuracyM, ());
+  car.Event(0, 1000, "PHONE_CONNECTED");
+  car.Event(1, 600'000, "PHONE_LOST");
+  car.Event(2, 700'000, "WIFI_OFF");
+  car.Status(4);
+  TEST_EQUAL(car.Accuracy(), known, ());
+  // The car stops 14 minutes after the phone was lost, the new connection of this phone comes last.
+  car.Event(3, 1'440'000, "OBD_NO_SPEED");
+  car.Event(4, 1'500'000, "PHONE_CONNECTED");
+  car.Status(4);
+  TEST_EQUAL(car.Accuracy(), Engine::kDroveWithoutPhoneAccuracyM, ());
+}
+
+UNIT_TEST(NoGps_Engine_RestoredCarIsKeptWhenThePhoneLeftAfterParking)
+{
+  RestoredCar car;
+  auto const known = car.Accuracy();
+  car.Event(0, 1000, "PHONE_CONNECTED");
+  // The engine is off, the phone is closed a few seconds later.
+  car.Event(1, 600'000, "OBD_NO_SPEED");
+  car.Event(2, 610'000, "PHONE_LOST");
+  car.Event(3, 660'000, "WIFI_OFF");
+  car.Event(4, 700'000, "PHONE_CONNECTED");
+  car.Status(4);
+  TEST_EQUAL(car.Accuracy(), known, ());
+}
+
+UNIT_TEST(NoGps_Engine_RestoredCarIsKeptWhenAnotherTripSawItAfterTheDrive)
+{
+  RestoredCar car;
+  auto const known = car.Accuracy();
+  car.Event(0, 1000, "PHONE_LOST");
+  car.Event(1, 400'000, "OBD_NO_SPEED");
+  // A phone has connected after that drive and has kept the place since.
+  car.Event(2, 500'000, "PHONE_CONNECTED");
+  car.Event(3, 900'000, "PHONE_LOST");
+  car.Event(4, 1'000'000, "PHONE_CONNECTED");
+  car.Status(4);
+  TEST_EQUAL(car.Accuracy(), known, ());
+}
+
+UNIT_TEST(NoGps_Engine_RestoredCarWaitsForTheWholeJournal)
+{
+  RestoredCar car;
+  auto const known = car.Accuracy();
+  // The new event is first, the journal is asked for and comes later.
+  car.Status(4);
+  car.Event(4, 1'500'000, "PHONE_CONNECTED");
+  car.Event(1, 600'000, "PHONE_LOST");
+  TEST_EQUAL(car.Accuracy(), known, ());
+  car.Event(2, 1'440'000, "OBD_NO_SPEED");
+  car.Event(3, 1'450'000, "WIFI_OFF");
+  TEST_EQUAL(car.Accuracy(), Engine::kDroveWithoutPhoneAccuracyM, ());
 }
 }  // namespace nogps_engine_tests

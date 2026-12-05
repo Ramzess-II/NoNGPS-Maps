@@ -31,7 +31,7 @@ Tables (times are unix ms, UTC, as the core writes them):
   calibration the CALIBRATION lines: what the car had learned, as the core serializes it
   action      what the replay drives again -- start (with launch=<ms of the start of the application> when the application was started), stop,
               gps_off, manual, tap, reverse, switch_mark, shift,
-              restore_car -- and what the box and the router tell about themselves: ble_state, box_info, box_factory_reset, route, route_follow, route_share, route_peer. payload is the JSON of the
+              restore_car, restore_car_rough -- and what the box and the router tell about themselves: ble_state, box_info, box_factory_reset, route, route_follow, route_share, route_peer. payload is the JSON of the
               keys of the line, text its sentence
   rule        the rules that move the mark, event what happened to the state of the core: the same
   note        BOXACC, TURN, RPM, POTHOLE, SPRINT, SHAKE, SPEEDING and MAPS lines, the text after the tag; SEARCH
@@ -69,11 +69,11 @@ RULES = frozenset((
     'mark_switched_by_way far_mark_taken mark_switched_road_lost mark_switched_turn '
     'mark_switched_stand_lost mark_switched_by_user'
 ).split())
-ACTIONS = frozenset('start stop ble_state box_info gps_off manual tap reverse switch_mark shift restore_car route route_follow box_factory_reset route_share route_peer'.split())
+ACTIONS = frozenset('start stop ble_state box_info gps_off manual tap reverse switch_mark shift restore_car restore_car_rough route route_follow box_factory_reset route_share route_peer'.split())
 EVENTS = frozenset((
     'position_source gps_signal box_state box_ble peer_role gps_spoofed gps_untrusted gps_off_roads gps_trusted '
     'network_back manual_by_itself last_trusted obd_state box_event speed_factor speed_rough_table speed_table '
-    'speed_table_cleared'
+    'speed_table_cleared drove_without_phone'
 ).split())
 # The flags of a day: <yyyyMMdd-HHmmss>.json|.png|.m4a by the local time of the phone (NoGpsFlags on both platforms).
 FLAG_NAME = re.compile(r'^(\d{8}-\d{6})\.(json|png|m4a)$')
