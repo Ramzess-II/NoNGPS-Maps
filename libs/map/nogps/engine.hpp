@@ -702,6 +702,8 @@ private:
   std::optional<Fix> m_savedLocation;
   // The position shown the last time: m_savedLocation, or the car between GPS positions.
   std::optional<ms::LatLon> m_shownPosition;
+  // The position shown when the engine was stopped, e.g. in the background: the car may drive on without the phone.
+  std::optional<ms::LatLon> m_markAtStop;
   // In the manual mode GPS is ignored (it is jammed or spoofed) and the position is set by the user.
   bool m_manualMode = false;
   bool m_gpsDisabled = false;
