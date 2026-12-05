@@ -57,9 +57,8 @@ final class CarPlayRouter: NSObject {
   /// `notifyPeer` is false when the route is over by itself: the other phone ends it on its own.
   func completeRouteAndRemovePoints(notifyPeer: Bool = true) {
     let manager = RoutingManager.routingManager
-    // Nothing to end without a route: the other phone's navigation stays.
-    if notifyPeer, MWMRouter.isRoutingActive() {
-      MWMRouter.markRouteChanged()
+    if notifyPeer {
+      MWMRouter.markRouteClosed()
     }
     manager.stopRoutingAndRemoveRoutePoints(true)
     manager.deleteSavedRoutePoints()

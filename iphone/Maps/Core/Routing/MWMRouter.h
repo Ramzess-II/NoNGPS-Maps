@@ -38,6 +38,7 @@ NS_ASSUME_NONNULL_BEGIN
 /// A route was changed by code that doesn't go through MWMRouter (CarPlay): the other phone on the box gets the state
 /// when the action is done.
 + (void)markRouteChanged;
++ (void)markRouteClosed;
 
 + (NSArray<MWMRoutePoint *> *)points;
 + (NSInteger)pointsCount;
