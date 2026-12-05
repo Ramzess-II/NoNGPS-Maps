@@ -73,7 +73,7 @@ ACTIONS = frozenset('start stop ble_state box_info gps_off manual tap reverse sw
 EVENTS = frozenset((
     'position_source gps_signal box_state box_ble peer_role gps_spoofed gps_untrusted gps_off_roads gps_trusted '
     'network_back manual_by_itself last_trusted obd_state box_event speed_factor speed_rough_table speed_table '
-    'speed_table_cleared'
+    'speed_table_cleared drove_without_phone'
 ).split())
 # The flags of a day: <yyyyMMdd-HHmmss>.json|.png|.m4a by the local time of the phone (NoGpsFlags on both platforms).
 FLAG_NAME = re.compile(r'^(\d{8}-\d{6})\.(json|png|m4a)$')
