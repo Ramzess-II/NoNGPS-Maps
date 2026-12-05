@@ -8402,10 +8402,10 @@ struct RestoredCar
     m_env.Drive(2000, 0, 0);
   }
 
-  void Event(int number, int64_t timeMs, std::string const & code)
+  void Event(int number, int64_t timeMs, std::string const & code, std::string const & text = "ble")
   {
     m_env.m_engine.OnEsp32BleBytes(
-        BoxLine("NGE,1," + std::to_string(number) + "," + std::to_string(timeMs) + ",I," + code + ",ble"));
+        BoxLine("NGE,1," + std::to_string(number) + "," + std::to_string(timeMs) + ",I," + code + "," + text));
   }
 
   // The status of the box tells the number of its last event.
@@ -8536,6 +8536,98 @@ UNIT_TEST(NoGps_Engine_RestoredCarIsKeptWhenAnotherTripSawItAfterTheDrive)
   car.Event(4, 1'000'000, "PHONE_CONNECTED");
   car.Status(4);
   TEST_EQUAL(car.Accuracy(), known, ());
+}
+
+// The box tells how far the car went: the place is as rough as that, not the fixed 1000 m.
+UNIT_TEST(NoGps_Engine_RestoredCarIsRoughByTheDistanceOfTheBox)
+{
+  RestoredCar car;
+  auto const known = car.Accuracy();
+  car.Event(0, 1000, "PHONE_CONNECTED");
+  car.Event(1, 600'000, "PHONE_LOST");
+  car.Event(2, 1'440'000, "OBD_NO_SPEED");
+  car.Event(3, 1'500'000, "PHONE_CONNECTED");
+  car.Status(4);
+  // The journal is not whole until DROVE comes.
+  TEST_EQUAL(car.Accuracy(), known, ());
+  car.Event(4, 1'500'000, "DROVE", "3500 m");
+  // The rough place the car was restored with, plus the distance.
+  auto const rough = car.Accuracy();
+  TEST(rough >= 3500 && rough < 3500 + 100, (rough));
+  TEST(car.m_env.m_delegate.HasEvent(Event::RestoreCarRough), ());
+}
+
+UNIT_TEST(NoGps_Engine_RestoredCarIsRoughByTheDistanceOfTheBoxWhateverTheOrder)
+{
+  RestoredCar car;
+  auto const known = car.Accuracy();
+  car.Event(0, 1000, "PHONE_CONNECTED");
+  car.Event(1, 600'000, "PHONE_LOST");
+  car.Event(2, 1'440'000, "OBD_NO_SPEED");
+  // DROVE comes first, the journal is sent on request.
+  car.Event(4, 1'500'000, "DROVE", "400 m");
+  car.Event(3, 1'500'000, "PHONE_CONNECTED");
+  car.Status(4);
+  auto const rough = car.Accuracy();
+  TEST(rough >= 400 && rough < 400 + 100, (rough));
+}
+
+// A DROVE of a box that saw no drive without a phone is not a drive: the phone was there.
+UNIT_TEST(NoGps_Engine_RestoredCarIsKnownWhenDroveComesWithoutTheStop)
+{
+  RestoredCar car;
+  auto const known = car.Accuracy();
+  car.Event(0, 1000, "PHONE_CONNECTED");
+  car.Event(1, 600'000, "PHONE_LOST");
+  car.Event(2, 610'000, "PHONE_CONNECTED");
+  car.Event(3, 610'000, "DROVE", "300 m");
+  car.Status(3);
+  TEST_EQUAL(car.Accuracy(), known, ());
+}
+
+UNIT_TEST(NoGps_Engine_RestoredCarIgnoresTheDistanceAfterARestartOfTheBox)
+{
+  RestoredCar car;
+  car.Event(0, 1000, "PHONE_CONNECTED");
+  car.Event(1, 600'000, "PHONE_LOST");
+  car.Event(2, 1'440'000, "OBD_NO_SPEED");
+  car.Event(3, 1'450'000, "BOOT", "fw 0.6.4 reset POWERON");
+  car.Event(4, 1'500'000, "PHONE_CONNECTED");
+  car.Event(5, 1'500'000, "DROVE", "300 m");
+  car.Status(5);
+  TEST_EQUAL(car.Accuracy(), Engine::kDroveWithoutPhoneAccuracyM, ());
+}
+
+UNIT_TEST(NoGps_Engine_RestoredCarIgnoresTheDistanceWhenAnotherPhoneDrove)
+{
+  RestoredCar car;
+  car.Event(0, 1000, "PHONE_CONNECTED");
+  car.Event(1, 2000, "PHONE_CONNECTED");
+  // Ours leaves, the other one drives and leaves too.
+  car.Event(2, 600'000, "PHONE_LOST");
+  car.Event(3, 1'000'000, "PHONE_LOST");
+  car.Event(4, 1'440'000, "OBD_NO_SPEED");
+  car.Event(5, 1'500'000, "PHONE_CONNECTED");
+  car.Event(6, 1'500'000, "DROVE", "150 m");
+  car.Status(6);
+  TEST_EQUAL(car.Accuracy(), Engine::kDroveWithoutPhoneAccuracyM, ());
+}
+
+UNIT_TEST(NoGps_Engine_RestoredCarIgnoresTheDistanceWhenTheOtherPhoneReconnectsAndDrives)
+{
+  RestoredCar car;
+  car.Event(0, 1000, "PHONE_CONNECTED");
+  car.Event(1, 2000, "PHONE_CONNECTED");
+  // Ours leaves, the other one drops for a moment, comes back, drives and leaves.
+  car.Event(2, 100'000, "PHONE_LOST");
+  car.Event(3, 200'000, "PHONE_LOST");
+  car.Event(4, 230'000, "PHONE_CONNECTED");
+  car.Event(5, 600'000, "PHONE_LOST");
+  car.Event(6, 1'440'000, "OBD_NO_SPEED");
+  car.Event(7, 1'500'000, "PHONE_CONNECTED");
+  car.Event(8, 1'500'000, "DROVE", "150 m");
+  car.Status(8);
+  TEST_EQUAL(car.Accuracy(), Engine::kDroveWithoutPhoneAccuracyM, ());
 }
 
 UNIT_TEST(NoGps_Engine_RestoredCarWaitsForTheWholeJournal)

@@ -508,6 +508,15 @@ class Commands(unittest.TestCase):
             ['I', 'BT_BOOT', 'bonds 1 irks 1 adv early 0'],
         ])
 
+    def test_the_panel_sends_drove_with_the_distance(self):
+        made, radio, _ = box()
+        connect(made)
+        made.panel_action('drove', '')
+        made.panel_action('drove', '2300')
+        made.tick()
+        events = [fields(raw)[4:] for raw in radio.lines('NGE')]
+        self.assertEqual(events, [['I', 'DROVE', '1500 m'], ['I', 'DROVE', '2300 m']])
+
     def test_a_full_box_takes_no_phone_outside_the_recovery_window(self):
         made, _, _ = box()
         connect(made)

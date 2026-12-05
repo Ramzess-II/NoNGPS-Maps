@@ -1016,7 +1016,7 @@ void Engine::RestoreCarPosition(bool otherCar)
     StartInertialAtMark(wayM, accuracyM);
 }
 
-void Engine::OnBoxDroveWithoutPhone()
+void Engine::OnBoxDroveWithoutPhone(double distanceM)
 {
   CHECK_THREAD_CHECKER(m_threadChecker, ());
   // Only a mark that nothing has moved is wrong: the place restored at the start, or the one the engine kept while it
@@ -1027,16 +1027,19 @@ void Engine::OnBoxDroveWithoutPhone()
   if (!restored && !kept)
     return;
   auto & mark = restored ? *m_manualLocation : *m_savedLocation;
-  if (mark.m_accuracyM >= kDroveWithoutPhoneAccuracyM)
+  // The place is off by the way the car went from it. Without the distance of the box it is as far as the recorded
+  // starts were.
+  double const accuracyM = distanceM > 0 ? mark.m_accuracyM + distanceM : kDroveWithoutPhoneAccuracyM;
+  if (mark.m_accuracyM >= accuracyM)
     return;
   LOG(LINFO, (LogHead(m_clock, "ACTION", restored ? "restore_car_rough" : "kept_car_rough"),
-              "The car drove without this phone from =", mark.m_position));
-  mark.m_accuracyM = kDroveWithoutPhoneAccuracyM;
+              "The car drove without this phone from =", mark.m_position, "dist =", distanceM));
+  mark.m_accuracyM = accuracyM;
   // The manual mark is shown again from its own copy.
   if (m_manualMode && m_manualLocation && m_manualLocation->m_position == mark.m_position)
-    m_manualLocation->m_accuracyM = kDroveWithoutPhoneAccuracyM;
+    m_manualLocation->m_accuracyM = accuracyM;
   if (m_inertial)
-    m_inertial->SetPosition(mark.m_position, kDroveWithoutPhoneAccuracyM, kDroveWithoutPhoneAccuracyM);
+    m_inertial->SetPosition(mark.m_position, accuracyM, accuracyM);
   if (m_active)
   {
     if (restored)

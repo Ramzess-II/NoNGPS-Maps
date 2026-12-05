@@ -97,7 +97,7 @@ public:
     /// See MotionSource::Listener::OnBoxRefused().
     virtual void OnBoxRefused() {}
     /// See MotionSource::Listener::OnBoxDroveWithoutPhone().
-    virtual void OnBoxDroveWithoutPhone() {}
+    virtual void OnBoxDroveWithoutPhone(double /* distanceM */) {}
     /// See MotionSource::Listener::OnPeerPlace().
     virtual void OnPeerPlace(PeerPlace const & /* place */) {}
     /// See MotionSource::Listener::OnPeerRoute() and IsPeerRouteShared().
@@ -586,7 +586,7 @@ private:
   void OnBoxFactoryReset(std::string const & error) override { m_listener.OnBoxFactoryReset(error); }
   void OnThisPhoneRemoved() override { m_listener.OnThisPhoneRemoved(); }
   void OnBoxRefused() override { m_listener.OnBoxRefused(); }
-  void OnBoxDroveWithoutPhone() override { m_listener.OnBoxDroveWithoutPhone(); }
+  void OnBoxDroveWithoutPhone(double distanceM) override { m_listener.OnBoxDroveWithoutPhone(distanceM); }
   void OnPeerPlace(PeerPlace const & place) override { m_listener.OnPeerPlace(place); }
   void OnPeerRoute(PeerRouteState const & state, std::string const & senderName) override
   {

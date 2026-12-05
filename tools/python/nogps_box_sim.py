@@ -48,6 +48,8 @@ What it doesn't simulate, and why:
 - the link events BT_KEY_MISSING, BT_REPAIR and BT_BOOT (section 10): the panel sends them, as no phone here pairs
   again or asks for a key. The panel's "prev boot" sends BT_KEY_MISSING as the box brings it back after a reboot,
   with the text "prev boot <text>". The simulator keeps no journal, so nothing survives its restart;
+- DROVE (section 10): the panel sends it with the distance it is given, 1500 m by default. The simulator has no car
+  and no OBD path, so it can't tell by itself how far the car went while no phone was connected;
 - FACTORY_RESET: the leader gets OK, and half a second later the box is new -- no bond, no key, the pairing window
   open, every link dropped. The other phone gets ERR,BUSY. The box doesn't restart: the program keeps its panel
   state.
@@ -171,6 +173,7 @@ ROUTE_ROUTERS = 5
 ROUTE_MODES = 'EPN'
 # BLE-12: the box keeps this many phones. Section 9.5: a code of BT_PAIR is 6 digits.
 MAX_BONDS = 4
+DROVE_DEFAULT_M = 1500
 CODE_DIGITS = 6
 # Section 9.5: a phone that forgets itself is dropped this long after its OK, and the box answers FACTORY_RESET this
 # long before it erases everything.
@@ -1100,6 +1103,8 @@ class Box:
                 self.send_sim_phone_state()
             elif action in ('key_missing', 'prev_boot', 'repair', 'bt_boot'):
                 self.link_event(action, label)
+            elif action == 'drove':
+                self.event('I', 'DROVE', '%d m' % (int(label) if label.isdigit() else DROVE_DEFAULT_M))
             elif action == 'forget_keys':
                 self.auth_keys.clear()
                 self.save_keys()

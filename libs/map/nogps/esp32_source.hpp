@@ -259,8 +259,8 @@ private:
   /// \returns true if the events of the journal kept in |m_driveEvents| tell that the box lost every phone and then
   /// the car stopped kDroveWithoutPhoneMs or more later (OBD_NO_SPEED). The box doesn't tell which phone is lost: a
   /// phone lost while another one stays connected is not told from the loss of all, if the journal has no start of the
-  /// other.
-  bool DroveWithoutPhone() const;
+  /// other. The value is the distance of the event DROVE that follows, 0 if the journal has none.
+  std::optional<double> DroveWithoutPhone() const;
   void TellDroveWithoutPhone();
   void OnReply(esp32::Reply const & reply);
   void OnPeer(esp32::Peer const & peer);
