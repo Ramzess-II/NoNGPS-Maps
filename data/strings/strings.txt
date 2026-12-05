@@ -45934,6 +45934,13 @@ en = The mark is placed by a rough GPS fix, tap the road where you are to correc
 ru = Метка поставлена по грубому GPS, коснитесь дороги, где вы, чтобы поправить
 uk = Мітку поставлено за грубим GPS, торкніться дороги, де ви, щоб виправити
 
+[nogps_restore_car_rough]
+comment = Toast when the sensor box saw the car drive without this phone: the place of the car shown at the start is rough
+tags = android-app,apple-maps
+en = The car was driven without this phone: its place is rough, mark where you are on the map
+ru = Машина ехала без этого телефона: её место грубое, отметьте на карте, где вы
+uk = Машина їхала без цього телефона: її місце грубе, позначте на мапі, де ви
+
 [nogps_box_bt_searching]
 comment = State of the sensor box, shown after its name: "Box: ESP32 · searching by Bluetooth"
 tags = android-app,apple-maps

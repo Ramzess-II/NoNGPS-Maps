@@ -8148,6 +8148,73 @@ UNIT_TEST(NoGps_LogFormat_RuleHasItsNameAndTime)
   TEST(env.m_engine.GetTripLine().starts_with("TRIP ms="), (env.m_engine.GetTripLine()));
 }
 
+UNIT_TEST(NoGps_LogFormat_LinesTheReplayCompareCountsAreTagged)
+{
+  {
+    // The same roads as in NoGps_Engine_RoadsGoingCarWayAreOtherMarks.
+    PieceRoads roads({{-300, 0, 400, 0}, {165, 10, 165, 400}, {232, 10, 232, 400}}, {});
+    Env env(true /* inertial */, &roads);
+    LoggedLines lines;
+    TurnPastRoadGoingNorth(env);
+    auto const added = LoggedLines::Starting("EVENT other_mark_added ms=");
+    TEST_EQUAL(added.size(), 1, ());
+    TEST(added[0].find(" Other mark added ") != std::string::npos, (added[0]));
+  }
+  {
+    // As in NoGps_Engine_TurnOfCarManeuveringOffRoadsIsNotMoved: a turn off the roads is not at a crossing.
+    PieceRoads roads({{-300, 0, 300, 0}, {-100, -30, 100, -30}, {22, -10, 22, -60}}, {{22, -30}});
+    Env env(true /* inertial */, &roads);
+    MarkCar(env, 0);
+    LoggedLines lines;
+    env.Drive(2000, 9, 0);
+    env.Drive(1000, 9, 90);
+    env.Drive(4000, 9, 0);
+    env.Drive(1000, 9, -90);
+    env.Drive(2000, 9, 0);
+    auto const turns = LoggedLines::Starting("EVENT turn_not_at_crossing ms=");
+    TEST(!turns.empty(), ());
+    TEST(turns[0].find(" is not at a crossing: ") != std::string::npos, (turns[0]));
+  }
+  {
+    // A tap far from any road.
+    Env env(true /* inertial */);
+    LoggedLines lines;
+    MarkCar(env, 0);
+    TEST(!env.m_engine.PlaceMarkByTap(At(100'000, 3)), ());
+    TEST_EQUAL(LoggedLines::Starting("EVENT no_road_at_tap ms=").size(), 1, ());
+  }
+  {
+    // As in NoGps_Engine_CarOnRoadBesideRouteHasLeftRoute.
+    Env env(true /* inertial */);
+    env.m_map.m_navigating = true;
+    env.m_map.m_routeAsideM = 0;
+    MarkCar(env, 0);
+    env.Drive(5000, 54, 0);
+    LoggedLines lines;
+    env.m_map.m_routeAsideM = -25;
+    env.Drive(3500, 54, 0);
+    auto const left = LoggedLines::Starting("RULE route_left_beside ms=");
+    TEST_EQUAL(left.size(), 1, ());
+    TEST(left[0].find(" beside the route, the route is left") != std::string::npos, (left[0]));
+  }
+  {
+    // As in NoGps_Engine_CarAtRoundaboutIsNotLost: the car is off the roads at a roundabout.
+    PieceRoads roads({{-300, 0, -30, 0}, {75, 7.5, 400, 7.5}}, {});
+    roads.AddRoundabout(15, 0, 25);
+    Env env(true /* inertial */, &roads);
+    MarkCar(env, -100);
+    env.Drive(8000, 27, 0);
+    LoggedLines lines;
+    env.Drive(1000, 27, 45);
+    env.Drive(2000, 27, -35);
+    env.Drive(1500, 27, 0);
+    env.Drive(2500, 27, 5);
+    env.Drive(2500, 27, 5);
+    env.Drive(4000, 27, 0);
+    TEST(!LoggedLines::Starting("EVENT off_roads_at_roundabout ms=").empty(), ());
+  }
+}
+
 UNIT_TEST(NoGps_LogFormat_ProseLinesHaveTagAndTime)
 {
   TestClock clock;
@@ -8367,11 +8434,14 @@ UNIT_TEST(NoGps_Engine_RestoredCarIsRoughAfterTheBoxSawItDriveWithoutPhone)
   car.Event(2, 700'000, "WIFI_OFF");
   car.Status(4);
   TEST_EQUAL(car.Accuracy(), known, ());
+  TEST(!car.m_env.m_delegate.HasEvent(Event::RestoreCarRough), ());
   // The car stops 14 minutes after the phone was lost, the new connection of this phone comes last.
   car.Event(3, 1'440'000, "OBD_NO_SPEED");
   car.Event(4, 1'500'000, "PHONE_CONNECTED");
   car.Status(4);
   TEST_EQUAL(car.Accuracy(), Engine::kDroveWithoutPhoneAccuracyM, ());
+  // The user is told.
+  TEST(car.m_env.m_delegate.HasEvent(Event::RestoreCarRough), ());
 }
 
 // The user marked the car, the app went to the background with the process alive, the box saw the car drive on.
@@ -8448,6 +8518,7 @@ UNIT_TEST(NoGps_Engine_RestoredCarIsKeptWhenThePhoneLeftAfterParking)
   car.Event(4, 700'000, "PHONE_CONNECTED");
   car.Status(4);
   TEST_EQUAL(car.Accuracy(), known, ());
+  TEST(!car.m_env.m_delegate.HasEvent(Event::RestoreCarRough), ());
 }
 
 UNIT_TEST(NoGps_Engine_RestoredCarIsKeptWhenAnotherTripSawItAfterTheDrive)

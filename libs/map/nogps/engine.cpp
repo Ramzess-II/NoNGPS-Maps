@@ -1045,6 +1045,7 @@ void Engine::OnBoxDroveWithoutPhone()
     else
       NotifyLocationUpdated();
   }
+  Notify(Event::RestoreCarRough);
 }
 
 void Engine::OnCarChanged()
@@ -1926,7 +1927,8 @@ void Engine::LeaveRouteIfBesideIt(Fix const & inertial)
   if (MsSince(m_besideRouteSinceMs) < kBesideRouteMs)
     return;
 
-  LOG(LINFO, ("The car drives along a road", std::round(*aside), "m beside the route, the route is left"));
+  LOG(LINFO, (LogHead(m_clock, "RULE", "route_left_beside"), "The car drives along a road", std::round(*aside),
+              "m beside the route, the route is left"));
   m_besideRouteSinceMs.reset();
   m_wasOnRouteRoad = false;
   m_map.LeaveRoute(inertial);
@@ -2191,7 +2193,7 @@ std::optional<RoadPoint> Engine::FindMarkRoad(ms::LatLon const & position, std::
   if (!road)
     road = SnapMarkToRoad(position, heading, radiusM, m_savedLocation);
   if (!road)
-    LOG(LINFO, ("No road at the tap =", position));
+    LOG(LINFO, (LogHead(m_clock, "EVENT", "no_road_at_tap"), "No road at the tap =", position));
   return road;
 }
 

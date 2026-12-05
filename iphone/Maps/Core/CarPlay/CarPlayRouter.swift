@@ -54,8 +54,12 @@ final class CarPlayRouter: NSObject {
     isRoutingPresentationActive = isActive
   }
 
-  func completeRouteAndRemovePoints() {
+  /// `notifyPeer` is false when the route is over by itself: the other phone ends it on its own.
+  func completeRouteAndRemovePoints(notifyPeer: Bool = true) {
     let manager = RoutingManager.routingManager
+    if notifyPeer {
+      MWMRouter.markRouteClosed()
+    }
     manager.stopRoutingAndRemoveRoutePoints(true)
     manager.deleteSavedRoutePoints()
     manager.apply(routeType: .vehicle)
@@ -101,6 +105,7 @@ final class CarPlayRouter: NSObject {
     let manager = RoutingManager.routingManager
     manager.add(routePoint: startPoint)
     manager.add(routePoint: endPoint)
+    MWMRouter.markRouteChanged()
 
     do {
       try manager.buildRoute()
@@ -129,6 +134,7 @@ final class CarPlayRouter: NSObject {
     }
     manager.add(routePoint: startPoint)
     manager.apply(routeType: .vehicle)
+    MWMRouter.markRouteChanged()
     do {
       try manager.buildRoute()
     } catch let error as NSError {
@@ -142,6 +148,7 @@ final class CarPlayRouter: NSObject {
   func startRoute() {
     let manager = RoutingManager.routingManager
     manager.startRoute()
+    MWMRouter.markRouteChanged()
   }
 
   func setupCarPlaySpeedCameraMode() {
@@ -252,7 +259,7 @@ extension CarPlayRouter {
     routeSession?.finishTrip()
     routeSession = nil
     registeredManeuvers.removeAll()
-    completeRouteAndRemovePoints()
+    completeRouteAndRemovePoints(notifyPeer: false)
     RoutingManager.routingManager.resetOnNewTurnCallback()
   }
 
@@ -432,6 +439,14 @@ extension CarPlayRouter: RoutingManagerListener {
   }
 
   func processRouteBuilderEvent(with code: RouterResultCode, countries: [String]) {
+    // MWMRouter doesn't see the builder events while CarPlay owns routing. A cancelled build says nothing, and a route
+    // that is still valid after NeedMoreMaps stays usable.
+    switch code {
+    case .noError, .hasWarnings: MWMRouter.noteRouteBuildFailed(false)
+    case .cancelled: break
+    case .needMoreMaps where MWMRouter.isRouteValid(): break
+    default: MWMRouter.noteRouteBuildFailed(true)
+    }
     guard isRoutingPresentationActive, let trip = previewTrip else {
       return
     }

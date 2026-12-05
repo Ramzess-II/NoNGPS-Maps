@@ -67,6 +67,7 @@ class SessionRoute
 {
 public:
   using SwapAlternativeFn = std::function<bool(size_t idx)>;
+  using LogFn = std::function<void(std::string_view name, std::string const & sentence)>;
 
   /// \param onRebuilt is called with the route the session has built instead of the one the car has left.
   /// \param swapAlternative makes the alternative route |idx| of the session the followed one.
@@ -74,6 +75,8 @@ public:
                SwapAlternativeFn && swapAlternative);
 
   routing::RoutingSession & GetSession() { return m_session; }
+  /// Gets the tagged trip log lines (`route_alternative`, `route_off_route`); without it they are plain log lines.
+  void SetLogListener(LogFn && log) { m_log = std::move(log); }
   // The car is followed apart off the roads, the map draws it where it is: not on the route or on the road graph.
   void SetFollowedApart(bool apart) { m_followedApart = apart; }
   bool IsFollowedApart() const { return m_followedApart; }
@@ -133,10 +136,13 @@ public:
   bool IsLeavingRoute(routing::SessionState state) const;
 
 private:
+  void Log(std::string_view name, std::string const & sentence) const;
+
   routing::RoutingSession & m_session;
   bool m_followedApart = false;
   routing::ReadyCallback m_onRebuilt;
   SwapAlternativeFn m_swapAlternative;
+  LogFn m_log;
 };
 
 /// Tag of the trip log action for a new session state, empty when the state isn't logged.
@@ -230,9 +236,14 @@ public:
   bool DisableFollowMode();
   kml::TrackId SaveRoute();
 
-  /// Gets the tagged trip log lines about the route: |name| (`route` or `route_follow`) and the sentence after them.
-  using RouteLogCallback = std::function<void(std::string_view name, std::string const & sentence)>;
-  void SetRouteLogListener(RouteLogCallback && routeLogCallback) { m_routeLogCallback = std::move(routeLogCallback); }
+  /// Gets the tagged trip log lines about the route: |name| (`route`, `route_follow`, `route_alternative` or
+  /// `route_off_route`) and the sentence after them.
+  using RouteLogCallback = SessionRoute::LogFn;
+  void SetRouteLogListener(RouteLogCallback && routeLogCallback)
+  {
+    m_sessionRoute.SetLogListener(RouteLogCallback(routeLogCallback));
+    m_routeLogCallback = std::move(routeLogCallback);
+  }
 
   void SetRouteBuildingListener(RouteBuildingCallback const & buildingCallback)
   {

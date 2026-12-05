@@ -676,7 +676,7 @@
   за `Esp32Source::kDroveWithoutPhoneMs` (2 хв) машина зупинилась (`OBD_NO_SPEED`), то машина їхала без цього телефона:
   збережене місце не точне, і `Engine::OnBoxDroveWithoutPhone` розширює його точність до
   `Engine::kDroveWithoutPhoneAccuracyM` (1000 м) і шлях від відомого місця теж до 1000 м, поки мітку ніхто не зрушив. Так само мітка живого рушія, який зупинили
-  у фоні (`Engine::Stop` запам'ятовує показане місце в `m_markAtStop`) і яку відтоді ніхто не зрушив: вона теж розширюється. Подія не рахується,
+  у фоні (`Engine::Stop` запам'ятовує показане місце в `m_markAtStop`) і яку відтоді ніхто не зрушив: вона теж розширюється. Обидва випадки кажуть користувачу подією `Event::RestoreCarRough` (тост про грубе місце машини). Подія не рахується,
   якщо журнал неповний (до `NGS` з номером останньої події), після `PHONE_CONNECTED` іншого телефона після їзди,
   після `BOOT` чи `WIFI_ON`. Блок не каже, який телефон втрачено: інший підключений телефон видно лише з журналу.
 - До `NGI` мітка стоїть там, де лишили машину, почуту востаннє. Якщо `NGI` каже іншу машину чи користувач її
@@ -1105,7 +1105,8 @@
   прибуття (`cancelQuietly`, `finishRouting`) не шлються. Кінець навігації шлеться завжди, окрім двох випадків: немає
   маршруту, чи отриманий маршрут не збудувався (остання побудова скінчилась помилкою, Android `isErrorEncountered`, iOS
   `routeBuildFailed`): закриття його не закінчує навігацію іншого телефона. Закриття під час побудови чи перебудови
-  шлеться. Отриманий стан платформа показує, як заданий користувачем, і
+  шлеться. Маршрут, заданий, запущений чи скасований з CarPlay (`CarPlayRouter`, iOS), шлеться так само через
+  `MWMRouter.markRouteChanged`; прибуття (`finishTrip`) не шлеться. Отриманий стан платформа показує, як заданий користувачем, і
   будує з власними картами; старт «моя позиція» — позиція отримувача. Навігація стартує, коли маршрут збудовано:
   невдала побудова показує звичайну помилку чи діалог карт і не стартує; зміна користувача до того скасовує
   старт. Android стартує навігацію, коли є екран карти (`mContainer`), або коли підключено Android Auto чи скасування
@@ -1478,7 +1479,7 @@
     `turn_followed_roads`, `bend_confirmed`, `bend_moved`, `bend_moved_repeated` (ключ `kind=bend|gentle`), `loop`,
     `fork_branch`, `wait_ahead`, `wait_at_roundabout`, `roundabout_exit`, `followed_apart`, `back_on_road`, `back_on_road_lost`,
     `mark_switched_by_way`, `far_mark_taken`, `mark_switched_road_lost`, `mark_switched_turn`,
-    `mark_switched_stand_lost`, `mark_switched_by_user`;
+    `mark_switched_stand_lost`, `mark_switched_by_user`, `route_left_beside` (машина їде дорогою поруч із маршрутом, маршрут покинуто);
   - `ACTION <назва>`: що відтворення виконує знову: `start`, `stop`, `ble_state` (рядок `Bluetooth = … bond lost = 0|1`, дія `L`, де прапорець — останнє поле),
     `box_info` (рядок `Box <id> firmware = …`, дія `I`), `box_factory_reset` (повне скидання коробки, пише `Esp32Source::FactoryReset()`; лише зберігається), `route_share` (`shared=0|1`, користувач увімкнув або вимкнув спільний маршрут, `Engine::SetRouteShared()`; лише зберігається), `route_peer` (`from=<телефон>`, маршрут від іншого телефона, `Engine::OnPeerRoute()`; лише зберігається), `gps_off` (`disabled=`, `by=`), `manual`
     (`enabled=`, `by=`), `tap` (`by=`), `reverse`, `switch_mark`, `shift` (`m=`), `restore_car`, `route` і `route_follow` (рядок `Route state = <стан> was <попередній>`; пише `RoutingManager` годинником рушія через `Engine::LogRouteAction`: `route` — маршрут будується, перебудовується, знятий, завершений або без стеження, `route_follow` — користувач їде за маршрутом). `by=` каже, хто
@@ -1491,9 +1492,11 @@
   - `EVENT <назва>`: `position_source`, `gps_signal`, `box_state`, `box_ble`, `peer_role` (ключі `from=` і `to=`),
     `gps_spoofed`, `gps_untrusted`, `gps_off_roads`, `gps_trusted`, `network_back`, `manual_by_itself`,
     `last_trusted`, `obd_state`, `box_event`, `speed_factor`, `speed_rough_table`, `speed_table`,
-    `speed_table_cleared`; рядки `Routing session state`, `Calculating the route` і `EnableFollowMode`
+    `speed_table_cleared`, `turn_not_at_crossing`, `turn_winding`, `turn_told_by_way`, `off_roads_at_roundabout`,
+    `start_way_felt`, `no_road_at_tap`, `bend_told_nothing`, `gentle_bend_told_nothing`, `other_mark_added`,
+    `other_mark_dropped` (їхні речення читають `nogps_replay.py` і таблиця порівняння); рядки `Routing session state`, `Calculating the route` і `EnableFollowMode`
     пише `libs/routing`, без тегу й часу: він не бачить годинника рушія, а відтворення читає їх за назвою
-    функції (`nogps_replay.py`); теговані `ACTION route` і `route_follow` пише `RoutingManager`;
+    функції (`nogps_replay.py`); теговані `ACTION route`, `route_follow`, `route_alternative` (машина на альтернативному маршруті) і `route_off_route` (ручна позначка поза маршрутом, перебудова) пише `RoutingManager`;
   - `MAPS ms=… version=261101,260714`: версії карт на диску, від новішої (`MapApi::GetMapsVersion`) — версії
     зареєстрованих карт країн, без World, бо дороги навігації беруться з карт країн; без карт — `version=-`. Це не
     версія списку країн (`Storage::GetCurrentDataVersion`): карта лежить такою, якою її завантажили, доки її не
@@ -1525,12 +1528,12 @@
   п'ять частин секунди), `calibration`, `action`, `rule`, `event`, `note` (BOXACC, TURN, RPM, POTHOLE, SPRINT, SHAKE, SPEEDING, MAPS і SEARCH з текстом `<ім'я> <ключі>`, `query` або `tap`),
   `check_result` і `baseline` (порожні), `flag` (прапорці дня з теки `flags/` поруч із журналами, див. нижче:
   `name`, `ms` (UTC або NULL), `n`, `lat`, `lon`, `voice_s`, `sent`, `png` і `m4a` — шляхи файлів від теки дня).
-  `SCHEMA_VERSION` = 4. Рядок, що належить поїздці, — той, у чий проміжок він потрапив; ті, що до
+  `SCHEMA_VERSION` = 6. Рядок, що належить поїздці, — той, у чий проміжок він потрапив; ті, що до
   першої поїздки файлу, — першої. Якщо в одному файлі двигун запускали вдруге (застосунок повертався з фону), поїздка
   того запуску починається від його `ACTION start`: рядки, які `Engine::Start` пише за кілька мілісекунд до першого
   TRIP (`start`, `MAPS`, `CALIBRATION`, `restore_car`, `gps_off by=restore`, перша подія стану), належать їй, а не
   попередній поїздці, хоч і стоять раніше за її `started_ms`. Рядки `libs/routing` про маршрут (`Routing session state` та інші) не мають часу, тож
-  у базі їх немає; маршрут, id коробки й стан Bluetooth — теговані рядки (`ACTION route`, `route_follow`, `box_info` і
+  у базі їх немає; маршрут, id коробки й стан Bluetooth — теговані рядки (`ACTION route`, `route_follow`, `route_alternative`, `route_off_route`, `box_info` і
   `ble_state`), вони лежать у `action`.
 - Локальне дерево: `nogps_logs.py fetch` (`just fetch`, скіл `/nogps-fetch`) копіює `logs/` і `flags/` обох
   застосунків (release і debug) з телефонів, під'єднаних до комп'ютера: iOS — `xcrun devicectl` з контейнера
@@ -1549,8 +1552,8 @@
   де файл з'явився чи виріс, імпортуються в `trip-logs/db/<телефон>-<день>.sqlite`, і `fetch` друкує їхні поїздки
   й прапорці.
 - Час прапорця в UTC — з журналів його дня (`nogps_db.utc_offset_ms`): файл `<HHmmss>.log` почато о цьому
-  місцевому часі, а його `LOGFMT ms=` — UTC, різниця — зсув телефона. Береться медіана різниць у межах ±14 год
-  (`OFFSET_WINDOW_MS`), округлена до 15 хв (`OFFSET_STEP_MS`); файл, у якому поїздка триває після півночі (ім'я —
+  місцевому часі, а його `LOGFMT ms=` — UTC, різниця — зсув телефона. Береться медіана найбільшої групи різниць у межах ±14 год
+  (`OFFSET_WINDOW_MS`), що лежать у межах 15 хв одна від одної (за рівності — та, де файл із найпізнішим `ms=`: частина застарілого файлу після півночі записана раніше за старт будь-якого файлу дня), округлена до 15 хв (`OFFSET_STEP_MS`); файл, у якому поїздка триває після півночі (ім'я —
   час почату напередодні), виходить за межу. День без такого журналу лишає прапорець без `ms`. `nogps_log.py`
   кладе прапорець на поїздку його телефона: Android — за місцевим часом назви (час журналу Android місцевий), iOS —
   за UTC; на найближчу в межах `STAND_KEEP_S`. Команда `flags` перелічує прапорці з поїздкою, часом, голосом і
