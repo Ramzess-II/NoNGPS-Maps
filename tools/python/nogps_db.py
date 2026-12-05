@@ -541,20 +541,31 @@ def local_ms(day, hhmmss):
 def utc_offset_ms(day, starts):
     """The offset of the local time of the phone from UTC on |day|, in ms, from the logs of that day folder:
     |starts| [(file name, the ms= of its LOGFMT line)]. A file named <HHmmss>.log is started at that local time; the
-    median of the differences within OFFSET_WINDOW_MS, rounded to OFFSET_STEP_MS. None when no log tells it."""
+    median of the largest group of the differences within OFFSET_WINDOW_MS that lie within OFFSET_STEP_MS of each
+    other (on a tie the group whose file has the latest ms=), rounded to OFFSET_STEP_MS. None when no log tells it."""
     differences = []
     for name, ms in starts:
         m = LOG_START_NAME.match(name)
         if m and ms is not None:
             difference = local_ms(day, m.group(1)) - int(ms)
             if abs(difference) <= OFFSET_WINDOW_MS:
-                differences.append(difference)
+                differences.append((difference, int(ms)))
     if not differences:
         return None
     differences.sort()
-    middle = len(differences) // 2
-    median = differences[middle] if len(differences) % 2 else (differences[middle - 1] + differences[middle]) / 2
-    return round(median / OFFSET_STEP_MS) * OFFSET_STEP_MS
+    # The largest group of differences within OFFSET_STEP_MS wins, so one file that kept the name of the evening
+    # before doesn't shift a day of two files. On a tie the group with the latest ms=: the after-midnight part of
+    # a stale file is written before any file of the day starts, so the real start is the later one.
+    groups = []
+    for i, (first, _) in enumerate(differences):
+        groups.append([x for x in differences[i:] if x[0] - first <= OFFSET_STEP_MS])
+
+    def median(values):
+        middle = len(values) // 2
+        return values[middle] if len(values) % 2 else (values[middle - 1] + values[middle]) / 2
+
+    best = max(groups, key=lambda g: (len(g), max(ms for _, ms in g)))
+    return round(median([d for d, _ in best]) / OFFSET_STEP_MS) * OFFSET_STEP_MS
 
 
 def day_starts(folder):
