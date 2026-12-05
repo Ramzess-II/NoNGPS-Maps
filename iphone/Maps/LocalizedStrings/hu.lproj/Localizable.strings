@@ -1331,6 +1331,9 @@
 /* Toast when a tap on the status "Road lost" has placed the mark by a coarse GPS fix */
 "nogps_mark_by_rough_gps" = "The mark is placed by a rough GPS fix, tap the road where you are to correct it";
 
+/* Toast when the sensor box saw the car drive without this phone: the place of the car shown at the start is rough */
+"nogps_restore_car_rough" = "The car was driven without this phone: its place is rough, mark where you are on the map";
+
 /* State of the sensor box, shown after its name: "Box: ESP32 · searching by Bluetooth" */
 "nogps_box_bt_searching" = "searching by Bluetooth";
 

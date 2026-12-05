@@ -1119,6 +1119,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
       case BOX_RESET_FAILED -> R.string.nogps_box_reset_failed;
       case GPS_MARK_FAILED -> R.string.nogps_gps_mark_failed;
       case MARK_BY_ROUGH_GPS -> R.string.nogps_mark_by_rough_gps;
+      case RESTORE_CAR_ROUGH -> R.string.nogps_restore_car_rough;
       // The buttons show the mode, they are updated every second.
       case MANUAL_MODE_CHANGED -> 0;
       case GPS_BACK -> R.string.nogps_gps_back_auto;

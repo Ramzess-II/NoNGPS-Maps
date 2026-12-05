@@ -1030,6 +1030,7 @@ void Engine::OnBoxDroveWithoutPhone()
     m_inertial->SetPosition(m_manualLocation->m_position, kDroveWithoutPhoneAccuracyM, kDroveWithoutPhoneAccuracyM);
   if (m_active)
     ApplyManualLocation();
+  Notify(Event::RestoreCarRough);
 }
 
 void Engine::OnCarChanged()
