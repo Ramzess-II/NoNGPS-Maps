@@ -435,12 +435,17 @@ class OffsetTest(unittest.TestCase):
 
     def test_one_stale_name_does_not_shift_a_day_of_two_files(self):
         # Two files, one kept the name of the evening before: the offsets are 2 h and 2 h 40 min:
-        # the one nearest zero wins.
+        # the smaller wins, a stale name being the later time.
         starts = [('180000.log', utc_ms('2026-11-24 16:00:00')), ('190000.log', utc_ms('2026-11-24 16:20:00'))]
         self.assertEqual(nogps_db.utc_offset_ms(self.DAY, starts), 2 * 3600_000)
         starts = [('180000.log', utc_ms('2026-11-24 16:00:00')), ('190000.log', utc_ms('2026-11-24 17:00:00')),
                   ('200000.log', utc_ms('2026-11-24 17:20:00'))]
         self.assertEqual(nogps_db.utc_offset_ms(self.DAY, starts), 2 * 3600_000)
+
+    def test_a_tie_takes_the_smaller_offset_even_when_the_other_is_nearer_zero(self):
+        # Offsets -5 h and -2 h: the stale name is the later time, so the bigger difference is the wrong one.
+        starts = [('180000.log', utc_ms('2026-11-24 23:00:00')), ('190000.log', utc_ms('2026-11-24 21:00:00'))]
+        self.assertEqual(nogps_db.utc_offset_ms(self.DAY, starts), -5 * 3600_000)
 
     def test_a_day_without_logs(self):
         self.assertIsNone(nogps_db.utc_offset_ms(self.DAY, []))

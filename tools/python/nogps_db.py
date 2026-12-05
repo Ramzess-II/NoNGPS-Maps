@@ -540,7 +540,7 @@ def utc_offset_ms(day, starts):
     """The offset of the local time of the phone from UTC on |day|, in ms, from the logs of that day folder:
     |starts| [(file name, the ms= of its LOGFMT line)]. A file named <HHmmss>.log is started at that local time; the
     median of the largest group of the differences within
-    OFFSET_WINDOW_MS that lie within OFFSET_STEP_MS of each other (on a tie the one nearest zero), rounded to OFFSET_STEP_MS. None when no log tells it."""
+    OFFSET_WINDOW_MS that lie within OFFSET_STEP_MS of each other (on a tie the smallest), rounded to OFFSET_STEP_MS. None when no log tells it."""
     differences = []
     for name, ms in starts:
         m = LOG_START_NAME.match(name)
@@ -552,7 +552,8 @@ def utc_offset_ms(day, starts):
         return None
     differences.sort()
     # The largest group of differences within OFFSET_STEP_MS wins, so one file that kept the name of the evening
-    # before doesn't shift a day of two files; on a tie the group nearest zero.
+    # before doesn't shift a day of two files; on a tie the smallest group, as a stale name is a
+    # later time than the real start, so its difference is the bigger one.
     groups = []
     for i, first in enumerate(differences):
         groups.append([d for d in differences[i:] if d - first <= OFFSET_STEP_MS])
@@ -561,7 +562,7 @@ def utc_offset_ms(day, starts):
         middle = len(values) // 2
         return values[middle] if len(values) % 2 else (values[middle - 1] + values[middle]) / 2
 
-    best = max(groups, key=lambda g: (len(g), -abs(median(g))))
+    best = max(groups, key=lambda g: (len(g), -median(g)))
     return round(median(best) / OFFSET_STEP_MS) * OFFSET_STEP_MS
 
 
