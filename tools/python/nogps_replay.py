@@ -825,13 +825,14 @@ def build_input(args, src):
         # GPS switched off stays so: since the choice is kept after a restart too. On October 19 it was switched off
         # the day before, and the first GPS position came minutes after the file begins.
         disabled = None
-        for ms, kind, switched in src.gps_switches:
+        for ms, kind, switched in sorted(src.gps_switches, key=lambda s: s[0]):
             if kind == 'set' and ms <= first:
                 disabled = switched
+            elif kind == 'ignoring' and (ms < first or disabled is None):
+                # The database dates the note by the line before it, which can be before the file begins.
+                disabled = True
             elif disabled is None and ms >= first and kind in ('set', 'other'):
                 break
-            elif disabled is None and ms >= first and kind == 'ignoring':
-                disabled = True
         if disabled:
             records.append((first, -2, 'X %d 1' % first))
         if state.get('src') in ('MANUAL', 'INERTIAL') and position and not kept:
