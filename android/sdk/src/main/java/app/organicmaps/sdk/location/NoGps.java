@@ -322,9 +322,6 @@ public final class NoGps
     // The road lost status is tapped and the mark waits for a new GPS fix.
     @Keep
     public boolean gpsMarkWaiting;
-    // Since the user has set the position in the manual mode.
-    @Keep
-    public long manualAgeMs;
     @Keep
     public boolean gpsSpoofed;
     @Keep
