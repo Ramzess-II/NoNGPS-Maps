@@ -8613,6 +8613,23 @@ UNIT_TEST(NoGps_Engine_RestoredCarIgnoresTheDistanceWhenAnotherPhoneDrove)
   TEST_EQUAL(car.Accuracy(), Engine::kDroveWithoutPhoneAccuracyM, ());
 }
 
+UNIT_TEST(NoGps_Engine_RestoredCarIgnoresTheDistanceWhenTheOtherPhoneReconnectsAndDrives)
+{
+  RestoredCar car;
+  car.Event(0, 1000, "PHONE_CONNECTED");
+  car.Event(1, 2000, "PHONE_CONNECTED");
+  // Ours leaves, the other one drops for a moment, comes back, drives and leaves.
+  car.Event(2, 100'000, "PHONE_LOST");
+  car.Event(3, 200'000, "PHONE_LOST");
+  car.Event(4, 230'000, "PHONE_CONNECTED");
+  car.Event(5, 600'000, "PHONE_LOST");
+  car.Event(6, 1'440'000, "OBD_NO_SPEED");
+  car.Event(7, 1'500'000, "PHONE_CONNECTED");
+  car.Event(8, 1'500'000, "DROVE", "150 m");
+  car.Status(8);
+  TEST_EQUAL(car.Accuracy(), Engine::kDroveWithoutPhoneAccuracyM, ());
+}
+
 UNIT_TEST(NoGps_Engine_RestoredCarWaitsForTheWholeJournal)
 {
   RestoredCar car;

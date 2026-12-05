@@ -1116,8 +1116,7 @@ std::optional<double> Esp32Source::DroveWithoutPhone() const
     auto const & event = entry.second;
     if (event.m_code == "PHONE_CONNECTED")
     {
-      if (phones == 0 && !drove)
-        pathIsOurs = true;
+      // A connection from zero phones doesn't make the path ours again: it can be the other phone.
       ++phones;
       lostMs.reset();
       // The first connection after the drive is this phone, which asks for the journal. Another one has seen the car,
