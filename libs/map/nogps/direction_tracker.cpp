@@ -1,5 +1,7 @@
 #include "map/nogps/direction_tracker.hpp"
 
+#include "map/nogps/log_line.hpp"
+
 #include "base/logging.hpp"
 
 #include <algorithm>
@@ -153,9 +155,10 @@ void DirectionTracker::OnSpeed(int speedKmh, double pathM)
     {
       m_otherWayMs.reset();
       direction = felt;
-      LOG(LINFO, ("The car drives", direction > 0 ? "forward" : "backward", "by the accelerometer, it has felt",
-                  feltMps, "m/s and the car reports", speedMps, "m/s,", now - *m_startMs, "ms after the start and",
-                  std::round(m_startM), "m", crawl ? "crawling, felt till now" : ""));
+      LOG(LINFO,
+          (LogHead(m_clock, "EVENT", "start_way_felt"), "The car drives", direction > 0 ? "forward" : "backward",
+           "by the accelerometer, it has felt", feltMps, "m/s and the car reports", speedMps, "m/s,", now - *m_startMs,
+           "ms after the start and", std::round(m_startM), "m", crawl ? "crawling, felt till now" : ""));
     }
   }
   if (auto const way = CheckSidePull(direction))

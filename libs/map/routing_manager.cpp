@@ -1007,6 +1007,14 @@ SessionRoute::SessionRoute(routing::RoutingSession & session, routing::ReadyCall
   , m_swapAlternative(std::move(swapAlternative))
 {}
 
+void SessionRoute::Log(std::string_view name, std::string const & sentence) const
+{
+  if (m_log)
+    m_log(name, sentence);
+  else
+    LOG(LINFO, (sentence));
+}
+
 bool SessionRoute::SwapToAlternativeUnderCar(location::GpsInfo const & info)
 {
   // The car is on the road of an alternative, not on a road beside it.
@@ -1043,7 +1051,8 @@ bool SessionRoute::SwapToAlternativeUnderCar(location::GpsInfo const & info)
   if (targetIdx < 0)
     return false;
 
-  LOG(LINFO, ("The car is on the alternative route", targetIdx, "at", bestDistanceM, "m, following it"));
+  Log("route_alternative", "The car is on the alternative route " + std::to_string(targetIdx) + " at " +
+                               strings::to_string_dac(bestDistanceM, 1) + " m, following it");
   return m_swapAlternative(static_cast<size_t>(targetIdx));
 }
 
@@ -1672,8 +1681,9 @@ void SessionRoute::RebuildRouteIfOffRoute(location::GpsInfo const & info)
       return;
   }
 
-  LOG(LINFO, ("Manual position is off the route, rebuilding, bearing", info.m_bearing, "shown", shownAwayM,
-              "m away on the route"));
+  Log("route_off_route", "Manual position is off the route, rebuilding, bearing " +
+                             strings::to_string_dac(info.m_bearing, 1) + " shown " +
+                             strings::to_string_dac(shownAwayM, 1) + " m away on the route");
   m_session.RebuildRoute(position, m_onRebuilt, nullptr /* needMoreMapsCallback */, nullptr /* removeRouteCallback */,
                          RouterDelegate::kNoTimeout, SessionState::RouteRebuilding, false /* adjustToPrevRoute */);
 }

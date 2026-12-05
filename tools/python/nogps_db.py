@@ -14,7 +14,7 @@ the replay needs, and the importer takes them to the keys of the tagged line the
 detected CPU cores" on iOS, is `launch=<ms of that line>` of the next `ACTION start`, and the points of a route the user asked for
 (`CalculateRoute()`: "Calculating the route ... checkpoints: ...") are `points=lat,lon;lat,lon` of the `ACTION route`
 that has the state RouteBuilding, when no other action of a route comes between them. The box id, the Bluetooth state
-and the route are tagged lines (ACTION box_info, box_factory_reset, ble_state, route, route_follow, route_share and route_peer) and go to `action`.
+and the route are tagged lines (ACTION box_info, box_factory_reset, ble_state, route, route_follow, route_alternative, route_off_route, route_share and route_peer) and go to `action`.
 
 Tables (times are unix ms, UTC, as the core writes them):
   file        one row per log file: the LOGFMT line, the maps (the first MAPS line)
@@ -31,7 +31,7 @@ Tables (times are unix ms, UTC, as the core writes them):
   calibration the CALIBRATION lines: what the car had learned, as the core serializes it
   action      what the replay drives again -- start (with launch=<ms of the start of the application> when the application was started), stop,
               gps_off, manual, tap, reverse, switch_mark, shift,
-              restore_car, restore_car_rough -- and what the box and the router tell about themselves: ble_state, box_info, box_factory_reset, route, route_follow, route_share, route_peer. payload is the JSON of the
+              restore_car, restore_car_rough -- and what the box and the router tell about themselves: ble_state, box_info, box_factory_reset, route, route_follow, route_alternative, route_off_route, route_share, route_peer. payload is the JSON of the
               keys of the line, text its sentence
   rule        the rules that move the mark, event what happened to the state of the core: the same
   note        GPS_IGNORED (the plain line "GPS is disabled, ignoring", one in 10 s at most, no text), BOXACC, TURN, RPM, POTHOLE, SPRINT, SHAKE, SPEEDING and MAPS lines, the text after the tag; SEARCH
@@ -52,7 +52,7 @@ from datetime import datetime, timezone
 
 import nogps_trip_log
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 # A pause between two TRIP lines that ends a trip: a standing car with the box connected writes one in 30 s, and
 # nogps_log.py ends a trip by the pause of STAND_SPLIT_S.
 TRIP_SPLIT_S = 300
@@ -67,13 +67,15 @@ RULES = frozenset((
     'road_lost late_turn turn_moved_to_crossing turn_followed_roads bend_confirmed bend_moved bend_moved_repeated '
     'loop fork_branch wait_ahead wait_at_roundabout roundabout_exit followed_apart back_on_road back_on_road_lost '
     'mark_switched_by_way far_mark_taken mark_switched_road_lost mark_switched_turn '
-    'mark_switched_stand_lost mark_switched_by_user'
+    'mark_switched_stand_lost mark_switched_by_user route_left_beside'
 ).split())
-ACTIONS = frozenset('start stop ble_state box_info gps_off manual tap reverse switch_mark shift restore_car restore_car_rough route route_follow box_factory_reset route_share route_peer'.split())
+ACTIONS = frozenset('start stop ble_state box_info gps_off manual tap reverse switch_mark shift restore_car restore_car_rough route route_follow box_factory_reset route_share route_peer route_alternative route_off_route'.split())
 EVENTS = frozenset((
     'position_source gps_signal box_state box_ble peer_role gps_spoofed gps_untrusted gps_off_roads gps_trusted '
     'network_back manual_by_itself last_trusted obd_state box_event speed_factor speed_rough_table speed_table '
-    'speed_table_cleared drove_without_phone'
+    'speed_table_cleared drove_without_phone turn_not_at_crossing turn_winding off_roads_at_roundabout '
+    'start_way_felt no_road_at_tap bend_told_nothing gentle_bend_told_nothing other_mark_added other_mark_dropped '
+    'turn_told_by_way'
 ).split())
 # The flags of a day: <yyyyMMdd-HHmmss>.json|.png|.m4a by the local time of the phone (NoGpsFlags on both platforms).
 FLAG_NAME = re.compile(r'^(\d{8}-\d{6})\.(json|png|m4a)$')

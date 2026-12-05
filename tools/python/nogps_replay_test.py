@@ -5,6 +5,7 @@ import argparse
 import contextlib
 import io
 import os
+import re
 import tempfile
 import unittest
 
@@ -364,6 +365,12 @@ class ReplayInputTest(unittest.TestCase):
     def test_the_compare_reads_the_database_as_it_reads_the_text(self):
         extra = [line('18:00:09.700', 'Bend', 'RULE bend_moved ms=@ kind=bend Bend: moved along the road by 20 m'),
                  line('18:00:09.800', 'Fork', 'RULE fork_branch ms=@ FORK the car goes along the branch 5 m aside'),
+                 line('18:00:09.850', 'Turn', 'EVENT turn_not_at_crossing ms=@ Turn from 10 to 90 is not at a crossing: x'),
+                 line('18:00:09.860', 'Mark', 'EVENT other_mark_added ms=@ Other mark added by the turn , 12 m aside'),
+                 line('18:00:09.870', 'Route', 'ACTION route_alternative ms=@ The car is on the alternative route 1 at 3 m'
+                                               ', following it'),
+                 line('18:00:09.880', 'Route', 'RULE route_left_beside ms=@ The car drives along a road 9 m beside the '
+                                               'route, the route is left'),
                  line('18:00:09.900', 'LogMapsVersion', 'MAPS ms=@ version=260714')]
         self.write_log(make_log() + extra)
         nogps_db.import_tree([os.path.join(self.dir.name, 'logs')], os.path.join(self.dir.name, 'db'))
@@ -379,7 +386,21 @@ class ReplayInputTest(unittest.TestCase):
         c = {name: (x, y) for name, x, y in nogps_replay.compare_stats(
             db_trips, db_others, trips, others, 0, 86_400_000, 15, db=True)['events']}
         self.assertEqual((c['bend moved'], c['seconds on another branch of a fork']), ((1, 1), (1, 1)))
+        for name in ('turn not at a crossing', 'other mark added', 'alternative route followed',
+                     'route left: the car on a road beside it'):
+            self.assertEqual((counts[name], c[name]), (1, (1, 1)), name)
         self.assertNotIn('seconds paused', c)
+        # A trip of a build older than the tags has no row of them on the day: the table leaves the event out.
+        late = nogps_replay.DB_LATE_EVENTS
+        old = [o for o in db_others if not any(re.search(p, o[1]) for n, p in nogps_replay.EVENTS if n in late)]
+        untagged = nogps_replay.compare_stats(db_trips, old, trips, others, 0, 86_400_000, 15, db=True)
+        self.assertNotIn('other mark added', [name for name, _, _ in untagged['events']])
+        self.assertIn('bend moved', [name for name, _, _ in untagged['events']])
+        self.assertIn(('other mark added', 1), untagged['left_out'])
+        # A day with a late row anywhere keeps the 0 -> N of the others, also when the window has none.
+        tagged = nogps_replay.compare_stats(db_trips, [o for o in db_others if 'Other mark' not in o[1]], trips,
+                                            others, 0, 86_400_000, 15, db=True)
+        self.assertIn(('other mark added', 0, 1), tagged['events'])
         self.assertEqual(nogps_replay.logged_map_versions(db_others), [['260714']])
 
     def test_the_route_rows_of_the_database_meet_the_session_lines_of_the_replay(self):
