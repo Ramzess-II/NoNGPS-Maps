@@ -299,7 +299,7 @@ NSArray<NSNumber *> * BandCountsToObjC(std::array<int, 3> const & counts)
     _accuracyM = status.m_accuracyM;
     _manualMode = status.m_manualMode;
     _markByTap = status.m_markByTap;
-    _manualAge = status.m_manualAgeMs / 1000.0;
+    _gpsMarkWaiting = status.m_gpsMarkWaiting;
     _gpsSpoofed = status.m_gpsSpoofed;
     _gpsDisabled = status.m_gpsDisabled;
     _gpsState = static_cast<MWMNoGpsGpsState>(status.m_gpsState);

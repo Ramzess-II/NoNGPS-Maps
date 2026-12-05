@@ -199,6 +199,9 @@ typedef NS_ENUM(NSInteger, MWMNoGpsEvent) {
   MWMNoGpsEventBoxReset,
   /// The box has not reset itself: MWMNoGpsStatus.boxResetError tells why.
   MWMNoGpsEventBoxResetFailed,
+  /// The tap on the road lost panel waited for a GPS fix, which can't place the mark: the next tap on the map does.
+  MWMNoGpsEventGpsMarkFailed,
+  /// The tap on the road lost panel has placed the mark by a coarse GPS fix: the place is rough.
   MWMNoGpsEventMarkByRoughGps,
 } NS_SWIFT_NAME(NoGpsEvent);
 
@@ -319,8 +322,8 @@ NS_SWIFT_NAME(NoGpsStatus)
 @property(nonatomic, readonly) BOOL manualMode;
 // The next tap on the map shows where the car is: the button for it is pressed.
 @property(nonatomic, readonly) BOOL markByTap;
-// Since the user has set the position in the manual mode.
-@property(nonatomic, readonly) NSTimeInterval manualAge;
+// The road lost panel is tapped and the mark waits for a new GPS fix.
+@property(nonatomic, readonly) BOOL gpsMarkWaiting;
 @property(nonatomic, readonly) BOOL gpsSpoofed;
 @property(nonatomic, readonly) BOOL gpsDisabled;
 @property(nonatomic, readonly) MWMNoGpsGpsState gpsState;
@@ -457,7 +460,8 @@ NS_SWIFT_NAME(NoGps)
 /// The next single tap on the map shows where the car is, the core handles it. Pass NO to take it back.
 + (void)setMarkByTap:(BOOL)armed;
 /// The mark goes by the last GPS fix near the car, see nogps::Engine::PlaceMarkByGps().
-/// @return NO if GPS can't place it: the caller tells the user and arms the tap with setMarkByTap:.
+/// @return NO if GPS can't place it: the caller tells the user and arms the tap with setMarkByTap:. YES also when it
+/// waits for a new fix, MWMNoGpsStatus.gpsMarkWaiting, and MWMNoGpsEventGpsMarkFailed tells when that fails.
 + (BOOL)placeMarkByGps;
 /// The car is at the point: the mark goes to the nearest road, the map follows the car.
 /// @return NO if there is no road near, MWMNoGpsEventMarkNoRoad is posted then.

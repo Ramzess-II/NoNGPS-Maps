@@ -317,7 +317,6 @@ UNIT_TEST(NoGps_Engine_PlaceMarkByGpsRefusesBadFix)
 {
   Env env(false /* inertial */);
   MarkCar(env, 0);
-  TEST(!PlaceByGpsFix(env, 60, 3, 4, Engine::kGpsMaxAgeMs + 1000), ());
   TEST(PlaceByGpsFix(env, 60, 3, 4, Engine::kGpsMaxAgeMs - 1000), ());
   TEST(!PlaceByGpsFix(env, 62, 3, 400), ());
   TEST(PlaceByGpsFix(env, 62, 3, 4), ());
@@ -329,6 +328,94 @@ UNIT_TEST(NoGps_Engine_PlaceMarkByGpsRefusesBadFix)
   env.m_engine.OnFix(spoofed);
   TEST(env.m_engine.GetStatus().m_gpsSpoofed, ());
   TEST(!env.m_engine.PlaceMarkByGps(), ());
+}
+
+// The app comes back from the background: the last fix is old, location restarts and a new one comes in a second.
+UNIT_TEST(NoGps_Engine_PlaceMarkByGpsWaitsForNewFixWhenLastIsOld)
+{
+  Env env(false /* inertial */);
+  MarkCar(env, 0);
+  TEST(PlaceByGpsFix(env, 40, 3, 4, Engine::kGpsMaxAgeMs + 5000), ());
+  TEST(env.m_engine.GetStatus().m_gpsMarkWaiting, ());
+  TestAlmostEqualAbs(East(env.Last().m_position), 0, 0.5);
+  env.m_clock.Advance(1000);
+  TEST(env.m_engine.GetStatus().m_gpsMarkWaiting, ());
+  env.m_engine.OnFix(GpsAt(env.m_clock, 60, 3, {}, {}, 4));
+  env.m_clock.Advance(Engine::kGpsMarkPollMs);
+  TEST(!env.m_engine.GetStatus().m_gpsMarkWaiting, ());
+  TEST(env.m_engine.IsManualMode(), ());
+  TestAlmostEqualAbs(East(env.Last().m_position), 60, 0.5);
+  TEST(!env.m_delegate.HasEvent(Event::GpsMarkFailed), ());
+  TEST(!env.m_engine.IsMarkByTap(), ());
+}
+
+UNIT_TEST(NoGps_Engine_PlaceMarkByGpsWaitsForFirstFix)
+{
+  Env env(false /* inertial */);
+  MarkCar(env, 0);
+  TEST(env.m_engine.PlaceMarkByGps(), ());
+  TEST(env.m_engine.GetStatus().m_gpsMarkWaiting, ());
+  env.m_clock.Advance(500);
+  env.m_engine.OnFix(GpsAt(env.m_clock, 30, 3, {}, {}, 4));
+  env.m_clock.Advance(Engine::kGpsMarkPollMs);
+  TEST(!env.m_engine.GetStatus().m_gpsMarkWaiting, ());
+  TestAlmostEqualAbs(East(env.Last().m_position), 30, 0.5);
+}
+
+UNIT_TEST(NoGps_Engine_PlaceMarkByGpsGivesUpWhenNoFixComes)
+{
+  Env env(false /* inertial */);
+  MarkCar(env, 0);
+  TEST(PlaceByGpsFix(env, 60, 3, 4, Engine::kGpsMaxAgeMs + 5000), ());
+  env.m_clock.Advance(Engine::kGpsMarkWaitMs + Engine::kGpsMarkPollMs);
+  TEST(!env.m_engine.GetStatus().m_gpsMarkWaiting, ());
+  TestAlmostEqualAbs(East(env.Last().m_position), 0, 0.5);
+  TEST(env.m_delegate.HasEvent(Event::GpsMarkFailed), ());
+  // The next tap on the map shows where the car is.
+  TEST(env.m_engine.IsMarkByTap(), ());
+}
+
+// The new fix is checked as a fix at the tap: it may be far from the mark, but not rougher than the mark may be off.
+UNIT_TEST(NoGps_Engine_PlaceMarkByGpsTakesFarNewFixAfterWaiting)
+{
+  Env env(false /* inertial */);
+  MarkCar(env, 0);
+  TEST(PlaceByGpsFix(env, 60, 3, 4, Engine::kGpsMaxAgeMs + 5000), ());
+  env.m_clock.Advance(1000);
+  env.m_engine.OnFix(GpsAt(env.m_clock, 360, 3, {}, {}, 4));
+  env.m_clock.Advance(Engine::kGpsMarkPollMs);
+  TEST(!env.m_engine.GetStatus().m_gpsMarkWaiting, ());
+  TestAlmostEqualAbs(East(env.Last().m_position), 360, 0.5);
+  TEST(!env.m_delegate.HasEvent(Event::GpsMarkFailed), ());
+  TEST(!env.m_delegate.HasEvent(Event::MarkByRoughGps), ());
+  TEST(!env.m_engine.IsMarkByTap(), ());
+}
+
+UNIT_TEST(NoGps_Engine_PlaceMarkByGpsRefusesRoughNewFixAfterWaiting)
+{
+  Env env(false /* inertial */);
+  MarkCar(env, 0);
+  TEST(PlaceByGpsFix(env, 60, 3, 4, Engine::kGpsMaxAgeMs + 5000), ());
+  env.m_clock.Advance(1000);
+  // The mark is accurate to 50 m: a fix of 1400 m tells less than it.
+  env.m_engine.OnFix(GpsAt(env.m_clock, 60, 3, {}, {}, 1400));
+  env.m_clock.Advance(Engine::kGpsMarkPollMs);
+  TEST(!env.m_engine.GetStatus().m_gpsMarkWaiting, ());
+  TestAlmostEqualAbs(East(env.Last().m_position), 0, 0.5);
+  TEST(env.m_delegate.HasEvent(Event::GpsMarkFailed), ());
+  TEST(!env.m_delegate.HasEvent(Event::MarkByRoughGps), ());
+  TEST(env.m_engine.IsMarkByTap(), ());
+}
+
+UNIT_TEST(NoGps_Engine_PlaceMarkByGpsWaitIsCancelledByTapOnMap)
+{
+  Env env(false /* inertial */);
+  MarkCar(env, 0);
+  TEST(PlaceByGpsFix(env, 60, 3, 4, Engine::kGpsMaxAgeMs + 5000), ());
+  env.m_engine.SetMarkByTap(true);
+  TEST(!env.m_engine.GetStatus().m_gpsMarkWaiting, ());
+  env.m_clock.Advance(Engine::kGpsMarkWaitMs + 1000);
+  TEST(!env.m_delegate.HasEvent(Event::GpsMarkFailed), ());
 }
 
 UNIT_TEST(NoGps_Engine_PlaceMarkByGpsTakesFixWhenGpsIsTurnedOff)
@@ -1050,6 +1137,29 @@ UNIT_TEST(NoGps_Engine_PlaceMarkByGpsTakesFixBehindMarkWhenRoadIsLost)
   double const markEastM = East(env.Last().m_position);
   // The mark may be wrong: a fix 250 m behind it is taken at once.
   TEST(PlaceByGpsFix(env, markEastM - 250, 3, 4), (env.m_engine.GetTripLine()));
+}
+
+// The pill is tapped on an old fix, then GPS takes the position over by itself: the wait ends without the manual mode.
+UNIT_TEST(NoGps_Engine_PlaceMarkByGpsWaitStopsWhenRoadIsNoLongerLost)
+{
+  auto roads = StreetWithSideRoad(90);
+  Env env(true /* inertial */, &roads);
+  TurnLeftSlowly(env, 46);
+  TEST(env.m_engine.GetStatus().m_roadLost, ());
+  env.m_engine.SetManualMode(false);
+  TEST(env.m_engine.PlaceMarkByGps(), ());
+  TEST(env.m_engine.GetStatus().m_gpsMarkWaiting, ());
+  double const markEastM = East(env.Last().m_position);
+  for (int i = 0; i < 8; ++i)
+  {
+    env.m_clock.Advance(1000);
+    env.m_engine.OnFix(GpsAt(env.m_clock, markEastM + i * 10, 0, 90.0, 10.0));
+  }
+  TEST(!env.m_engine.GetStatus().m_roadLost, (env.m_engine.GetTripLine()));
+  env.m_clock.Advance(Engine::kGpsMarkPollMs);
+  TEST(!env.m_engine.GetStatus().m_gpsMarkWaiting, ());
+  TEST(!env.m_engine.IsManualMode(), ());
+  TEST(!env.m_delegate.HasEvent(Event::GpsMarkFailed), ());
 }
 
 UNIT_TEST(NoGps_Engine_SlowDriftOffRoadIsNotTurn)

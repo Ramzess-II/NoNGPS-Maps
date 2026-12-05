@@ -1002,6 +1002,8 @@
     <string name="nogps_status_road_lost">Дорогу втрачено</string>
     <!-- Second line of the status "Road lost": a tap places the mark by GPS -->
     <string name="nogps_status_road_lost_gps_hint">натисніть, щоб поставити мітку за GPS</string>
+    <!-- Second line of the status "Road lost" after a tap on it: the last GPS fix is old, the mark waits for a new one -->
+    <string name="nogps_status_road_lost_gps_waiting">чекаємо на GPS…</string>
     <!-- Toast when a tap on the status "Road lost" could not place the mark by GPS: the next tap on the map does -->
     <string name="nogps_gps_mark_failed">GPS не може поставити мітку: торкніться дороги, де ви</string>
     <!-- Toast when a tap on the status "Road lost" has placed the mark by a coarse GPS fix -->

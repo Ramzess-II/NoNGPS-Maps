@@ -213,6 +213,17 @@ class ImportTest(unittest.TestCase):
         self.assertIn('box_factory_reset', found)
         self.assertEqual(found - nogps_db.ACTIONS, set())
 
+    def test_core_event_names_are_known(self):
+        """Every literal EVENT name the core writes is in EVENTS: an unknown one fails the import of a day."""
+        folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'libs', 'map', 'nogps')
+        found = set()
+        for name in os.listdir(folder):
+            if name.endswith(('.cpp', '.hpp')):
+                with open(os.path.join(folder, name), encoding='utf-8') as f:
+                    found.update(re.findall(r'LogHead\([^,]+,\s*"EVENT",\s*"(\w+)"', f.read()))
+        self.assertIn('drove_without_phone', found)
+        self.assertEqual(found - nogps_db.EVENTS, set())
+
     def test_logged_tags_are_known(self):
         """Every tag the core and the search write is in TAGS, every SEARCH name in NAMES: else a day fails (#769)."""
         root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'libs', 'map')

@@ -143,6 +143,23 @@ class ReplayInputTest(unittest.TestCase):
         self.assertEqual(kinds['M'], ['M %d -3' % at('18:00:13.200')])
         self.assertEqual(kinds['W'], ['W %d' % at('18:00:14.200')])
 
+    def test_gps_ignored_since_the_day_before_is_off_from_the_first_record(self):
+        # The application lived through the night: no ACTION gps_off, only the plain line of every fix it ignores.
+        lines = [l for l in make_log() if 'gps_off' not in l and 'ACTION start' not in l and 'initNative' not in l]
+        lines[3:3] = [line('18:00:03.600', 'OnFix', 'GPS is disabled, ignoring ms::LatLon(48.41, 35.07)')]
+        lines += [line('18:00:21.000', 'OnFix', 'GPS is disabled, ignoring ms::LatLon(48.41, 35.07)')]
+        text, db = self.inputs(lines)
+        self.assertEqual([r for r in text if r[0] == 'X'], [r for r in db if r[0] == 'X'])
+        self.assertEqual([r for r in db if r[0] == 'X'], ['X %d 1' % at('18:00:01.000')])
+
+    def test_gps_ignored_since_the_day_before_stays_off_when_it_is_switched_later_too(self):
+        lines = [l for l in make_log() if 'gps_off' not in l and 'ACTION start' not in l and 'initNative' not in l]
+        lines[3:3] = [line('18:00:03.600', 'OnFix', 'GPS is disabled, ignoring ms::LatLon(48.41, 35.07)')]
+        lines += [line('18:00:19.000', 'SetGpsDisabled', 'ACTION gps_off ms=@ disabled=0 by=restore GPS ignored by the user = 0')]
+        text, db = self.inputs(lines)
+        self.assertEqual([r for r in text if r[0] == 'X'], [r for r in db if r[0] == 'X'])
+        self.assertEqual([r for r in db if r[0] == 'X'][0], 'X %d 1' % at('18:00:01.000'))
+
     def test_the_route_of_the_user_is_asked_for_and_followed_once(self):
         _, db = self.inputs()
         routes = [r for r in db if r[0] in 'NF']
@@ -343,6 +360,58 @@ class ReplayInputTest(unittest.TestCase):
         day, stats, why, _ = nogps_replay.run_day(args, '11-22')
         self.assertEqual((day, stats), ('11-22', None))
         self.assertIn('Pixel_7-a3f9-%s.sqlite' % DAY, why)
+
+    def test_the_compare_reads_the_database_as_it_reads_the_text(self):
+        extra = [line('18:00:09.700', 'Bend', 'RULE bend_moved ms=@ kind=bend Bend: moved along the road by 20 m'),
+                 line('18:00:09.800', 'Fork', 'RULE fork_branch ms=@ FORK the car goes along the branch 5 m aside'),
+                 line('18:00:09.900', 'LogMapsVersion', 'MAPS ms=@ version=260714')]
+        self.write_log(make_log() + extra)
+        nogps_db.import_tree([os.path.join(self.dir.name, 'logs')], os.path.join(self.dir.name, 'db'))
+        args = self.args('x.txt', db=os.path.join(self.dir.name, 'db'), phone='Pixel_7-a3f9')
+        trips, others, _ = nogps_replay.read([self.path], '11-22')
+        db_trips, db_others, _ = nogps_replay.read_db(args, '11-22')
+        self.assertEqual(len(db_trips), len(trips))
+        a = nogps_replay.compare_stats(trips, others, trips, others, 0, 86_400_000, 15)['events']
+        b = nogps_replay.compare_stats(db_trips, db_others, trips, others, 0, 86_400_000, 15)['events']
+        self.assertEqual(b, a)
+        counts = {name: n for name, n, _ in b}
+        self.assertEqual((counts['bend moved'], counts['seconds on another branch of a fork']), (1, 1))
+        c = {name: (x, y) for name, x, y in nogps_replay.compare_stats(
+            db_trips, db_others, trips, others, 0, 86_400_000, 15, db=True)['events']}
+        self.assertEqual((c['bend moved'], c['seconds on another branch of a fork']), ((1, 1), (1, 1)))
+        self.assertNotIn('seconds paused', c)
+        self.assertEqual(nogps_replay.logged_map_versions(db_others), [['260714']])
+
+    def test_the_route_rows_of_the_database_meet_the_session_lines_of_the_replay(self):
+        db_others = [(1000, 'Route state = RouteBuilding was NoRoute', ''),
+                     (2000, 'Route state = RouteRebuilding was RouteNeedRebuild', '')]
+        replayed = [(1000, 'Routing session state: NoValidRoute -> RouteBuilding', ''),
+                    (2000, 'Routing session state: RouteNeedRebuild -> RouteRebuilding', '')]
+        events = nogps_replay.compare_stats([], db_others, [], replayed, 0, 86_400_000, 15, db=True)['events']
+        counts = {name: (a, b) for name, a, b in events}
+        self.assertEqual(counts['route asked for'], (1, 1))
+        self.assertEqual(counts['route rebuilt: the car left it'], (1, 1))
+
+    def test_the_db_folder_is_found_above_the_logs(self):
+        self.write_log(make_log())
+        self.assertIsNone(nogps_replay.default_db([self.path]))
+        os.makedirs(os.path.join(self.dir.name, 'logs', 'db'))
+        self.assertEqual(os.path.realpath(nogps_replay.default_db([self.path])),
+                         os.path.realpath(os.path.join(self.dir.name, 'logs', 'db')))
+
+    def test_run_refuses_a_day_on_other_maps_by_the_database(self):
+        self.write_log(make_log() + [line('18:00:09.900', 'LogMapsVersion', 'MAPS ms=@ version=260714')])
+        nogps_db.import_tree([os.path.join(self.dir.name, 'logs')], os.path.join(self.dir.name, 'db'))
+        maps = os.path.join(self.dir.name, 'maps')
+        os.makedirs(os.path.join(maps, '250101'))
+        out = os.path.join(self.dir.name, 'out')
+        os.makedirs(out)
+        args = self.args('unused.txt', tool='tool', data_path=maps, resources_path='data', settings=None,
+                         any_maps=False, db=os.path.join(self.dir.name, 'db'), phone='Pixel_7-a3f9', change=15)
+        args.output = out
+        _, stats, why, _ = nogps_replay.run_day(args, '11-22')
+        self.assertIsNone(stats)
+        self.assertIn('the log was driven on maps 260714 and --data_path has 250101', why)
 
     def test_the_text_of_a_day_with_two_boxes_has_both_calibrations_too(self):
         text, _ = self.inputs()

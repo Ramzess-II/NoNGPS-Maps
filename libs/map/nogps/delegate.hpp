@@ -88,6 +88,9 @@ enum class Event
   BoxReset,
   // The box has not reset itself: it is busy or does not answer, see Status::m_boxResetError.
   BoxResetFailed,
+  // The tap on the road lost panel waited for a GPS fix and GPS can't place the mark: the next tap on the map does,
+  // see Engine::PlaceMarkByGps().
+  GpsMarkFailed,
   // The tap on the road lost panel has placed the mark by a coarse GPS fix: the place is rough.
   MarkByRoughGps,
 };

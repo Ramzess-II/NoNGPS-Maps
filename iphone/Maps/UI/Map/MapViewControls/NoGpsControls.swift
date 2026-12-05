@@ -387,7 +387,7 @@ final class NoGpsControls: NSObject {
     let title = NSMutableAttributedString(string: L("nogps_status_road_lost"),
                                           attributes: [.font: UIFont.boldSystemFont(ofSize: 15),
                                                        .foregroundColor: UIColor.white])
-    title.append(NSAttributedString(string: "\n" + L("nogps_status_road_lost_gps_hint"),
+    title.append(NSAttributedString(string: "\n" + L(status.gpsMarkWaiting ? "nogps_status_road_lost_gps_waiting" : "nogps_status_road_lost_gps_hint"),
                                     attributes: [.font: UIFont.boldSystemFont(ofSize: 12),
                                                  .foregroundColor: UIColor.white]))
     statusButton.setAttributedTitle(title, for: .normal)
@@ -453,7 +453,11 @@ final class NoGpsControls: NSObject {
 
   @objc
   private func statusTapped() {
-    guard !NoGps.placeMarkByGps() else { return }
+    guard !NoGps.placeMarkByGps() else {
+      // The panel says it waits for a fix.
+      refresh()
+      return
+    }
     NoGps.setMarkByTap(true)
     Toast.show(withText: L("nogps_gps_mark_failed"))
     refresh()
@@ -650,6 +654,7 @@ final class NoGpsControls: NSObject {
         text = String(format: L("nogps_box_reset_forget"), carId)
       }
     case .boxResetFailed: text = L("nogps_box_reset_failed")
+    case .gpsMarkFailed: text = L("nogps_gps_mark_failed")
     case .markByRoughGps: text = L("nogps_mark_by_rough_gps")
     case .firmwareUpdateAvailable:
       offerFirmwareUpdate()

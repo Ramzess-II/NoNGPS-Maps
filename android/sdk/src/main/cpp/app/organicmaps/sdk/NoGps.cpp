@@ -528,7 +528,7 @@ JNIEXPORT void Java_app_organicmaps_sdk_location_NoGps_nativeGetStatus(JNIEnv * 
   SetNoGpsFloat(env, out, "accuracyM", status.m_accuracyM);
   SetNoGpsField(env, out, "manualMode", status.m_manualMode);
   SetNoGpsField(env, out, "markByTap", status.m_markByTap);
-  SetNoGpsLong(env, out, "manualAgeMs", status.m_manualAgeMs);
+  SetNoGpsField(env, out, "gpsMarkWaiting", status.m_gpsMarkWaiting);
   SetNoGpsField(env, out, "gpsSpoofed", status.m_gpsSpoofed);
   SetNoGpsField(env, out, "gpsDisabled", status.m_gpsDisabled);
   SetNoGpsField(env, out, "gpsState", static_cast<int>(status.m_gpsState));
