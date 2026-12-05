@@ -8585,6 +8585,34 @@ UNIT_TEST(NoGps_Engine_RestoredCarIsKnownWhenDroveComesWithoutTheStop)
   TEST_EQUAL(car.Accuracy(), known, ());
 }
 
+UNIT_TEST(NoGps_Engine_RestoredCarIgnoresTheDistanceAfterARestartOfTheBox)
+{
+  RestoredCar car;
+  car.Event(0, 1000, "PHONE_CONNECTED");
+  car.Event(1, 600'000, "PHONE_LOST");
+  car.Event(2, 1'440'000, "OBD_NO_SPEED");
+  car.Event(3, 1'450'000, "BOOT", "fw 0.6.4 reset POWERON");
+  car.Event(4, 1'500'000, "PHONE_CONNECTED");
+  car.Event(5, 1'500'000, "DROVE", "300 m");
+  car.Status(5);
+  TEST_EQUAL(car.Accuracy(), Engine::kDroveWithoutPhoneAccuracyM, ());
+}
+
+UNIT_TEST(NoGps_Engine_RestoredCarIgnoresTheDistanceWhenAnotherPhoneDrove)
+{
+  RestoredCar car;
+  car.Event(0, 1000, "PHONE_CONNECTED");
+  car.Event(1, 2000, "PHONE_CONNECTED");
+  // Ours leaves, the other one drives and leaves too.
+  car.Event(2, 600'000, "PHONE_LOST");
+  car.Event(3, 1'000'000, "PHONE_LOST");
+  car.Event(4, 1'440'000, "OBD_NO_SPEED");
+  car.Event(5, 1'500'000, "PHONE_CONNECTED");
+  car.Event(6, 1'500'000, "DROVE", "150 m");
+  car.Status(6);
+  TEST_EQUAL(car.Accuracy(), Engine::kDroveWithoutPhoneAccuracyM, ());
+}
+
 UNIT_TEST(NoGps_Engine_RestoredCarWaitsForTheWholeJournal)
 {
   RestoredCar car;
