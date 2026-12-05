@@ -3087,7 +3087,7 @@ UNIT_TEST(NoGps_Engine_TellsThatMovedBoxDoesNotFollowCar)
   TEST(env.m_delegate.HasEvent(Event::NotCalibrated), ());
   TestAlmostEqualAbs(Distance(env.Last().m_position, stopped), 0, 0.01);
 
-  // The user is told.in a while, not every second, and not while the car stands.
+  // The user is told once in a while, not every second, and not while the car stands.
   auto const count = [&env]
   { return std::count(env.m_delegate.m_events.begin(), env.m_delegate.m_events.end(), Event::NotCalibrated); };
   TEST_EQUAL(count(), 1, ());
@@ -3128,7 +3128,7 @@ UNIT_TEST(NoGps_Engine_AdvisesToCalibratePluggedBox)
   env.Drive(2000, 0, 0);
   TEST_EQUAL(count(), 1, ());
   TEST(advised(), ());
-  // The user is told. the status tells it until the box is calibrated.
+  // The user is told once, the status tells it until the box is calibrated.
   env.Drive(5000, 0, 0);
   TEST_EQUAL(count(), 1, ());
   TEST(advised(), ());
