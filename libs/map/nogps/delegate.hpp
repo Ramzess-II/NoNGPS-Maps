@@ -93,6 +93,9 @@ enum class Event
   GpsMarkFailed,
   // The tap on the road lost panel has placed the mark by a coarse GPS fix: the place is rough.
   MarkByRoughGps,
+  // The place of the car restored at the start is rough: the box saw the car drive without this phone, see
+  // Engine::OnBoxDroveWithoutPhone().
+  RestoreCarRough,
 };
 
 /// What the platform does about the ESP32 sensor box over Bluetooth LE, told to Engine::OnEsp32BleState().

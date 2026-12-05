@@ -203,6 +203,8 @@ typedef NS_ENUM(NSInteger, MWMNoGpsEvent) {
   MWMNoGpsEventGpsMarkFailed,
   /// The tap on the road lost panel has placed the mark by a coarse GPS fix: the place is rough.
   MWMNoGpsEventMarkByRoughGps,
+  /// The box saw the car drive without this phone: the restored place of the car is rough.
+  MWMNoGpsEventRestoreCarRough,
 } NS_SWIFT_NAME(NoGpsEvent);
 
 /// The kinds of the runs from a standing start.

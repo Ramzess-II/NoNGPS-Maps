@@ -260,6 +260,8 @@ public final class NoGps
     GPS_MARK_FAILED,
     // The tap on the road lost panel has placed the mark by a coarse GPS fix: the place is rough.
     MARK_BY_ROUGH_GPS,
+    // The box saw the car drive without this phone: the restored place of the car is rough.
+    RESTORE_CAR_ROUGH,
   }
 
   // The kinds of the runs from a standing start.
