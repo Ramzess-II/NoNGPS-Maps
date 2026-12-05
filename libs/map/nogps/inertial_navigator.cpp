@@ -917,8 +917,8 @@ void InertialNavigator::CheckRoundabout()
       m_waitAhead->m_probe = position;
       return;
     }
-    LOG(LINFO, ("The car is off the roads at a roundabout after", std::round(m_offRoadM),
-                "m off them, it is not lost until it has left it"));
+    LOG(LINFO, (LogHead(m_clock, "EVENT", "off_roads_at_roundabout"), "The car is off the roads at a roundabout after",
+                std::round(m_offRoadM), "m off them, it is not lost until it has left it"));
   }
   m_atRoundabout = true;
 
@@ -1782,7 +1782,8 @@ void InertialNavigator::MatchBend()
     if (!whyNot.empty() && (!m_bendWhyNotPathM || m_pathM - *m_bendWhyNotPathM >= m_bendMatcher.GetWindowM()))
     {
       m_bendWhyNotPathM = m_pathM;
-      LOG(LINFO, ("Bend: tells nothing, searched", std::round(maxShiftM), "m:", whyNot));
+      LOG(LINFO, (LogHead(m_clock, "EVENT", "bend_told_nothing"), "Bend: tells nothing, searched",
+                  std::round(maxShiftM), "m:", whyNot));
     }
     if (m_clock.NowMs() - m_lastGentleBendMatchMs >= kGentleBendMatchIntervalMs)
     {
@@ -1810,7 +1811,8 @@ void InertialNavigator::MatchGentleBend()
     if (!whyNot.empty() && (!m_gentleWhyNotPathM || m_pathM - *m_gentleWhyNotPathM >= m_gentleBendMatcher.GetWindowM()))
     {
       m_gentleWhyNotPathM = m_pathM;
-      LOG(LINFO, ("Gentle bend: tells nothing, searched", std::round(maxShiftM), "m:", whyNot));
+      LOG(LINFO, (LogHead(m_clock, "EVENT", "gentle_bend_told_nothing"), "Gentle bend: tells nothing, searched",
+                  std::round(maxShiftM), "m:", whyNot));
     }
     return;
   }
@@ -1987,8 +1989,9 @@ void InertialNavigator::MatchTurn(int64_t timestampNs)
       (LogHead(m_clock, "TURN"), buf + TurnMatcher::DescribeCrossings(m_roads, corner, m_turnFromBearing, toBearing)));
   if (m_turnRotationDeg - turnDeg > kMaxExtraTurnRotationDeg)
   {
-    LOG(LINFO, ("Turn from", std::round(m_turnFromBearing), "to", std::round(toBearing), "rotating by",
-                std::round(m_turnRotationDeg), "is a roundabout or a winding road"));
+    LOG(LINFO,
+        (LogHead(m_clock, "EVENT", "turn_winding"), "Turn from", std::round(m_turnFromBearing), "to",
+         std::round(toBearing), "rotating by", std::round(m_turnRotationDeg), "is a roundabout or a winding road"));
     if (turned)
       ResetOtherRoadSince();
     return;
@@ -2032,14 +2035,15 @@ void InertialNavigator::MatchTurn(int64_t timestampNs)
   TurnPlaces places;
   if (maneuvering)
   {
-    LOG(LINFO, ("Turn from", std::round(m_turnFromBearing), "to", std::round(toBearing),
-                "is not at a crossing: the car was maneuvering off the roads at up to", m_turnMaxKmh, "km/h"));
+    LOG(LINFO, (LogHead(m_clock, "EVENT", "turn_not_at_crossing"), "Turn from", std::round(m_turnFromBearing), "to",
+                std::round(toBearing), "is not at a crossing: the car was maneuvering off the roads at up to",
+                m_turnMaxKmh, "km/h"));
     places.m_chosen = stay;
   }
   else if (!crossing)
   {
-    LOG(LINFO,
-        ("Turn from", std::round(m_turnFromBearing), "to", std::round(toBearing), "is not at a crossing:", whyNot));
+    LOG(LINFO, (LogHead(m_clock, "EVENT", "turn_not_at_crossing"), "Turn from", std::round(m_turnFromBearing), "to",
+                std::round(toBearing), "is not at a crossing:", whyNot));
     places.m_chosen = stay;
   }
   else if (auto const moved = movedTo(*crossing); !moved)
@@ -2095,7 +2099,8 @@ void InertialNavigator::MatchTurn(int64_t timestampNs)
   }
   std::string byWay;
   if (CheckPlacesByWay(position, places, byWay))
-    LOG(LINFO, ("Turn from", std::round(m_turnFromBearing), "to", std::round(toBearing), byWay));
+    LOG(LINFO, (LogHead(m_clock, "EVENT", "turn_told_by_way"), "Turn from", std::round(m_turnFromBearing), "to",
+                std::round(toBearing), byWay));
 
   // The other marks turn too, a mark whose road has no road the new way is not where the car is.
   bool const atCrossing = !maneuvering && turnDeg >= TurnMatcher::kMinTurnDeg && turnDeg <= TurnMatcher::kMaxTurnDeg;
@@ -2277,7 +2282,8 @@ void InertialNavigator::FollowOtherMarks()
       ++i;
       continue;
     }
-    LOG(LINFO, ("Other mark dropped:", dropped, ", left", m_otherMarks.size() - 1));
+    LOG(LINFO, (LogHead(m_clock, "EVENT", "other_mark_dropped"), "Other mark dropped:", dropped, ", left",
+                m_otherMarks.size() - 1));
     m_otherMarks.erase(m_otherMarks.begin() + i);
   }
   // The shown mark stands lost while the car may be on another road.
@@ -2401,7 +2407,8 @@ std::optional<size_t> InertialNavigator::TurnOtherMarks(double toBearingDeg, boo
     }
     else if (!here && atCrossing)
     {
-      LOG(LINFO, ("Other mark dropped: the car has turned where its road has no road that way, left",
+      LOG(LINFO, (LogHead(m_clock, "EVENT", "other_mark_dropped"),
+                  "Other mark dropped: the car has turned where its road has no road that way, left",
                   m_otherMarks.size() - 1));
       m_otherMarks.erase(m_otherMarks.begin() + i);
       continue;
@@ -2451,7 +2458,8 @@ void InertialNavigator::AddOtherMark(RoadPoint const & road, double headingDeg, 
   mark.m_far = far;
   mark.m_segment = m_direction.GetMarkSegment();
   m_otherMarks.push_back(mark);
-  LOG(LINFO, ("Other mark added", why, ",", std::round(AsideM(road.m_point, m_deadReckoning.GetPosition(), headingDeg)),
+  LOG(LINFO, (LogHead(m_clock, "EVENT", "other_mark_added"), "Other mark added", why, ",",
+              std::round(AsideM(road.m_point, m_deadReckoning.GetPosition(), headingDeg)),
               "m aside of the shown one at", road.m_point, ", marks", m_otherMarks.size() + 1));
 }
 

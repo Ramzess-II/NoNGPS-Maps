@@ -58,10 +58,11 @@ plus the "Time Zone:" next to it.
   nogps_replay.py compare logs/<phone> --day 10-11 --replay nogps-replay-out.txt [--db <databases> | --text]
       how far the mark was from GPS on the trip and how far it is driven again, where GPS was seen; on an iOS day the
       reference is fused=, its fixes the ones nogps_log.py measures (ref=fused), and the output says which. The first
-      line says which set the day is in. The trip is read from the database; the file driven again is text. The table of
-      events then counts what the database has: the rules and events with a name, the route states and the seconds
-      of `lost` and `self`. The plain lines of the core (a turn not at a crossing, a bend that tells nothing, other
-      marks, ...) are not in it; --text counts them.
+      line says which set the day is in. The trip is read from the database; the file driven again is text. The table
+      of events then counts what the database has: the rules, events and actions with a name, the route states and the
+      seconds of `lost` and `self`. A day driven with a build older than the tags of the lines of the core (a turn not
+      at a crossing, a bend that tells nothing, other marks, ...) has no row of them: the table leaves such an event
+      out when the database has none, and --text counts them from the plain text.
 
   nogps_replay.py run logs --tool build-<name>-o2/nogps_replay_tool --data_path <maps> [--settings <ini>]
       [--day MM-DD ...] [-j N] -o <folder> [--no-taps] [--no-route] [--fresh] [--any-maps] [--db <databases>]
@@ -1213,9 +1214,19 @@ EVENTS = [
 
 
 # What the database has of EVENTS: the lines that carry a tag and a name (log_line.hpp), the sentences of their rows.
-# The others are plain lines of the core, which the importer does not map; the route ones are ACTION route rows,
-# whose sentence is "Route state = <new> was <old>".
+# The others are plain lines of the core, which the importer does not map (or a line of a build older than the tag);
+# the route ones are ACTION route rows, whose sentence is "Route state = <new> was <old>".
 DB_EVENTS = {
+    'road lost', 'followed apart off the roads', 'mark waited ahead at a bend', 'mark waited ahead at a roundabout',
+    'mark put on a road past a roundabout', 'turn moved to a crossing', 'bend moved', 'gentle bend moved',
+    'seconds on another branch of a fork', 'mark switched to another road', 'turn not at a crossing',
+    'roundabout or winding road', 'off the roads at a roundabout', 'way of a start changed', 'no road at the tap',
+    'bend told nothing', 'gentle bend told nothing', 'route rebuilt: the mark put off it',
+    'route left: the car on a road beside it', 'alternative route followed', 'other mark added', 'other mark dropped',
+    'turn place told by the way driven'}
+# The tags of these came later than the others: a day of a build without them has none of the rows, which says
+# nothing about the trip, so the table leaves such an event out when the database has no row of it.
+DB_LATE_EVENTS = DB_EVENTS - {
     'road lost', 'followed apart off the roads', 'mark waited ahead at a bend', 'mark waited ahead at a roundabout',
     'mark put on a road past a roundabout', 'turn moved to a crossing', 'bend moved', 'gentle bend moved',
     'seconds on another branch of a fork', 'mark switched to another road'}
@@ -1263,11 +1274,20 @@ def compare_stats(trips, others, replayed, replayed_others, start, end, change, 
     # The replayed side is always the text of the replay tool, which has no ACTION rows: its route events are the
     # session state lines of EVENTS.
     db_routes = dict(DB_ROUTE_EVENTS)
-    for name, pattern in ([e for e in EVENTS if e[0] in DB_EVENTS or e[0] in db_routes] if db else EVENTS):
+    rows = [e for e in EVENTS if e[0] in DB_EVENTS or e[0] in db_routes] if db else EVENTS
+    # A day of a build without the later tags has none of their rows on the whole day: a 0 of its trip says nothing.
+    late_rx = [re.compile(db_routes.get(n, p)) for n, p in rows if n in DB_LATE_EVENTS]
+    untagged = db and not any(rx.search(text) for _, text, _ in others for rx in late_rx)
+    stats['left_out'] = []
+    for name, pattern in rows:
         rx = re.compile(db_routes.get(name, pattern) if db else pattern)
         rx_replayed = re.compile(pattern)
         a = sum(1 for ms, text, _ in others if start <= ms <= end and rx.search(text))
         b = sum(1 for ms, text, _ in replayed_others if start <= ms <= end and rx_replayed.search(text))
+        if untagged and a == 0 and name in DB_LATE_EVENTS:
+            if b:
+                stats['left_out'].append((name, b))
+            continue
         stats['events'].append((name, a, b))
     for name, key in (DB_SECONDS if db else DB_SECONDS + (('seconds paused', 'paused'),)):
         a = sum(1 for f in trips if start <= f['ms'] <= end and f.get(key) == '1' and number(f, 'speed', 0) > 0)
@@ -1326,6 +1346,9 @@ def print_compare(stats, day, change, date=None):
     print('%-34s %8s %8s' % ('', 'the trip', 'again'))
     for name, a, b in stats['events']:
         print('%-34s %8d %8d' % (name, a, b))
+    if stats.get('left_out'):
+        print('left out, the trip has no row of the later tags (an older build?): %s' % ', '.join(
+            '%s %d' % x for x in stats['left_out']))
 
     stretches = stats['stretches']
     print('stretches of 3 s or longer changed by more than %d m: better %d (%d s), worse %d (%d s)' % (
