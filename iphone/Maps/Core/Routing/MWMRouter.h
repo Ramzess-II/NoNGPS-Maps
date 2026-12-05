@@ -35,6 +35,13 @@ NS_ASSUME_NONNULL_BEGIN
 /// The route is over by itself, e.g. the car has arrived: the other phone on the box is not told, it ends the route on
 /// its own.
 + (void)finishRouting;
+/// A route was changed by code that doesn't go through MWMRouter (CarPlay): the other phone on the box gets the state
+/// when the action is done.
++ (void)markRouteChanged;
++ (void)markRouteClosed;
+/// The end of a route build that CarPlay saw while MWMRouter is not subscribed to builder events. Without it a received
+/// route that failed to build looks like this phone's route when it is closed.
++ (void)noteRouteBuildFailed:(BOOL)failed;
 
 + (NSArray<MWMRoutePoint *> *)points;
 + (NSInteger)pointsCount;

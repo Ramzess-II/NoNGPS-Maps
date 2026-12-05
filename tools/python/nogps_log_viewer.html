@@ -863,7 +863,7 @@ function replayAt(t) {
 function renderReplay() {
   const out = $('#replayOut');
   layers['Replay'] && layers['Replay'].clearLayers();
-  if (!replay) { out.innerHTML = trip && trip.platform !== 'android' ? '<p class="time">Only an Android trip is driven again.</p>' : ''; return; }
+  if (!replay) { out.innerHTML = ''; return; }
   layers['Replay'].addLayer(polylines(replay.track.map(p => [p[0], p[1], p[2]]), {color: '#d6336c', weight: 3, opacity: .8}, 5000));
   const st = replay.stats;
   const f0 = x => Math.round(x);
