@@ -8148,6 +8148,43 @@ UNIT_TEST(NoGps_LogFormat_RuleHasItsNameAndTime)
   TEST(env.m_engine.GetTripLine().starts_with("TRIP ms="), (env.m_engine.GetTripLine()));
 }
 
+UNIT_TEST(NoGps_LogFormat_LinesTheReplayCompareCountsAreTagged)
+{
+  {
+    // The same roads as in NoGps_Engine_RoadsGoingCarWayAreOtherMarks.
+    PieceRoads roads({{-300, 0, 400, 0}, {165, 10, 165, 400}, {232, 10, 232, 400}}, {});
+    Env env(true /* inertial */, &roads);
+    LoggedLines lines;
+    TurnPastRoadGoingNorth(env);
+    auto const added = LoggedLines::Starting("EVENT other_mark_added ms=");
+    TEST_EQUAL(added.size(), 1, ());
+    TEST(added[0].find(" Other mark added ") != std::string::npos, (added[0]));
+  }
+  {
+    // As in NoGps_Engine_TurnOfCarManeuveringOffRoadsIsNotMoved: a turn off the roads is not at a crossing.
+    PieceRoads roads({{-300, 0, 300, 0}, {-100, -30, 100, -30}, {22, -10, 22, -60}}, {{22, -30}});
+    Env env(true /* inertial */, &roads);
+    MarkCar(env, 0);
+    LoggedLines lines;
+    env.Drive(2000, 9, 0);
+    env.Drive(1000, 9, 90);
+    env.Drive(4000, 9, 0);
+    env.Drive(1000, 9, -90);
+    env.Drive(2000, 9, 0);
+    auto const turns = LoggedLines::Starting("EVENT turn_not_at_crossing ms=");
+    TEST(!turns.empty(), ());
+    TEST(turns[0].find(" is not at a crossing: ") != std::string::npos, (turns[0]));
+  }
+  {
+    // A tap far from any road.
+    Env env(true /* inertial */);
+    LoggedLines lines;
+    MarkCar(env, 0);
+    TEST(!env.m_engine.PlaceMarkByTap(At(100'000, 3)), ());
+    TEST_EQUAL(LoggedLines::Starting("EVENT no_road_at_tap ms=").size(), 1, ());
+  }
+}
+
 UNIT_TEST(NoGps_LogFormat_ProseLinesHaveTagAndTime)
 {
   TestClock clock;

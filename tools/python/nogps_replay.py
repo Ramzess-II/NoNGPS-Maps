@@ -58,9 +58,9 @@ plus the "Time Zone:" next to it.
   nogps_replay.py compare logs/<phone> --day 10-11 --replay nogps-replay-out.txt [--db <databases> | --text]
       how far the mark was from GPS on the trip and how far it is driven again, where GPS was seen. The first line
       says which set the day is in. The trip is read from the database; the file driven again is text. The table of
-      events then counts what the database has: the rules and events with a name, the route states and the seconds
-      of `lost` and `self`. The plain lines of the core (a turn not at a crossing, a bend that tells nothing, other
-      marks, ...) are not in it; --text counts them.
+      events then counts what the database has: the rules, events and actions with a name, the route states and the
+      seconds of `lost` and `self`. A day driven with a build older than their tags has the plain lines of the core
+      (a turn not at a crossing, a bend that tells nothing, other marks, ...) uncounted; --text counts them.
 
   nogps_replay.py run logs --tool build-<name>-o2/nogps_replay_tool --data_path <maps> [--settings <ini>]
       [--day MM-DD ...] [-j N] -o <folder> [--no-taps] [--no-route] [--fresh] [--any-maps] [--db <databases>]
@@ -1184,12 +1184,16 @@ EVENTS = [
 
 
 # What the database has of EVENTS: the lines that carry a tag and a name (log_line.hpp), the sentences of their rows.
-# The others are plain lines of the core, which the importer does not map; the route ones are ACTION route rows,
-# whose sentence is "Route state = <new> was <old>".
+# The others are plain lines of the core, which the importer does not map (or a line of a build older than the tag);
+# the route ones are ACTION route rows, whose sentence is "Route state = <new> was <old>".
 DB_EVENTS = {
     'road lost', 'followed apart off the roads', 'mark waited ahead at a bend', 'mark waited ahead at a roundabout',
     'mark put on a road past a roundabout', 'turn moved to a crossing', 'bend moved', 'gentle bend moved',
-    'seconds on another branch of a fork', 'mark switched to another road'}
+    'seconds on another branch of a fork', 'mark switched to another road', 'turn not at a crossing',
+    'roundabout or winding road', 'off the roads at a roundabout', 'way of a start changed', 'no road at the tap',
+    'bend told nothing', 'gentle bend told nothing', 'route rebuilt: the mark put off it',
+    'route left: the car on a road beside it', 'alternative route followed', 'other mark added', 'other mark dropped',
+    'turn place told by the way driven'}
 DB_ROUTE_EVENTS = [('route asked for', r'^Route state = RouteBuilding was'),
                    ('route rebuilt: the car left it', r'^Route state = RouteRebuilding was RouteNeedRebuild')]
 DB_SECONDS = (('seconds stopped as lost', 'lost'), ('seconds followed apart', 'self'))
