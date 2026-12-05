@@ -56,8 +56,9 @@ plus the "Time Zone:" next to it.
       no database.
 
   nogps_replay.py compare logs/<phone> --day 10-11 --replay nogps-replay-out.txt [--db <databases> | --text]
-      how far the mark was from GPS on the trip and how far it is driven again, where GPS was seen. The first line
-      says which set the day is in. The trip is read from the database; the file driven again is text. The table of
+      how far the mark was from GPS on the trip and how far it is driven again, where GPS was seen; on an iOS day the
+      reference is fused=, its fixes the ones nogps_log.py measures (ref=fused), and the output says which. The first
+      line says which set the day is in. The trip is read from the database; the file driven again is text. The table of
       events then counts what the database has: the rules and events with a name, the route states and the seconds
       of `lost` and `self`. The plain lines of the core (a turn not at a crossing, a bend that tells nothing, other
       marks, ...) are not in it; --text counts them.
@@ -1103,10 +1104,22 @@ def meters(a, b):
 
 
 class GpsTrack:
-    """GPS of the trip, to tell where the car was at any moment."""
+    """The reference of the trip, to tell where the car was at any moment: the GPS of an Android trip, else the fused
+    position of an iOS trip, the fixes nogps_log.py measures against with ref=fused (nogps_trip_log.ErrorMeter)."""
 
     def __init__(self, trips):
         points = {}
+        self.name = 'GPS'
+        if not any('gps' in f for f in trips) and any('fused' in f for f in trips):
+            self.name = 'fused'
+            self.add_fused(points, trips)
+        else:
+            self.add_gps(points, trips)
+        self.times = sorted(points)
+        self.points = [points[t] for t in self.times]
+
+    @staticmethod
+    def add_gps(points, trips):
         for f in trips:
             value = f.get('gps')
             if not value or f.get('spoofed') == '1':
@@ -1121,8 +1134,24 @@ class GpsTrack:
             if position is None or accuracy > 12 or age > 2.5:
                 continue
             points[round(f['ms'] - age * 1000)] = position
-        self.times = sorted(points)
-        self.points = [points[t] for t in self.times]
+
+    @staticmethod
+    def add_fused(points, trips):
+        """The fixes of fused= that the error meter of nogps_log.py measures: accurate, not stale, with a course while
+        the car drives. Its rows are the TRIP fields as nogps_trip_log.parse_trip() gives them."""
+        meter = nogps_trip_log.ErrorMeter()
+        for f in trips:
+            # A row of the database calls the age of the mark markAge, the TRIP line age.
+            row = nogps_trip_log.parse_trip(' '.join('%s=%s' % ('age' if k == 'markAge' else k, v)
+                                                     for k, v in f.items() if k != 'ms'))
+            row.setdefault('age', '0')
+            meter.add(row, f['ms'] / 1000)
+            if row.get('ref') != 'fused' or 'err_why' in row or f.get('spoofed') == '1':
+                continue
+            position = lat_lon(f['fused'])
+            age = number(row, 'fused_age')
+            if position is not None and age is not None and age <= 2.5:
+                points[round(f['ms'] - age * 1000)] = position
 
     def at(self, ms):
         i = bisect.bisect_left(self.times, ms)
@@ -1137,7 +1166,7 @@ class GpsTrack:
 
 
 def error_stats(errors):
-    """The median, 90% and shares over 30, 50 and 100 m of the distances from GPS, None without any."""
+    """The median, 90% and shares over 30, 50 and 100 m of the distances from the reference, None without any."""
     if not errors:
         return None
     errors = sorted(errors)
@@ -1149,7 +1178,7 @@ def error_stats(errors):
 
 def summary(name, stats):
     if not stats:
-        print('%-22s no seconds with GPS' % name)
+        print('%-22s no seconds with the reference' % name)
         return
     print('%-22s %5d s  median %4.0f m  90%% %4.0f m  over 30 m %4.1f%%  over 50 m %4.1f%%  over 100 m %4.1f%%' % (
         name, stats['n'], stats['median'], stats['p90'], stats['over30'], stats['over50'], stats['over100']))
@@ -1199,6 +1228,7 @@ def compare_stats(trips, others, replayed, replayed_others, start, end, change, 
     """The trip against the trip driven again from |start| to |end|, ms of the day, as read() gives them, or
     |trips| and |others| as the database gives them, when |db|: then only the events of DB_EVENTS are counted."""
     gps = GpsTrack(trips)
+    stats_reference = gps.name
 
     def errors_of(rows):
         result = {}
@@ -1214,7 +1244,7 @@ def compare_stats(trips, others, replayed, replayed_others, start, end, change, 
     was = errors_of(trips)
     now = errors_of(replayed)
     both = sorted(set(was) & set(now))
-    stats = dict(lines=len(replayed), trip_lines=len(trips), errors=[
+    stats = dict(lines=len(replayed), trip_lines=len(trips), reference=stats_reference, errors=[
         ('the trip, all', error_stats(list(was.values()))),
         ('the trip, same seconds', error_stats([was[s] for s in both])),
         ('driven again', error_stats([now[s] for s in both]))])
@@ -1284,6 +1314,8 @@ def print_compare(stats, day, change, date=None):
     """|date|: the yyyy-MM-dd of |day|, when it is known, for its set."""
     print('the day %s (%s), driven again: %d s of TRIP lines, the trip had %d' % (
         day, set_of(date or day, held_out_days()), stats['lines'], stats['trip_lines']))
+    reference = stats.get('reference', 'GPS')
+    print('measured against %s' % ('the fused position of the phone' if reference == 'fused' else 'GPS'))
     for name, errors in stats['errors']:
         summary(name, errors)
     apart = stats['apart']
@@ -1302,8 +1334,8 @@ def print_compare(stats, day, change, date=None):
         sum(x['kind'] == 'worse' for x in stretches),
         sum(x['to'] - x['start'] + 1 for x in stretches if x['kind'] == 'worse')))
     for x in stretches:
-        print('  %s %3d s %-6s  the trip %4.0f m, again %4.0f m from GPS at the worst' % (
-            clock(x['start'] * 1000), x['to'] - x['start'] + 1, x['kind'], x['was'], x['now']))
+        print('  %s %3d s %-6s  the trip %4.0f m, again %4.0f m from %s at the worst' % (
+            clock(x['start'] * 1000), x['to'] - x['start'] + 1, x['kind'], x['was'], x['now'], reference))
 
 
 def run_day(args, day):
@@ -1388,10 +1420,10 @@ def run(args):
     def median_p90(stats):
         return '%5.0f %5.0f' % (stats['median'], stats['p90']) if stats else '    -     -'
 
-    print('%-5s %-9s %6s %11s %11s %11s %9s %6s' % ('day', 'set', 'TRIP s', 'trip m', 'again m', 'apart m',
-                                                     'lost', 'tool s'))
-    print('%-5s %-9s %6s %11s %11s %11s %9s %6s' % ('', '', '', 'med   90%', 'med   90%', 'med   90%', 'trip/new',
-                                                     ''))
+    print('%-5s %-9s %6s %11s %11s %11s %9s %6s %s' % (
+        'day', 'set', 'TRIP s', 'trip m', 'again m', 'apart m', 'lost', 'tool s', 'ref'))
+    print('%-5s %-9s %6s %11s %11s %11s %9s %6s %s' % (
+        '', '', '', 'med   90%', 'med   90%', 'med   90%', 'trip/new', '', ''))
     for name in ('held out', 'made from'):
         seconds = []
         count = 0
@@ -1405,9 +1437,10 @@ def run(args):
             seconds += stats['seconds']
             errors = dict(stats['errors'])
             lost = next((a, b) for event, a, b in stats['events'] if event == 'road lost')
-            print('%-5s %-9s %6d %s %s %s %4d/%-4d %6.0f' % (
+            print('%-5s %-9s %6d %s %s %s %4d/%-4d %6.0f %s' % (
                 day, name, stats['lines'], median_p90(errors['the trip, same seconds']),
-                median_p90(errors['driven again']), median_p90(stats['apart']), lost[0], lost[1], tool_seconds))
+                median_p90(errors['driven again']), median_p90(stats['apart']), lost[0], lost[1], tool_seconds,
+                stats['reference']))
         if count:
             print('%-15s %6d %s %s   (%d days)' % (
                 name + ', all', len(seconds), median_p90(error_stats([was for was, _ in seconds])),

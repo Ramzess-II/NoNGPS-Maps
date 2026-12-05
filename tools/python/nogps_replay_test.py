@@ -444,5 +444,41 @@ class ReplayInputTest(unittest.TestCase):
         self.assertIn(' 48.4200000 35.0800000 95.0 ', carried)
 
 
+class ReferenceTest(unittest.TestCase):
+    """The mark is measured against GPS on an Android day and against fused= on an iOS day, with the rules of
+    nogps_log.py for ref=fused."""
+
+    @staticmethod
+    def drive(key, accuracy=5.0, seconds=20, kmh=36.0, course='0'):
+        return [dict(ms=ms * 1000, src='INERTIAL', speed='36', age='0.0', pos='48.4%05d,35.07' % (ms * 90),
+                     **{key: '48.4%05d,35.07/%s/%s/%s/0.00/3' % (ms * 90, accuracy, kmh, course)})
+                for ms in range(1, seconds)]
+
+    def test_android_day_is_measured_against_gps(self):
+        track = nogps_replay.GpsTrack(self.drive('gps'))
+        self.assertEqual(track.name, 'GPS')
+        self.assertIsNotNone(track.at(5000))
+
+    def test_ios_day_is_measured_against_fused(self):
+        trips = self.drive('fused')
+        track = nogps_replay.GpsTrack(trips)
+        self.assertEqual(track.name, 'fused')
+        self.assertIsNotNone(track.at(5000))
+        stats = nogps_replay.compare_stats(trips, [], trips, [], 0, 86_400_000, 15)
+        self.assertEqual(stats['reference'], 'fused')
+        self.assertEqual(dict(stats['errors'])['the trip, all']['n'], 18)
+
+    def test_database_rows_carry_markage(self):
+        trips = [{('markAge' if k == 'age' else k): v for k, v in t.items()} for t in self.drive('fused')]
+        self.assertNotEqual(nogps_replay.GpsTrack(trips).times, [])
+
+    def test_fused_fixes_of_the_error_meter_only(self):
+        # Fixes of 100 m, and a fix without a course while the car drives, are not the reference; GPS needs 12 m.
+        self.assertEqual(nogps_replay.GpsTrack(self.drive('fused', accuracy=100.0)).times, [])
+        self.assertEqual(nogps_replay.GpsTrack(self.drive('fused', course='-')).times, [])
+        self.assertNotEqual(nogps_replay.GpsTrack(self.drive('fused', accuracy=20.0)).times, [])
+        self.assertEqual(nogps_replay.GpsTrack(self.drive('gps', accuracy=20.0)).times, [])
+
+
 if __name__ == '__main__':
     unittest.main()
