@@ -5,6 +5,7 @@ import argparse
 import contextlib
 import io
 import os
+import re
 import tempfile
 import unittest
 
@@ -389,11 +390,17 @@ class ReplayInputTest(unittest.TestCase):
                      'route left: the car on a road beside it'):
             self.assertEqual((counts[name], c[name]), (1, (1, 1)), name)
         self.assertNotIn('seconds paused', c)
-        # A trip of a build older than the tags has no row of them: the table leaves the event out.
-        untagged = nogps_replay.compare_stats(db_trips, [o for o in db_others if 'Other mark' not in o[1]], trips,
-                                              others, 0, 86_400_000, 15, db=True)['events']
-        self.assertNotIn('other mark added', [name for name, _, _ in untagged])
-        self.assertIn('bend moved', [name for name, _, _ in untagged])
+        # A trip of a build older than the tags has no row of them on the day: the table leaves the event out.
+        late = nogps_replay.DB_LATE_EVENTS
+        old = [o for o in db_others if not any(re.search(p, o[1]) for n, p in nogps_replay.EVENTS if n in late)]
+        untagged = nogps_replay.compare_stats(db_trips, old, trips, others, 0, 86_400_000, 15, db=True)
+        self.assertNotIn('other mark added', [name for name, _, _ in untagged['events']])
+        self.assertIn('bend moved', [name for name, _, _ in untagged['events']])
+        self.assertIn(('other mark added', 1), untagged['left_out'])
+        # A day with a late row anywhere keeps the 0 -> N of the others, also when the window has none.
+        tagged = nogps_replay.compare_stats(db_trips, [o for o in db_others if 'Other mark' not in o[1]], trips,
+                                            others, 0, 86_400_000, 15, db=True)
+        self.assertIn(('other mark added', 0, 1), tagged['events'])
         self.assertEqual(nogps_replay.logged_map_versions(db_others), [['260714']])
 
     def test_the_route_rows_of_the_database_meet_the_session_lines_of_the_replay(self):
