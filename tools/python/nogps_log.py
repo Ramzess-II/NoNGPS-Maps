@@ -928,21 +928,36 @@ class Trip:
             with open(path, encoding='utf-8') as f:
                 return f.read()
 
+    def local_day(self, path):
+        """(the midnight of the trip's day and the ms of its start on the clock the replay tools read the file |path|
+        of the lines of the phone by): the local one, where the times of an iOS trip here are UTC."""
+        starts = {raw for _, _, raw in self.group.lines_between(self.start, self.start) if ' TRIP ' in raw}
+        with open(path, encoding='utf-8') as f:
+            for raw, line_day, ms, tag, body in nogps_replay.log_lines(f, [None]):
+                if tag == 'OMcore' and ' TRIP ' in body and raw.rstrip('\n') in starts:
+                    return to_ms(datetime(from_ms(self.start).year, int(line_day[:2]), int(line_day[3:]))), ms
+        return self.start - self.start % 86_400_000, self.start % 86_400_000
+
     def replay(self, data):
         """The trip driven again by nogps_replay_tool or an Android debug build: its trip log against the trip."""
-        if self.group.platform != 'android':
-            raise ValueError('only an Android trip is driven again')
-        day_start = self.start - self.start % 86_400_000
-        day = from_ms(self.start).strftime('%m-%d')
+        # An iOS line has no clock but the seconds of its run and the "Local time:" line of it, which may come before
+        # the day: all the lines of the phone are written, and read in its local time.
+        day_utc = self.start - self.start % 86_400_000
+        lines = self.group.lines if self.group.platform == 'ios' else self.group.lines_between(
+            day_utc, day_utc + 86_399_999)
         with tempfile.TemporaryDirectory() as folder:
             original, replay = os.path.join(folder, 'trip.log'), os.path.join(folder, 'replay.log')
             with open(original, 'w', encoding='utf-8') as f:
-                f.writelines(line + '\n' for _, _, line in self.group.lines_between(day_start, day_start + 86_399_999))
+                f.writelines(line + '\n' for _, _, line in lines)
             with open(replay, 'wb') as f:
                 f.write(data)
+            local_midnight, local = self.local_day(original)
+            day = from_ms(local_midnight).strftime('%m-%d')
             trips, others, _ = nogps_replay.read([original], day)
             replayed, replayed_others, _ = nogps_replay.read([replay], day)
-        start, end = self.start - day_start, self.end - day_start
+        # The ms of the day of the replay tools against the times of the trip, UTC for iOS.
+        day_start = self.start - local
+        start, end = local, local + self.end - self.start
         stats = nogps_replay.compare_stats(trips, others, replayed, replayed_others, start, end, REPLAY_CHANGE_M)
         stretches = [dict(s, start=day_start + s['start'] * 1000, to=day_start + s['to'] * 1000)
                      for s in stats['stretches']]
@@ -953,7 +968,7 @@ class Trip:
                 track.append([day_start + f['ms'], position[0], position[1], f.get('src')])
         events = [dict(t=day_start + ms, text=text) for ms, text, _ in replayed_others if start <= ms <= end]
         return dict(stats=stats, stretches=stretches, track=track, events=events, day=day,
-                    date=from_ms(self.start).strftime('%Y-%m-%d'))
+                    date=from_ms(local_midnight).strftime('%Y-%m-%d'))
 
 
 class Analysis:

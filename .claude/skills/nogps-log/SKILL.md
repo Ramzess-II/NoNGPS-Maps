@@ -29,7 +29,7 @@ Each call reads the logs again: a day of Android logs takes a few seconds.
      how fields change second by second. `--every 5` thins them out.
    - `events <logs> --trip N [--cat road|turn|box|gps|route|user|state|app|other] [--grep regex] [--full]`.
    - `replay <logs> --trip N --replay <day>-out.txt`: the trip against its replay, the output of
-     `nogps_replay.py run` or the Android app's `nogps-replay-out.txt`. Only Android trips are replayed.
+     `nogps_replay.py run` or the Android app's `nogps-replay-out.txt`. An iOS trip is measured against fused=.
    - `flags <logs>`: the flags the tester put (the flag and voice buttons) in the `flags/` folders of the
      `trip-logs/` tree, each with its trip, the local time of its name, the time on the trip, the voice length and
      the `#trip=N&t=<ms>` of the viewer. A flag marks where the tester saw the mark wrong: start there. `trips`

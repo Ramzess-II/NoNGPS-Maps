@@ -952,6 +952,23 @@ class ExportTest(unittest.TestCase):
                          {'the trip, all': 3, 'the trip, same seconds': 3, 'driven again': 40})
         self.assertEqual([(s['kind'], s['start']) for s in result['stretches']], [('worse', trip.start + 1000)])
 
+    def test_replay_of_an_ios_trip_against_its_fused_position(self):
+        """The log of the iOS app is UTC, the replay of the tool is local time (EET here, 2 h ahead): the trip is
+        found by its first line, and measured against fused=, the reference of ref=fused."""
+        start = nogps_log.datetime(2026, 11, 24, 15, 0, 0)
+        ios = [line.replace(' gps=', ' fused=').replace('Zone: EET', 'Zone: GMT+2') for line in ios_drive(start, 60)]
+        header = logfmt_line('iPhone-1111', trip='170000').replace('ms=%d' % LOGFMT_MS, 'ms=%d' % nogps_log.to_ms(start))
+        trip = analyse(('ios.log', [header] + ios)).trips[0]
+        replay = android_drive('11-24', start=17 * 3600 - 1, seconds=60, stand=0, header=False, error=lambda s: 40.0)
+        result = trip.replay(('\n'.join(replay) + '\n').encode())
+        stats = result['stats']
+        self.assertEqual((result['day'], result['date'], stats['reference']), ('11-24', '2026-11-24', 'fused'))
+        self.assertEqual(stats['lines'], 60)
+        self.assertEqual(dict((name, e and round(e['median'])) for name, e in stats['errors']),
+                         {'the trip, all': 3, 'the trip, same seconds': 3, 'driven again': 40})
+        self.assertEqual(result['track'][0][0], trip.start)
+        self.assertEqual([(s['kind'], s['start']) for s in result['stretches']], [('worse', trip.start + 1000)])
+
     def test_error_stats(self):
         self.assertEqual(nogps_replay.error_stats([]), None)
         self.assertEqual(nogps_replay.error_stats([10, 40, 60, 120])['over50'], 50)
