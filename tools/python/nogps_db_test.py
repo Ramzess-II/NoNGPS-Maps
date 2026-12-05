@@ -433,6 +433,15 @@ class OffsetTest(unittest.TestCase):
         self.assertEqual(nogps_db.utc_offset_ms(self.DAY, starts), 2 * 3600_000)
         self.assertIsNone(nogps_db.utc_offset_ms(self.DAY, starts[:1]))
 
+    def test_one_stale_name_does_not_shift_a_day_of_two_files(self):
+        # Two files, one kept the name of the evening before: the offsets are 2 h and 2 h 40 min:
+        # the one nearest zero wins.
+        starts = [('180000.log', utc_ms('2026-11-24 16:00:00')), ('190000.log', utc_ms('2026-11-24 16:20:00'))]
+        self.assertEqual(nogps_db.utc_offset_ms(self.DAY, starts), 2 * 3600_000)
+        starts = [('180000.log', utc_ms('2026-11-24 16:00:00')), ('190000.log', utc_ms('2026-11-24 17:00:00')),
+                  ('200000.log', utc_ms('2026-11-24 17:20:00'))]
+        self.assertEqual(nogps_db.utc_offset_ms(self.DAY, starts), 2 * 3600_000)
+
     def test_a_day_without_logs(self):
         self.assertIsNone(nogps_db.utc_offset_ms(self.DAY, []))
         self.assertIsNone(nogps_db.utc_offset_ms(self.DAY, [('log.log', T0)]))
