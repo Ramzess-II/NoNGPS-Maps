@@ -146,7 +146,7 @@ void Engine::Stop()
     return;
   LOG(LINFO, (LogHead(m_clock, "ACTION", "stop"), "Stop"));
   SaveCarPosition(true /* now */);
-  m_markAtStop = m_shownPosition;
+  m_markAtStop = m_savedLocation;
   // An episode that goes on or is held for a continuation would be lost with the process.
   LogSpeeding(m_speedingMeter.Flush());
   SaveSpeeding();
@@ -1023,7 +1023,8 @@ void Engine::OnBoxDroveWithoutPhone()
   // was stopped in the background. A mark that the user, GPS or the calculation has set since is known.
   bool const restored = m_parkedAt && m_manualMode && m_manualLocation && m_manualLocation->m_position == *m_parkedAt &&
                         (!m_savedLocation || m_savedLocation->m_position == *m_parkedAt);
-  bool const kept = m_markAtStop && m_savedLocation && m_savedLocation->m_position == *m_markAtStop;
+  bool const kept = m_markAtStop && m_savedLocation && m_savedLocation->m_position == m_markAtStop->m_position &&
+                    m_savedLocation->m_timeMs == m_markAtStop->m_timeMs;
   if (!restored && !kept)
     return;
   auto & mark = restored ? *m_manualLocation : *m_savedLocation;

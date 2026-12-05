@@ -8420,6 +8420,22 @@ UNIT_TEST(NoGps_Engine_KeptCarIsKnownWhenItDrovePastTheStartOfTheEngine)
   TEST_LESS(car.m_env.Last().m_accuracyM, Engine::kDroveWithoutPhoneAccuracyM, ());
 }
 
+UNIT_TEST(NoGps_Engine_KeptCarIsKnownWhenTheUserMarkedTheSamePlaceAgainAfterTheStart)
+{
+  RestoredCar car(false /* restored */);
+  MarkCar(car.m_env, 60);
+  car.m_env.m_engine.Stop();
+  car.m_env.m_engine.Start();
+  car.m_env.Drive(500, 0, 0);
+  TEST(car.m_env.m_engine.PlaceMarkByTap(At(60, 3)), ());
+  car.Event(0, 1000, "PHONE_CONNECTED");
+  car.Event(1, 600'000, "PHONE_LOST");
+  car.Event(2, 1'440'000, "OBD_NO_SPEED");
+  car.Event(3, 1'500'000, "PHONE_CONNECTED");
+  car.Status(3);
+  TEST_LESS(car.Accuracy(), Engine::kDroveWithoutPhoneAccuracyM, ());
+}
+
 UNIT_TEST(NoGps_Engine_RestoredCarIsKeptWhenThePhoneLeftAfterParking)
 {
   RestoredCar car;
