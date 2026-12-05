@@ -322,8 +322,6 @@ NS_SWIFT_NAME(NoGpsStatus)
 @property(nonatomic, readonly) BOOL markByTap;
 // The road lost panel is tapped and the mark waits for a new GPS fix.
 @property(nonatomic, readonly) BOOL gpsMarkWaiting;
-// Since the user has set the position in the manual mode.
-@property(nonatomic, readonly) NSTimeInterval manualAge;
 @property(nonatomic, readonly) BOOL gpsSpoofed;
 @property(nonatomic, readonly) BOOL gpsDisabled;
 @property(nonatomic, readonly) MWMNoGpsGpsState gpsState;

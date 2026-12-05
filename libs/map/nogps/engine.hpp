@@ -90,8 +90,6 @@ struct Status
   // The user has tapped the road lost panel and the last GPS fix is old: the mark waits for the next one, see
   // Engine::PlaceMarkByGps().
   bool m_gpsMarkWaiting = false;
-  // Since the user has set the position in the manual mode.
-  int64_t m_manualAgeMs = 0;
   bool m_gpsSpoofed = false;
   bool m_gpsDisabled = false;
   GpsState m_gpsState = GpsState::None;

@@ -2468,7 +2468,6 @@ Status Engine::GetStatus()
   status.m_manualMode = m_manualMode;
   status.m_markByTap = m_markByTap;
   status.m_gpsMarkWaiting = m_gpsMarkWaiting;
-  status.m_manualAgeMs = MsSince(m_manualSetTimeMs);
   status.m_gpsSpoofed = m_spoofingDetector.IsSpoofed();
   status.m_gpsDisabled = m_gpsDisabled;
   status.m_gpsState = GetGpsState();
