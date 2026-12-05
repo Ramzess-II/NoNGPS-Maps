@@ -51,7 +51,6 @@ using namespace routing;
 
 + (MWMRouter *)router;
 + (void)quietly:(void (^)(void))action;
-+ (void)markRouteChanged;
 + (void)startWhenBuilt;
 + (void)addPoint:(MWMRoutePoint *)point allowOptimization:(BOOL)allowOptimization;
 
@@ -139,10 +138,7 @@ using namespace routing;
 
 + (void)stopRouting
 {
-  // Nothing to end without a route, and a received route that failed to build was never this phone's: telling the
-  // other phone would end its navigation.
-  if ([self isRoutingActive] && !([self router].routeFromPeer && [self router].routeBuildFailed))
-    [self markRouteChanged];
+  [self markRouteClosed];
   [self stop:YES];
 }
 
@@ -803,6 +799,19 @@ using namespace routing;
     return;
   router.shareQueued = YES;
   dispatch_async(dispatch_get_main_queue(), ^{ [self shareRoute]; });
+}
+
+// The user closes the route. Nothing to end without a route, and a received route that failed to build was never this
+// phone's: telling the other phone would end its navigation.
++ (void)markRouteClosed
+{
+  if ([self isRoutingActive] && !([self router].routeFromPeer && [self router].routeBuildFailed))
+    [self markRouteChanged];
+}
+
++ (void)noteRouteBuildFailed:(BOOL)failed
+{
+  [self router].routeBuildFailed = failed;
 }
 
 + (void)shareRoute
