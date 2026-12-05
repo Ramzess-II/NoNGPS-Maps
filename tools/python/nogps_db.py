@@ -34,7 +34,7 @@ Tables (times are unix ms, UTC, as the core writes them):
               restore_car, restore_car_rough -- and what the box and the router tell about themselves: ble_state, box_info, box_factory_reset, route, route_follow, route_share, route_peer. payload is the JSON of the
               keys of the line, text its sentence
   rule        the rules that move the mark, event what happened to the state of the core: the same
-  note        BOXACC, TURN, RPM, POTHOLE, SPRINT, SHAKE, SPEEDING and MAPS lines, the text after the tag; SEARCH
+  note        GPS_IGNORED (the plain line "GPS is disabled, ignoring", one in 10 s at most, no text), BOXACC, TURN, RPM, POTHOLE, SPRINT, SHAKE, SPEEDING and MAPS lines, the text after the tag; SEARCH
               lines (query, tap), the text is '<name> <keys>'
   flag        the flags of the day (<day folder>/flags/<yyyyMMdd-HHmmss>.json|.png|.m4a, see nogps_logs.py fetch):
               name, ms (UTC, NULL when the day's logs don't tell the phone's offset, see utc_offset_ms()), n, lat,
@@ -52,7 +52,7 @@ from datetime import datetime, timezone
 
 import nogps_trip_log
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 # A pause between two TRIP lines that ends a trip: a standing car with the box connected writes one in 30 s, and
 # nogps_log.py ends a trip by the pause of STAND_SPLIT_S.
 TRIP_SPLIT_S = 300
@@ -96,6 +96,9 @@ TAP = re.compile(r'tap = ms::LatLon\((-?[\d.]+), (-?[\d.]+)\) location = ms::Lat
 # The plain lines the importer takes to the keys of the action they belong to, see the docstring.
 # The clock of a line: Android's "11-22 18:00:00.100 ", iOS's "I(1) 520.00789 " (seconds since the run started).
 CLOCK = re.compile(r'^(?:\d\d-\d\d (\d\d):(\d\d):(\d\d)\.(\d\d\d) |\w\(\d+\) (\d+\.\d+) )')
+GPS_IGNORED = 'GPS is disabled, ignoring'
+# One GPS_IGNORED note in so many ms is enough: the core writes the plain line for every fix.
+GPS_IGNORED_STEP_MS = 10_000
 LAUNCH_MARKERS = ('initNativePlatform()', ' started, detected CPU cores')
 CALCULATE_ROUTE = re.compile(r'CalculateRoute\(\): Calculating the route .*?checkpoints:(.*?)(?:startDirection|$)')
 ROUTE_BUILDING = 'Route state = RouteBuilding'
@@ -421,6 +424,8 @@ def read_file(path, data, header):
     lines = []
     launched = None  # the clock of the line of the start of the application, until its first ACTION start
     building = None  # the ACTION route of a route being built, which has no points yet
+    last_ms = int(header['ms'])  # the ms of the last mapped line: the plain lines have none
+    ignored_ms = None  # the ms of the last GPS_IGNORED note
     for number_, raw in enumerate(data.decode('utf-8', errors='replace').split('\n'), 1):
         raw = raw.rstrip('\r')
         try:
@@ -429,6 +434,10 @@ def read_file(path, data, header):
                 # The last one: a run that never reached its ACTION start gives nothing to the next run.
                 if any(marker in raw for marker in LAUNCH_MARKERS):
                     launched = (clock_ms(raw),)
+                if GPS_IGNORED in raw and (ignored_ms is None or last_ms - ignored_ms >= GPS_IGNORED_STEP_MS):
+                    # The user switched GPS off and the application kept running: no ACTION gps_off tells it.
+                    lines.append(Line(last_ms, 'GPS_IGNORED', '', ''))
+                    ignored_ms = last_ms
                 points = CALCULATE_ROUTE.search(raw)
                 if building and points:
                     found = LAT_LON.findall(points.group(1))
@@ -456,6 +465,7 @@ def read_file(path, data, header):
                 if not MAPS_VERSION.match(line.rest):
                     raise ValueError('MAPS has no version=')
             lines.append(line)
+            last_ms = line.ms
         except ValueError as e:
             # The positions go out before the cut: a cut of the raw line could leave one half of a pair behind.
             raise ImportError_('%s:%d: %s: %s' %
