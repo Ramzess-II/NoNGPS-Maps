@@ -146,6 +146,7 @@ void Engine::Stop()
     return;
   LOG(LINFO, (LogHead(m_clock, "ACTION", "stop"), "Stop"));
   SaveCarPosition(true /* now */);
+  m_markAtStop = m_savedLocation;
   // An episode that goes on or is held for a continuation would be lost with the process.
   LogSpeeding(m_speedingMeter.Flush());
   SaveSpeeding();
@@ -1018,18 +1019,31 @@ void Engine::RestoreCarPosition(bool otherCar)
 void Engine::OnBoxDroveWithoutPhone()
 {
   CHECK_THREAD_CHECKER(m_threadChecker, ());
-  // Only the place restored at the start is wrong: a mark that the user, GPS or the calculation has set is known.
+  // Only a mark that nothing has moved is wrong: the place restored at the start, or the one the engine kept while it
+  // was stopped in the background. A mark that the user, GPS or the calculation has set since is known.
   bool const restored = m_parkedAt && m_manualMode && m_manualLocation && m_manualLocation->m_position == *m_parkedAt &&
                         (!m_savedLocation || m_savedLocation->m_position == *m_parkedAt);
-  if (!restored || m_manualLocation->m_accuracyM >= kDroveWithoutPhoneAccuracyM)
+  bool const kept = m_markAtStop && m_savedLocation && m_savedLocation->m_position == m_markAtStop->m_position;
+  if (!restored && !kept)
     return;
-  LOG(LINFO, (LogHead(m_clock, "ACTION", "restore_car_rough"),
-              "The car drove without this phone from =", m_manualLocation->m_position));
-  m_manualLocation->m_accuracyM = kDroveWithoutPhoneAccuracyM;
+  auto & mark = restored ? *m_manualLocation : *m_savedLocation;
+  if (mark.m_accuracyM >= kDroveWithoutPhoneAccuracyM)
+    return;
+  LOG(LINFO, (LogHead(m_clock, "ACTION", restored ? "restore_car_rough" : "kept_car_rough"),
+              "The car drove without this phone from =", mark.m_position));
+  mark.m_accuracyM = kDroveWithoutPhoneAccuracyM;
+  // The manual mark is shown again from its own copy.
+  if (m_manualMode && m_manualLocation && m_manualLocation->m_position == mark.m_position)
+    m_manualLocation->m_accuracyM = kDroveWithoutPhoneAccuracyM;
   if (m_inertial)
-    m_inertial->SetPosition(m_manualLocation->m_position, kDroveWithoutPhoneAccuracyM, kDroveWithoutPhoneAccuracyM);
+    m_inertial->SetPosition(mark.m_position, kDroveWithoutPhoneAccuracyM, kDroveWithoutPhoneAccuracyM);
   if (m_active)
-    ApplyManualLocation();
+  {
+    if (restored)
+      ApplyManualLocation();
+    else
+      NotifyLocationUpdated();
+  }
   Notify(Event::RestoreCarRough);
 }
 
@@ -2197,6 +2211,7 @@ void Engine::PutMark(ms::LatLon const & position, RoadPoint const & road, char c
               "location =", location.m_position, "bearing =", road.m_bearingDeg, "heading was =", GetCarBearing()));
 
   m_manualLocation = location;
+  m_markAtStop.reset();
   m_manualSetTimeMs = m_clock.NowMs();
   if (std::string_view(by) != "core" && std::string_view(by) != "peer")
     m_userMovedMs = m_manualSetTimeMs;
@@ -2365,6 +2380,7 @@ double Engine::ShiftPosition(double distanceM)
   // The position is set by the user now, so it is as fresh as a manual mark.
   m_manualSetTimeMs = m_clock.NowMs();
   m_userMovedMs = m_manualSetTimeMs;
+  m_markAtStop.reset();
   if (m_manualLocation)
   {
     m_manualLocation->m_position = shifted->m_position;

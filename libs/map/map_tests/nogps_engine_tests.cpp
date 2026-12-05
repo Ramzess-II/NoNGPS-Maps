@@ -8391,9 +8391,13 @@ UNIT_TEST(NoGps_Engine_DoesNotLogShakeOfOldFirmware)
 // The car was left at a place, and the app starts anew: the box then tells its journal.
 struct RestoredCar
 {
-  RestoredCar()
-    : m_env(true /* inertial */, nullptr,
-            [](TestStorage & storage) { storage.Set(Storage::kCarPosition, std::string("50.45,30.52,90,1,0")); })
+  /// \param restored false for a car with no place saved: the test marks it.
+  explicit RestoredCar(bool restored = true)
+    : m_env(true /* inertial */, nullptr, [restored](TestStorage & storage)
+  {
+    if (restored)
+      storage.Set(Storage::kCarPosition, std::string("50.45,30.52,90,1,0"));
+  })
   {
     m_env.Drive(2000, 0, 0);
   }
@@ -8438,6 +8442,71 @@ UNIT_TEST(NoGps_Engine_RestoredCarIsRoughAfterTheBoxSawItDriveWithoutPhone)
   TEST_EQUAL(car.Accuracy(), Engine::kDroveWithoutPhoneAccuracyM, ());
   // The user is told.
   TEST(car.m_env.m_delegate.HasEvent(Event::RestoreCarRough), ());
+}
+
+// The user marked the car, the app went to the background with the process alive, the box saw the car drive on.
+UNIT_TEST(NoGps_Engine_KeptCarIsRoughAfterTheBoxSawItDriveWithoutPhoneInTheBackground)
+{
+  RestoredCar car(false /* restored */);
+  MarkCar(car.m_env, 60);
+  auto const known = car.Accuracy();
+  TEST_LESS(known, Engine::kDroveWithoutPhoneAccuracyM, ());
+  car.m_env.m_engine.Stop();
+  // The app stays in the background for 14 minutes, then the repeat of the manual mark runs at the start.
+  car.m_env.m_clock.Advance(840'000);
+  car.m_env.m_engine.Start();
+  car.m_env.Drive(1000, 0, 0);
+  car.Event(0, 1000, "PHONE_CONNECTED");
+  car.Event(1, 600'000, "PHONE_LOST");
+  car.Event(2, 1'440'000, "OBD_NO_SPEED");
+  car.Event(3, 1'500'000, "PHONE_CONNECTED");
+  car.Status(3);
+  TEST_EQUAL(car.Accuracy(), Engine::kDroveWithoutPhoneAccuracyM, ());
+}
+
+UNIT_TEST(NoGps_Engine_KeptCarIsKnownWhenTheEngineWasNotStopped)
+{
+  RestoredCar car(false /* restored */);
+  MarkCar(car.m_env, 60);
+  auto const known = car.Accuracy();
+  car.Event(0, 1000, "PHONE_CONNECTED");
+  car.Event(1, 600'000, "PHONE_LOST");
+  car.Event(2, 1'440'000, "OBD_NO_SPEED");
+  car.Event(3, 1'500'000, "PHONE_CONNECTED");
+  car.Status(3);
+  TEST_LESS(car.Accuracy(), Engine::kDroveWithoutPhoneAccuracyM, ());
+  TEST_LESS(known, Engine::kDroveWithoutPhoneAccuracyM, ());
+}
+
+UNIT_TEST(NoGps_Engine_KeptCarIsKnownWhenItDrovePastTheStartOfTheEngine)
+{
+  RestoredCar car(false /* restored */);
+  MarkCar(car.m_env, 60);
+  car.m_env.m_engine.Stop();
+  car.m_env.m_engine.Start();
+  car.m_env.Drive(10000, 50, 0);
+  car.Event(0, 1000, "PHONE_CONNECTED");
+  car.Event(1, 600'000, "PHONE_LOST");
+  car.Event(2, 1'440'000, "OBD_NO_SPEED");
+  car.Event(3, 1'500'000, "PHONE_CONNECTED");
+  car.Status(3);
+  TEST_LESS(car.m_env.Last().m_accuracyM, Engine::kDroveWithoutPhoneAccuracyM, ());
+}
+
+UNIT_TEST(NoGps_Engine_KeptCarIsKnownWhenTheUserMarkedTheSamePlaceAgainAfterTheStart)
+{
+  RestoredCar car(false /* restored */);
+  MarkCar(car.m_env, 60);
+  car.m_env.m_engine.Stop();
+  car.m_env.m_engine.Start();
+  car.m_env.Drive(500, 0, 0);
+  TEST(car.m_env.m_engine.PlaceMarkByTap(At(60, 3)), ());
+  car.Event(0, 1000, "PHONE_CONNECTED");
+  car.Event(1, 600'000, "PHONE_LOST");
+  car.Event(2, 1'440'000, "OBD_NO_SPEED");
+  car.Event(3, 1'500'000, "PHONE_CONNECTED");
+  car.Status(3);
+  TEST_LESS(car.Accuracy(), Engine::kDroveWithoutPhoneAccuracyM, ());
 }
 
 UNIT_TEST(NoGps_Engine_RestoredCarIsKeptWhenThePhoneLeftAfterParking)
