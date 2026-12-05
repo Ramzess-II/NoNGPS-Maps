@@ -43,6 +43,7 @@ std::string DebugPrint(Event event)
   case Event::BoxReset: return "BoxReset";
   case Event::BoxResetFailed: return "BoxResetFailed";
   case Event::GpsMarkFailed: return "GpsMarkFailed";
+  case Event::MarkByRoughGps: return "MarkByRoughGps";
   }
   UNREACHABLE();
 }

@@ -1070,21 +1070,20 @@ class LossesTest(unittest.TestCase):
         (loss,) = self.losses(self.lost(10, 20, spoofed='1'))
         self.assertEqual((loss['fixable_s'], loss['why']), (None, 'GPS is spoofed'))
         (loss,) = self.losses(self.lost(10, 20, gps='%.6f,%.6f/400.0/36.0/0/0.00/3' % (START_LAT, START_LON)))
-        self.assertEqual(loss['why'], 'fix accuracy over 300 m')
-        # The mark is 3 m ahead of the fix: 1000 m away is farther than the loss, the accuracies and 50 m allow.
+        self.assertEqual(loss['why'], 'coarse fix, the mark is more accurate')
+        # A fix far from the mark is taken, the panel tap is the word that the mark is wrong.
         (loss,) = self.losses(self.lost(10, 20, gps='%.6f,%.6f/5.0/36.0/0/0.00/3' % (START_LAT + 1000 * DEG_PER_M,
                                                                                         START_LON)))
-        self.assertEqual(loss['why'], 'fix too far from the mark')
+        self.assertEqual(loss['fixable_s'], 0)
 
-    def test_distance_driven_since_the_loss_allows_a_farther_fix(self):
-        # 10 m/s: a fix 150 m behind the mark is within driven + 10 + 5 + 50 m once the car has driven 85 m.
+    def test_distance_driven_since_the_loss_allows_a_coarse_fix(self):
+        # 10 m/s: a fix of 400 m tells more than the mark once the car has driven 400 m less its accuracy.
         def fields(s):
-            if 10 <= s < 30:
-                return dict(lost='1', gps='%.6f,%.6f/5.0/36.0/0/0.00/3' % (START_LAT + (s * 10 + 3 - 150) * DEG_PER_M,
-                                                                              START_LON))
+            if 10 <= s < 80:
+                return dict(lost='1', gps='%.6f,%.6f/400.0/36.0/0/0.00/3' % (START_LAT, START_LON))
             return {}
-        (loss,) = self.losses(fields)
-        self.assertEqual(loss['fixable_s'], 9)
+        (loss,) = self.losses(fields, seconds=100)
+        self.assertTrue(30 < loss['fixable_s'] < 41, loss)
 
     def test_tap_and_no_loss(self):
         losses = self.losses(self.lost(10, 20, spoofed='1'), taps=[14])

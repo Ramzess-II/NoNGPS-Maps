@@ -91,6 +91,8 @@ enum class Event
   // The tap on the road lost panel waited for a GPS fix and GPS can't place the mark: the next tap on the map does,
   // see Engine::PlaceMarkByGps().
   GpsMarkFailed,
+  // The tap on the road lost panel has placed the mark by a coarse GPS fix: the place is rough.
+  MarkByRoughGps,
 };
 
 /// What the platform does about the ESP32 sensor box over Bluetooth LE, told to Engine::OnEsp32BleState().

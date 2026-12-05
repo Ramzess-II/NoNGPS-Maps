@@ -258,6 +258,8 @@ public final class NoGps
     BOX_RESET_FAILED,
     // The tap on the road lost status waited for a GPS fix, which can't place the mark: the next tap on the map does.
     GPS_MARK_FAILED,
+    // The tap on the road lost panel has placed the mark by a coarse GPS fix: the place is rough.
+    MARK_BY_ROUGH_GPS,
   }
 
   // The kinds of the runs from a standing start.

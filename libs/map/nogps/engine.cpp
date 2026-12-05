@@ -2127,16 +2127,19 @@ Engine::GpsMarkTry Engine::TryPlaceMarkByGps()
         ("GPS can't place the mark yet:", fix ? "the fix is " + std::to_string(AgeMs(*fix)) + " ms old" : "no fix"));
     return GpsMarkTry::Stale;
   }
-  if (fix->m_accuracyM > kGpsMarkMaxAccuracyM)
-    return refuse("the fix accuracy is " + std::to_string(std::lround(fix->m_accuracyM)) + " m");
   if (!m_savedLocation)
     return refuse("no mark");
-  double const drivenM = m_inertial ? m_inertial->GetUserNeededDrivenM() : 0;
-  double const maxM = drivenM + m_savedLocation->m_accuracyM + fix->m_accuracyM + kGpsMarkMarginM;
-  double const awayM = Distance(m_savedLocation->m_position, fix->m_position);
-  if (awayM > maxM)
-    return refuse("the fix is " + std::to_string(std::lround(awayM)) + " m from the mark, up to " +
-                  std::to_string(std::lround(maxM)) + " m");
+  // The tap is the user's word that the mark is wrong, so a fix far from it is taken: the mark may be kilometres
+  // off after a wrong restore or turn. A coarse fix is taken only when the mark may be as far off as the fix says.
+  bool const rough = fix->m_accuracyM > kGpsMarkMaxAccuracyM;
+  if (rough)
+  {
+    double const drivenM = m_inertial ? m_inertial->GetUserNeededDrivenM() : 0;
+    double const markOffM = drivenM + m_savedLocation->m_accuracyM;
+    if (fix->m_accuracyM >= markOffM)
+      return refuse("the fix accuracy is " + std::to_string(std::lround(fix->m_accuracyM)) + " m, the mark's " +
+                    std::to_string(std::lround(markOffM)) + " m");
+  }
 
   double const radiusM = std::clamp(fix->m_accuracyM, kManualSnapRadiusM, kGpsMarkMaxSnapM);
   auto const road = FindMarkRoad(fix->m_position, GetCarBearing(), radiusM);
@@ -2147,7 +2150,10 @@ Engine::GpsMarkTry Engine::TryPlaceMarkByGps()
     LOG(LINFO, ("The fix is taken while GPS is turned off"));
   SetManualMode(true, "gps_mark");
   PutMark(fix->m_position, *road, "gps_mark", std::max(kManualAccuracyM, fix->m_accuracyM));
-  m_markByTap = false;
+  // A rough place asks the user to tap the road to correct it, so the tap stays armed.
+  m_markByTap = rough;
+  if (rough)
+    Notify(Event::MarkByRoughGps);
   return GpsMarkTry::Placed;
 }
 

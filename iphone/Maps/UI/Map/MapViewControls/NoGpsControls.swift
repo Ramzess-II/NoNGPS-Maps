@@ -655,6 +655,7 @@ final class NoGpsControls: NSObject {
       }
     case .boxResetFailed: text = L("nogps_box_reset_failed")
     case .gpsMarkFailed: text = L("nogps_gps_mark_failed")
+    case .markByRoughGps: text = L("nogps_mark_by_rough_gps")
     case .firmwareUpdateAvailable:
       offerFirmwareUpdate()
       text = nil
