@@ -143,6 +143,15 @@ class ReplayInputTest(unittest.TestCase):
         self.assertEqual(kinds['M'], ['M %d -3' % at('18:00:13.200')])
         self.assertEqual(kinds['W'], ['W %d' % at('18:00:14.200')])
 
+    def test_gps_ignored_since_the_day_before_is_off_from_the_first_record(self):
+        # The application lived through the night: no ACTION gps_off, only the plain line of every fix it ignores.
+        lines = [l for l in make_log() if 'gps_off' not in l and 'ACTION start' not in l and 'initNative' not in l]
+        lines[3:3] = [line('18:00:03.600', 'OnFix', 'GPS is disabled, ignoring ms::LatLon(48.41, 35.07)')]
+        lines += [line('18:00:21.000', 'OnFix', 'GPS is disabled, ignoring ms::LatLon(48.41, 35.07)')]
+        text, db = self.inputs(lines)
+        self.assertEqual([r for r in text if r[0] == 'X'], [r for r in db if r[0] == 'X'])
+        self.assertEqual([r for r in db if r[0] == 'X'], ['X %d 1' % at('18:00:01.000')])
+
     def test_the_route_of_the_user_is_asked_for_and_followed_once(self):
         _, db = self.inputs()
         routes = [r for r in db if r[0] in 'NF']

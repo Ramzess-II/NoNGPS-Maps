@@ -1029,6 +1029,8 @@ def add_db(src, path, day, offset):
         for table, column in (('rule', 'name'), ('event', 'name'), ('action', 'kind')):
             src.others += [(local(r['ms']), r['text'], '') for r in conn.execute(
                 'SELECT DISTINCT ms, text FROM %s' % table) if local(r['ms']) is not None]
+        src.gps_switches += [(local(r['ms']), 'ignoring', None) for r in conn.execute(
+            "SELECT DISTINCT ms FROM note WHERE tag = 'GPS_IGNORED'") if local(r['ms']) is not None]
         src.others += [(local(r['ms']), 'MAPS ' + r['text'], '') for r in conn.execute(
             "SELECT DISTINCT ms, text FROM note WHERE tag = 'MAPS'") if local(r['ms']) is not None]
 
