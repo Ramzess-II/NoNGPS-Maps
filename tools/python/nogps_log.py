@@ -935,7 +935,11 @@ class Trip:
         with open(path, encoding='utf-8') as f:
             for raw, line_day, ms, tag, body in nogps_replay.log_lines(f, [None]):
                 if tag == 'OMcore' and ' TRIP ' in body and raw.rstrip('\n') in starts:
-                    return to_ms(datetime(from_ms(self.start).year, int(line_day[:2]), int(line_day[3:]))), ms
+                    # The local day is a day away from the UTC one at most, over New Year too.
+                    year = from_ms(self.start).year
+                    days = [to_ms(datetime(y, int(line_day[:2]), int(line_day[3:]))) for y in (year - 1, year, year + 1)
+                            if (y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)) or line_day != '02-29']
+                    return min(days, key=lambda d: abs(d - self.start)), ms
         return self.start - self.start % 86_400_000, self.start % 86_400_000
 
     def replay(self, data):
