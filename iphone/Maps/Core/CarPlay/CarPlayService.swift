@@ -30,6 +30,11 @@ final class CarPlayService: NSObject {
     effectiveDisplay != .device
   }
 
+  /// CarPlay, not MWMRouter, hears the route events and shows the route.
+  @objc var ownsRouting: Bool {
+    routingOwner == .carPlay
+  }
+
   private var searchService: CarPlaySearchService?
   private var bookmarkListObserver: CarPlayBookmarkListObserver?
   private var router: CarPlayRouter?
@@ -52,6 +57,8 @@ final class CarPlayService: NSObject {
   private weak var visibleCarPlayTemplate: CPTemplate?
   private var currentViewPortState: CPViewPortState = .default
   private var speedState = CarPlaySpeedState()
+  /// The trip of the other phone's route, started once built: the other phone navigates it.
+  private var peerTripToStart: CPTrip?
 
   private var currentPositionMode: MWMMyPositionMode {
     MapViewController.shared()?.currentPositionMode ?? .pendingPosition
@@ -1168,6 +1175,7 @@ extension CarPlayService: CarPlayRouterListener {
       return
     }
     currentTemplate.updateEstimates(routeInfo.tripTravelEstimates, for: trip)
+    startPeerTripIfAsked(trip, on: currentTemplate)
   }
 
   func didUpdateRouteInfo(_ routeInfo: RouteInfo, forTrip trip: CPTrip) {
@@ -1193,6 +1201,54 @@ extension CarPlayService: CarPlayRouterListener {
     router.finishTrip()
     hideSpeedState()
     updateMapTemplateUIToTripFinished(trip)
+  }
+}
+
+// MARK: - The route of the other phone
+
+extension CarPlayService {
+  /// MWMRouter has put the other phone's route into the core while CarPlay owns the routing: preview it, as the phone
+  /// shows it, and start it once built when the other phone navigates (MWMRouter.startWhenBuilt on the phone).
+  @objc func showPeerRoute(navigate: Bool) {
+    guard let router else { return }
+    peerTripToStart = nil
+    if router.currentTrip != nil {
+      router.cancelNavigationSession()
+      hideSpeedState()
+      updateMapTemplateUIToBase()
+    }
+    let manager = RoutingManager.routingManager
+    guard let startPoint = manager.startPoint, let endPoint = manager.endPoint else {
+      router.previewTrip = nil
+      return
+    }
+    let trip = router.createTrip(startPoint: startPoint, endPoint: endPoint)
+    router.previewTrip = trip
+    // As on the phone: only from the position of the car, and only once the user has accepted the disclaimer.
+    if navigate, startPoint.isMyPosition, Settings.routingDisclaimerApproved() {
+      peerTripToStart = trip
+    }
+    preparePreview(trips: [trip])
+  }
+
+  /// The other phone has ended its route, and MWMRouter has removed it from the core.
+  @objc func endPeerRoute() {
+    peerTripToStart = nil
+    guard let router, router.currentTrip != nil || router.previewTrip != nil else { return }
+    router.cancelNavigationSession()
+    router.previewTrip = nil
+    hideSpeedState()
+    if let interfaceController, interfaceController.templates.count > 1 {
+      interfaceController.popToRootTemplate(animated: false, completion: templateCompletion)
+    }
+    updateMapTemplateUIToBase()
+  }
+
+  private func startPeerTripIfAsked(_ trip: CPTrip, on template: CPMapTemplate) {
+    guard let peerTrip = peerTripToStart, peerTrip === trip, let routeChoice = trip.routeChoices.first else { return }
+    peerTripToStart = nil
+    // Starting the other phone's route is not a change to tell it back.
+    MWMRouter.quietly { self.mapTemplate(template, startedTrip: trip, using: routeChoice) }
   }
 }
 

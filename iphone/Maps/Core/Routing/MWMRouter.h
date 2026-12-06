@@ -91,6 +91,9 @@ NS_ASSUME_NONNULL_BEGIN
                         points:(NSArray<MWMRoutePoint *> *)points
                     senderName:(NSString *)senderName;
 
+/// Runs an action whose route changes are not told to the other phone: they come from it or from an arrival.
++ (void)quietly:(void (^)(void))action;
+
 + (void)saveRouteIfNeeded;
 + (void)restoreRouteIfNeeded;
 + (BOOL)hasSavedRoute;
