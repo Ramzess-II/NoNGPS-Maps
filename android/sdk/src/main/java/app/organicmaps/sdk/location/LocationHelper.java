@@ -818,7 +818,7 @@ public class LocationHelper implements BaseLocationProvider.Listener
   {
     if (!mLocationOffWait.blocksStart(LocationUtils.areLocationServicesTurnedOn(mContext)))
       return false;
-    Logger.i(TAG, "Location services are off, waiting for the user to ask for the location");
+    Logger.d(TAG, "Location services are off, waiting for the user to ask for the location");
     return true;
   }
 
