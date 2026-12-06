@@ -96,6 +96,34 @@ public class LocationHelper implements BaseLocationProvider.Listener
   private boolean mActive;
   // The system location is stopped while the car is followed by the box in the background.
   private boolean mSystemLocationPaused;
+  private final LocationOffWait mLocationOffWait = new LocationOffWait();
+
+  /**
+   * The user was asked to turn the location services on. The location is not started again by itself while they are
+   * off: the saved car position puts the map into the follow mode, the location error moves it to the pending mode,
+   * which starts the location again, and the system asks again, endlessly.
+   */
+  static class LocationOffWait
+  {
+    private boolean mWaits;
+
+    void onAskedToTurnOn()
+    {
+      mWaits = true;
+    }
+
+    // Started, or the user asks for the location: it may be asked to turn on again.
+    void onStartAllowed()
+    {
+      mWaits = false;
+    }
+
+    boolean blocksStart(boolean servicesOn)
+    {
+      return mWaits && !servicesOn;
+    }
+  }
+
   private final Handler mHandler;
   private final Runnable mLocationTimeoutRunnable = this::notifyLocationUpdateTimeout;
 
@@ -469,6 +497,7 @@ public class LocationHelper implements BaseLocationProvider.Listener
     }
 
     // Stop provider until location resolution is granted.
+    mLocationOffWait.onAskedToTurnOn();
     stop();
     LocationState.nativeOnLocationError(LocationState.ERROR_GPS_OFF);
 
@@ -574,6 +603,7 @@ public class LocationHelper implements BaseLocationProvider.Listener
     Logger.d(TAG, "provider = " + mLocationProvider.getClass().getSimpleName()
                       + " settings = " + LocationUtils.areLocationServicesTurnedOn(mContext));
 
+    mLocationOffWait.onAskedToTurnOn();
     stop();
     LocationState.nativeOnLocationError(LocationState.ERROR_GPS_OFF);
 
@@ -633,7 +663,8 @@ public class LocationHelper implements BaseLocationProvider.Listener
   {
     if (!isActive())
     {
-      start();
+      if (!waitsForLocationOn())
+        start();
       return;
     }
 
@@ -663,6 +694,7 @@ public class LocationHelper implements BaseLocationProvider.Listener
     }
 
     Logger.i(TAG);
+    mLocationOffWait.onStartAllowed();
     checkForAgpsUpdates();
 
     if (LocationUtils.checkFineLocationPermission(mContext))
@@ -768,8 +800,26 @@ public class LocationHelper implements BaseLocationProvider.Listener
 
     if (isActive())
       resumeSystemLocation();
-    else
+    else if (!waitsForLocationOn())
       start();
+  }
+
+  /**
+   * The user asks for the location, e.g. by the location button: it is started even if the location services are
+   * off, so the user is asked to turn them on again.
+   */
+  @UiThread
+  public void onUserAsksForLocation()
+  {
+    mLocationOffWait.onStartAllowed();
+  }
+
+  private boolean waitsForLocationOn()
+  {
+    if (!mLocationOffWait.blocksStart(LocationUtils.areLocationServicesTurnedOn(mContext)))
+      return false;
+    Logger.i(TAG, "Location services are off, waiting for the user to ask for the location");
+    return true;
   }
 
   private void checkForAgpsUpdates()

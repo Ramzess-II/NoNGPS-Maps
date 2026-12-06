@@ -1059,6 +1059,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
     case myPosition ->
     {
       Logger.i(LOCATION_TAG, "The location button pressed");
+      MwmApplication.from(this).getLocationHelper().onUserAsksForLocation();
       // Calls onMyPositionModeChanged(mode + 1).
       LocationState.nativeSwitchToNextMode();
     }
@@ -1357,6 +1358,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
 
     if (LocationState.getMode() == LocationState.NOT_FOLLOW_NO_POSITION)
     {
+      MwmApplication.from(this).getLocationHelper().onUserAsksForLocation();
       // Calls onMyPositionModeChanged(PENDING_POSITION).
       LocationState.nativeSwitchToNextMode();
     }
