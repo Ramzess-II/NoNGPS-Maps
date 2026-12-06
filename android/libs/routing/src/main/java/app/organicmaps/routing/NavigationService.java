@@ -308,6 +308,7 @@ public class NavigationService extends Service implements LocationListener
     locationHelper.addListener(this);
 
     // Restart the location with more frequent refresh interval for navigation.
+    locationHelper.onUserAsksForLocation();
     locationHelper.restartWithNewMode();
 
     // Please make this service START_STICKY after fixing the issues at the beginning of the function.

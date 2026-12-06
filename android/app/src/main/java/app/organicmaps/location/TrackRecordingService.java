@@ -84,6 +84,7 @@ public class TrackRecordingService
     final MwmApplication app = MwmApplication.from(context);
     // A recording started from the widget while the box follows the car in the background needs GPS.
     app.resumeSystemLocationFromBox();
+    app.getLocationHelper().onUserAsksForLocation();
     app.getLocationHelper().restartWithNewMode();
     ContextCompat.startForegroundService(context, new Intent(context, TrackRecordingService.class));
   }

@@ -1059,6 +1059,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
     case myPosition ->
     {
       Logger.i(LOCATION_TAG, "The location button pressed");
+      MwmApplication.from(this).getLocationHelper().onUserAsksForLocation();
       // Calls onMyPositionModeChanged(mode + 1).
       LocationState.nativeSwitchToNextMode();
     }
@@ -1357,6 +1358,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
 
     if (LocationState.getMode() == LocationState.NOT_FOLLOW_NO_POSITION)
     {
+      MwmApplication.from(this).getLocationHelper().onUserAsksForLocation();
       // Calls onMyPositionModeChanged(PENDING_POSITION).
       LocationState.nativeSwitchToNextMode();
     }
@@ -2316,10 +2318,17 @@ public class MwmActivity extends BaseMwmFragmentActivity
     }
 
     Logger.i(LOCATION_TAG, "Location resolution has been granted, restarting location");
+    final LocationHelper helper = MwmApplication.from(this).getLocationHelper();
+    helper.onUserAsksForLocation();
     if (LocationState.getMode() == LocationState.NOT_FOLLOW_NO_POSITION)
     {
       // Calls onMyPositionModeChanged(PENDING_POSITION).
       LocationState.nativeSwitchToNextMode();
+    }
+    else if (LocationUtils.checkLocationPermission(this))
+    {
+      // The mode is already pending or following: nothing calls onMyPositionModeChanged, start the location here.
+      helper.restartWithNewMode();
     }
   }
 
