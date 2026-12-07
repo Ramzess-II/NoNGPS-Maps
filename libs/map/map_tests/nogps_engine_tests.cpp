@@ -8266,9 +8266,9 @@ UNIT_TEST(NoGps_Speeding_RatedAfterHandMoveAndClosedAtTripStart)
 
   car.Go(10000, 50);
   TEST_EQUAL(TripField(env, "lim"), "50", (env.m_engine.GetTripLine()));
-  // 100 km/h on 50 for 6 s: an episode of the band +40...60, written when the car is back under the limit for 5 s.
-  car.Go(6000, 100);
-  car.Go(8000, 50);
+  // 90 km/h on 50 for 6 s: an episode of the band +20...50, written when the car is back under limit - 3 for 5 s.
+  car.Go(6000, 90);
+  car.Go(8000, 30);
   auto rating = env.m_engine.GetDrivingRating();
   TEST_EQUAL(rating.m_trips.size(), 1, ());
   TEST_EQUAL(rating.m_trips[0].m_episodes.size(), 1, ());

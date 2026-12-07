@@ -46,6 +46,8 @@ std::optional<SpeedingEpisode> ParseEpisode(std::string_view s)
   {
     return {};
   }
+  // The stored band is of the rules the trip was made under.
+  e.m_band = SpeedingMeter::GetBand(e.m_peakKmh - e.m_limitKmh);
   e.m_durationS = durationDs / 10.0;
   e.m_distanceM = static_cast<double>(distanceM);
   return e;
@@ -73,6 +75,10 @@ std::optional<SpeedingTrip> ParseTrip(std::string_view s)
     for (auto const episode : Split(s.substr(slash + 1), ';'))
       if (auto const parsed = ParseEpisode(episode))
         trip.m_episodes.push_back(*parsed);
+  // Worked out again: the stored weight is of the rules the trip was made under.
+  trip.m_weightedS = 0;
+  for (auto const & e : trip.m_episodes)
+    trip.m_weightedS += SpeedingMeter::kBandWeights[e.m_band - 1] * e.m_durationS;
   return trip;
 }
 }  // namespace

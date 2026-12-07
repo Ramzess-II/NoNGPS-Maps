@@ -45,20 +45,30 @@ class MeterTest(unittest.TestCase):
         car.drive(10, 60, 60)
         episodes = car.result()['episodes']
         self.assertEqual(len(episodes), 1)
-        self.assertEqual((episodes[0]['lim'], episodes[0]['peak'], episodes[0]['band']), (60, 85, 1))
+        self.assertEqual((episodes[0]['lim'], episodes[0]['peak'], episodes[0]['band']), (60, 85, 2))
 
-    def test_tolerance_is_not_over(self):
+    def test_starts_just_over_the_limit(self):
         car = Car()
-        car.drive(20, 80, 60)
+        car.drive(20, 60, 60)
         self.assertEqual(car.result()['episodes'], [])
+
+        for seconds, count in ((2, 0), (4, 1)):
+            car = Car()
+            car.drive(5, 60, 60)
+            car.drive(seconds, 61, 60)
+            car.drive(10, 40, 60)
+            episodes = car.result()['episodes']
+            self.assertEqual(len(episodes), count, seconds)
+            if count:
+                self.assertEqual(episodes[0]['band'], 1)
 
     def test_hysteresis_keeps_the_episode(self):
         car = Car()
         car.drive(4, 90, 60)
-        car.drive(5, 78, 60)
-        car.drive(1, 60, 60)
+        car.drive(5, 58, 60)
+        car.drive(1, 50, 60)
         car.drive(4, 90, 60)
-        car.drive(10, 60, 60)
+        car.drive(10, 40, 60)
         episodes = car.result()['episodes']
         self.assertEqual(len(episodes), 1)
         self.assertGreater(episodes[0]['dur'], 12)
@@ -67,9 +77,9 @@ class MeterTest(unittest.TestCase):
         for gap, count in ((4, 1), (6, 2)):
             car = Car()
             car.drive(5, 90, 60)
-            car.drive(gap - 1, 60, 60)
+            car.drive(gap - 1, 40, 60)
             car.drive(5, 90, 60)
-            car.drive(10, 60, 60)
+            car.drive(10, 40, 60)
             self.assertEqual(len(car.result()['episodes']), count, gap)
 
     def test_lower_limit_counts_after_150_m(self):
@@ -102,15 +112,18 @@ class MeterTest(unittest.TestCase):
             self.assertAlmostEqual(result['rated_s'], 14.0, delta=1.01)
 
     def test_bands(self):
-        self.assertEqual([nogps_rating.band_of(x) for x in (25, 39.9, 40, 59, 60)], [1, 1, 2, 2, 3])
+        self.assertEqual([nogps_rating.band_of(x) for x in (1, 19.9, 20, 49, 50)], [1, 1, 2, 2, 3])
         car = Car()
-        car.drive(5, 100, 50)
-        car.drive(5, 60, 50)
+        car.drive(5, 65, 50)
+        car.drive(10, 40, 50)
+        car.drive(5, 80, 50)
+        car.drive(10, 40, 50)
         car.drive(5, 130, 50)
-        car.drive(10, 50, 50)
+        car.drive(10, 40, 50)
         result = car.result()
-        self.assertEqual(result['bands'], [0, 1, 1])
-        self.assertAlmostEqual(result['weighted_s'], 3 * result['episodes'][0]['dur'] + 8 * result['episodes'][1]['dur'])
+        self.assertEqual(result['bands'], [1, 1, 1])
+        durs = [e['dur'] for e in result['episodes']]
+        self.assertAlmostEqual(result['weighted_s'], 0.5 * durs[0] + 2 * durs[1] + 8 * durs[2])
 
     def test_score(self):
         self.assertEqual([nogps_rating.score_of(m * 60, 3600) for m in (0, 1, 5, 10)], [100, 85, 43, 19])

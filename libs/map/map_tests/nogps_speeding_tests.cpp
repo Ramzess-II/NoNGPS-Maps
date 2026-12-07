@@ -58,40 +58,48 @@ UNIT_TEST(NoGps_SpeedingMeter_StartsAfterThreeSeconds)
 {
   Driver d;
   d.Drive(5, 60, 60);
-  // 2.9 s over the tolerance, then back.
-  d.Sample(85, 60);
-  d.Sample(85, 60, true, 1000);
-  d.Sample(85, 60, true, 900);
-  d.Drive(10, 60, 60);
+  // 2.9 s over the limit, then under it.
+  d.Sample(61, 60);
+  d.Sample(61, 60, true, 1000);
+  d.Sample(61, 60, true, 900);
+  d.Drive(10, 40, 60);
   d.Flush();
   TEST(d.m_episodes.empty(), ());
 
   Driver e;
   e.Drive(5, 60, 60);
   e.Drive(4, 85, 60);
-  e.Drive(10, 60, 60);
+  e.Drive(10, 40, 60);
   e.Flush();
   TEST_EQUAL(e.m_episodes.size(), 1, ());
   TEST_EQUAL(e.m_episodes[0].m_limitKmh, 60, ());
   TEST_EQUAL(e.m_episodes[0].m_peakKmh, 85, ());
   TEST_ALMOST_EQUAL_ABS(e.m_episodes[0].m_durationS, 3.0, 1.01, ());
 
-  // 80 on 60 is the tolerance, not over it.
+  // The limit itself is not over it, +1 km/h is.
   Driver f;
-  f.Drive(20, 80, 60);
+  f.Drive(20, 60, 60);
   f.Flush();
   TEST(f.m_episodes.empty(), ());
+
+  Driver g;
+  g.Drive(5, 60, 60);
+  g.Drive(4, 61, 60);
+  g.Drive(10, 40, 60);
+  g.Flush();
+  TEST_EQUAL(g.m_episodes.size(), 1, ());
+  TEST_EQUAL(g.m_episodes[0].m_band, 1, ());
 }
 
 UNIT_TEST(NoGps_SpeedingMeter_HysteresisKeepsEpisode)
 {
   Driver d;
   d.Drive(4, 90, 60);
-  // 78 is above limit + 17: the episode goes on, 2 s are not enough to end it.
-  d.Drive(5, 78, 60);
-  d.Drive(1, 60, 60);
+  // 58 is above limit - 3: the episode goes on, and 1 s under it is not enough to end it.
+  d.Drive(5, 58, 60);
+  d.Drive(1, 50, 60);
   d.Drive(4, 90, 60);
-  d.Drive(10, 60, 60);
+  d.Drive(10, 40, 60);
   d.Flush();
   TEST_EQUAL(d.m_episodes.size(), 1, ());
   TEST_GREATER(d.m_episodes[0].m_durationS, 12, ());
@@ -103,9 +111,9 @@ UNIT_TEST(NoGps_SpeedingMeter_MergesEpisodesCloserThanFiveSeconds)
   {
     Driver d;
     d.Drive(5, 90, 60);
-    d.Drive(gap - 1, 60, 60);
+    d.Drive(gap - 1, 40, 60);
     d.Drive(5, 90, 60);
-    d.Drive(10, 60, 60);
+    d.Drive(10, 40, 60);
     d.Flush();
     TEST_EQUAL(d.m_episodes.size(), gap == 4 ? 1 : 2, (gap));
   }
@@ -164,7 +172,7 @@ UNIT_TEST(NoGps_SpeedingMeter_UnratedDrivingEndsEpisode)
       d.Sample(c.m_kmh, c.m_limit, c.m_trusted);
     // The episode is over at the first unrated second, and written after the wait for its continuation.
     TEST_EQUAL(d.m_episodes.size(), 0, ());
-    d.Drive(10, 60, 60);
+    d.Drive(10, 40, 60);
     TEST_EQUAL(d.m_episodes.size(), 1, ());
     TEST_ALMOST_EQUAL_ABS(d.m_episodes[0].m_durationS, 4.0, 1.01, ());
 
@@ -176,30 +184,33 @@ UNIT_TEST(NoGps_SpeedingMeter_UnratedDrivingEndsEpisode)
 
 UNIT_TEST(NoGps_SpeedingMeter_Bands)
 {
-  TEST_EQUAL(SpeedingMeter::GetBand(25), 1, ());
-  TEST_EQUAL(SpeedingMeter::GetBand(39.9), 1, ());
-  TEST_EQUAL(SpeedingMeter::GetBand(40), 2, ());
-  TEST_EQUAL(SpeedingMeter::GetBand(59), 2, ());
-  TEST_EQUAL(SpeedingMeter::GetBand(60), 3, ());
+  TEST_EQUAL(SpeedingMeter::GetBand(1), 1, ());
+  TEST_EQUAL(SpeedingMeter::GetBand(19.9), 1, ());
+  TEST_EQUAL(SpeedingMeter::GetBand(20), 2, ());
+  TEST_EQUAL(SpeedingMeter::GetBand(49), 2, ());
+  TEST_EQUAL(SpeedingMeter::GetBand(50), 3, ());
 
   Driver d;
-  d.Drive(5, 100, 50);
-  d.Drive(5, 60, 50);
+  d.Drive(5, 65, 50);
+  d.Drive(10, 40, 50);
+  d.Drive(5, 80, 50);
+  d.Drive(10, 40, 50);
   d.Drive(5, 130, 50);
-  d.Drive(10, 50, 50);
+  d.Drive(10, 40, 50);
   d.Flush();
-  TEST_EQUAL(d.m_episodes.size(), 2, ());
-  TEST_EQUAL(d.m_episodes[0].m_band, 2, ());
-  TEST_EQUAL(d.m_episodes[1].m_band, 3, ());
+  TEST_EQUAL(d.m_episodes.size(), 3, ());
+  for (size_t i = 0; i < 3; ++i)
+    TEST_EQUAL(d.m_episodes[i].m_band, static_cast<int>(i) + 1, ());
   auto const & trip = d.m_meter.GetTrip();
-  TEST_EQUAL(trip.GetBandCounts(), (std::array<int, 3>{0, 1, 1}), ());
-  double const expected = 3 * d.m_episodes[0].m_durationS + 8 * d.m_episodes[1].m_durationS;
+  TEST_EQUAL(trip.GetBandCounts(), (std::array<int, 3>{1, 1, 1}), ());
+  double const expected =
+      0.5 * d.m_episodes[0].m_durationS + 2 * d.m_episodes[1].m_durationS + 8 * d.m_episodes[2].m_durationS;
   TEST_ALMOST_EQUAL_ABS(trip.m_weightedS, expected, 1e-6, ());
 }
 
 UNIT_TEST(NoGps_SpeedingMeter_ScoreAndWindow)
 {
-  // One minute of +20...40 in an hour of rated driving: 85. Five minutes: 43. Ten: 19.
+  // One minute of weighted speeding in an hour of rated driving: 85. Five minutes: 43. Ten: 19.
   auto const score = [](double minutes)
   {
     SpeedingTrip trip;
@@ -273,7 +284,7 @@ UNIT_TEST(NoGps_SpeedingMeter_StorageRoundTripAndCap)
     trip.m_weightedS = 12.5;
     if (i != 1)
     {
-      trip.m_episodes.push_back({trip.m_unixTimeMs + 5, 12.4, 310, 60, 94, 86, 1});
+      trip.m_episodes.push_back({trip.m_unixTimeMs + 5, 12.4, 310, 60, 74, 66, 1});
       trip.m_episodes.push_back({trip.m_unixTimeMs + 50, 3.0, 80, 50, 120, 110, 3});
     }
     trips.push_back(trip);
@@ -283,20 +294,37 @@ UNIT_TEST(NoGps_SpeedingMeter_StorageRoundTripAndCap)
   TEST_EQUAL(loaded.size(), 3, (saved));
   TEST_EQUAL(loaded[0].m_unixTimeMs, trips[0].m_unixTimeMs, ());
   TEST_EQUAL(loaded[2].m_ratedM, 12'347, ());
-  TEST_ALMOST_EQUAL_ABS(loaded[2].m_weightedS, 12.5, 1e-9, ());
+  TEST_ALMOST_EQUAL_ABS(loaded[2].m_weightedS, 0.5 * 12.4 + 8 * 3.0, 1e-9, ());
   TEST_EQUAL(loaded[1].m_episodes.size(), 0, ());
   TEST_EQUAL(loaded[0].m_episodes.size(), 2, ());
   auto const & e = loaded[0].m_episodes[0];
   TEST_ALMOST_EQUAL_ABS(e.m_durationS, 12.4, 1e-9, ());
   TEST_EQUAL(e.m_distanceM, 310, ());
   TEST_EQUAL(e.m_limitKmh, 60, ());
-  TEST_EQUAL(e.m_peakKmh, 94, ());
-  TEST_EQUAL(e.m_meanKmh, 86, ());
+  TEST_EQUAL(e.m_peakKmh, 74, ());
+  TEST_EQUAL(e.m_meanKmh, 66, ());
   TEST_EQUAL(e.m_band, 1, ());
   TEST_EQUAL(loaded[0].m_episodes[1].m_band, 3, ());
 
   // Broken items are dropped, the good ones stay.
   TEST_EQUAL(ParseSpeedingTrips("junk|" + SerializeSpeedingTrip(trips[0]) + "|1:2:3").size(), 1, ());
   TEST(ParseSpeedingTrips("").empty(), ());
+}
+
+UNIT_TEST(NoGps_SpeedingMeter_StoredBandAndWeightAreWorkedOutAgain)
+{
+  // Made under the old rules: band 1 for +45 over the limit, weight 1.
+  SpeedingTrip old;
+  old.m_unixTimeMs = 1'700'000'000'000;
+  old.m_ratedM = 50'000;
+  old.m_ratedS = 3600;
+  old.m_weightedS = 10;
+  old.m_episodes.push_back({old.m_unixTimeMs + 5, 10.0, 200, 60, 105, 100, 1});
+  old.m_episodes.push_back({old.m_unixTimeMs + 50, 4.0, 90, 60, 75, 72, 2});
+  auto const loaded = ParseSpeedingTrips(SerializeSpeedingTrip(old));
+  TEST_EQUAL(loaded.size(), 1, ());
+  TEST_EQUAL(loaded[0].m_episodes[0].m_band, 2, ());
+  TEST_EQUAL(loaded[0].m_episodes[1].m_band, 1, ());
+  TEST_ALMOST_EQUAL_ABS(loaded[0].m_weightedS, 2 * 10.0 + 0.5 * 4.0, 1e-9, ());
 }
 }  // namespace nogps_speeding_tests
