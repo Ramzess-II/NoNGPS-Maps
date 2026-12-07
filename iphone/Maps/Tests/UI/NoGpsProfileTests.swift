@@ -80,7 +80,16 @@ final class NoGpsDrivingTests: XCTestCase {
       L("nogps_driving_score"), L("nogps_driving_distance"),
       L("nogps_driving_band1"), L("nogps_driving_band2"), L("nogps_driving_band3"),
     ])
-    XCTAssertEqual(rows.map(\.value), ["85", String(format: L("nogps_driving_km"), 412), "3", "1", "0"])
+    XCTAssertEqual(rows.map(\.value), ["★★★★½", String(format: L("nogps_driving_km"), 412), "3", "1", "0"])
+  }
+
+  func testStarsAreScoreOverTenInHalves() {
+    XCTAssertEqual([0, 4, 5, 43, 85, 100].map(NoGpsDriving.stars), [0, 0, 0.5, 2, 4.5, 5])
+    XCTAssertEqual(NoGpsDriving.starsText(4), "☆☆☆☆☆")
+    XCTAssertEqual(NoGpsDriving.starsText(5), "½☆☆☆☆")
+    XCTAssertEqual(NoGpsDriving.starsText(43), "★★☆☆☆")
+    XCTAssertEqual(NoGpsDriving.starsText(100), "★★★★★")
+    XCTAssertEqual(NoGpsDriving.starsLabel(85), String(format: L("nogps_driving_stars"), "4.5"))
   }
 
   func testTripDetailHasDistanceAndEpisodes() {
