@@ -125,6 +125,17 @@ class MeterTest(unittest.TestCase):
         durs = [e['dur'] for e in result['episodes']]
         self.assertAlmostEqual(result['weighted_s'], 0.5 * durs[0] + 2 * durs[1] + 8 * durs[2])
 
+    def test_band_from_the_rounded_peak(self):
+        # As the core: 69.6 on a 50 limit is 70, band 2; 99.6 is 100, band 3.
+        car = Car()
+        car.drive(5, 69.6, 50)
+        car.drive(10, 40, 50)
+        car.drive(5, 99.6, 50)
+        car.drive(10, 40, 50)
+        result = car.result()
+        self.assertEqual(result['bands'], [0, 1, 1])
+        self.assertEqual([e['peak'] for e in result['episodes']], [70, 100])
+
     def test_score(self):
         self.assertEqual([nogps_rating.score_of(m * 60, 3600) for m in (0, 1, 5, 10)], [100, 97, 87, 76])
 

@@ -166,12 +166,14 @@ class Meter:
         self._held = done
 
     def _emit(self, s):
-        band = band_of(s.peak_excess)
+        # From the rounded peak (half away from zero), as the core does.
+        peak = int(math.floor(s.peak_kmh + 0.5))
+        band = band_of(peak - s.limit)
         seconds = s.duration_ms / 1000
         self.weighted_s += BAND_WEIGHTS[band - 1] * seconds
         mean = s.kmh_ms / s.duration_ms if s.duration_ms else s.peak_kmh
         self.episodes.append(dict(ms=s.start_ms, dur=seconds, dist=round(s.distance_m), lim=s.limit,
-                                  peak=round(s.peak_kmh), mean=round(mean), band=band))
+                                  peak=peak, mean=round(mean), band=band))
 
     def result(self):
         counts = [sum(1 for e in self.episodes if e['band'] == b) for b in (1, 2, 3)]
