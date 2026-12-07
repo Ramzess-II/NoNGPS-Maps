@@ -20,6 +20,7 @@ Everything needed to continue work on this site. Paths are relative to the proje
 | File | Purpose |
 |---|---|
 | `index.html` | All content. The explainer is one inline SVG inside `#stage`. |
+| `privacy.html`, `terms.html` | Privacy Policy and Terms of Use, each one page in Ukrainian and English; About in both apps opens them. |
 | `styles.css` | Theme tokens in `:root`, layout, per-step scene rules under "scene elements". |
 | `script.js` | Switches the explainer's steps on a timer; wires the step and pause buttons; loads the form iframe. |
 | `assets/icon-64.png`, `assets/icon-180.png` | Favicon and top-bar logo; Apple touch icon. Both are `app-icon.png` scaled down with `sips -Z`. |
