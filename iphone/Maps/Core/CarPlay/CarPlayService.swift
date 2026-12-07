@@ -59,6 +59,8 @@ final class CarPlayService: NSObject {
   private var speedState = CarPlaySpeedState()
   /// The trip of the other phone's route, started once built: the other phone navigates it.
   private var peerTripToStart: CPTrip?
+  /// The preview on screen is popped to show the other phone's route: its pop must not wipe the route just applied.
+  private var isPeerRouteReplacingPreview = false
 
   private var currentPositionMode: MWMMyPositionMode {
     MapViewController.shared()?.currentPositionMode ?? .pendingPosition
@@ -977,6 +979,10 @@ extension CarPlayService: CPInterfaceControllerDelegate {
     if info.type == CPConstants.TemplateType.preview {
       // The alert only covers the preview: the route now belongs to the phone and must survive.
       guard !mapState.isPhoneSelected else { return }
+      if isPeerRouteReplacingPreview {
+        isPeerRouteReplacingPreview = false
+        return
+      }
       router?.completeRouteAndRemovePoints()
     }
   }
@@ -1193,6 +1199,10 @@ extension CarPlayService: CarPlayRouterListener {
   func didFailureBuildRoute(forTrip trip: CPTrip, code: RouterResultCode, countries: [String]) {
     guard let template = interfaceController?.topTemplate as? CPMapTemplate else { return }
     trip.routeChoices.first?.userInfo = [CPConstants.Trip.errorCode: code, CPConstants.Trip.missedCountries: countries]
+    // As on the phone, a failed build cancels the start: a later build is not the user's tap on Start.
+    if peerTripToStart === trip {
+      peerTripToStart = nil
+    }
     applyUndefinedEstimates(template: template, trip: trip)
   }
 
@@ -1228,12 +1238,17 @@ extension CarPlayService {
     if navigate, startPoint.isMyPosition, Settings.routingDisclaimerApproved() {
       peerTripToStart = trip
     }
+    if let top = interfaceController?.topTemplate as? CPMapTemplate,
+       (top.userInfo as? MapInfo)?.type == CPConstants.TemplateType.preview {
+      isPeerRouteReplacingPreview = true
+    }
     preparePreview(trips: [trip])
   }
 
   /// The other phone has ended its route, and MWMRouter has removed it from the core.
   @objc func endPeerRoute() {
     peerTripToStart = nil
+    isPeerRouteReplacingPreview = false
     guard let router, router.currentTrip != nil || router.previewTrip != nil else { return }
     router.cancelNavigationSession()
     router.previewTrip = nil
