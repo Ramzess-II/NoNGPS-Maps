@@ -46,6 +46,8 @@ std::optional<SpeedingEpisode> ParseEpisode(std::string_view s)
   {
     return {};
   }
+  // The stored band is of the rules the trip was made under.
+  e.m_band = SpeedingMeter::GetBand(e.m_peakKmh - e.m_limitKmh);
   e.m_durationS = durationDs / 10.0;
   e.m_distanceM = static_cast<double>(distanceM);
   return e;
@@ -73,6 +75,10 @@ std::optional<SpeedingTrip> ParseTrip(std::string_view s)
     for (auto const episode : Split(s.substr(slash + 1), ';'))
       if (auto const parsed = ParseEpisode(episode))
         trip.m_episodes.push_back(*parsed);
+  // Worked out again: the stored weight is of the rules the trip was made under.
+  trip.m_weightedS = 0;
+  for (auto const & e : trip.m_episodes)
+    trip.m_weightedS += SpeedingMeter::kBandWeights[e.m_band - 1] * e.m_durationS;
   return trip;
 }
 }  // namespace
@@ -313,7 +319,8 @@ void SpeedingMeter::Emit(Stretch const & stretch, std::vector<SpeedingEpisode> &
   episode.m_peakKmh = static_cast<int>(std::lround(stretch.m_peakKmh));
   episode.m_meanKmh = static_cast<int>(std::lround(
       stretch.m_durationMs > 0 ? stretch.m_kmhMs / static_cast<double>(stretch.m_durationMs) : stretch.m_peakKmh));
-  episode.m_band = GetBand(stretch.m_peakExcessKmh);
+  // From the rounded peak, as on load: a trip keeps its band across a restart.
+  episode.m_band = GetBand(episode.m_peakKmh - episode.m_limitKmh);
   m_trip.m_weightedS += kBandWeights[episode.m_band - 1] * episode.m_durationS;
   m_trip.m_episodes.push_back(episode);
   finished.push_back(episode);

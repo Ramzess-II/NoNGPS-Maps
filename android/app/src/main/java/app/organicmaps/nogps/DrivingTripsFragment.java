@@ -34,7 +34,9 @@ public class DrivingTripsFragment extends BaseMwmFragment
       final Profile.Row row = Driving.tripRow(requireContext()::getString, dateFormat, trip);
       final View view = inflater.inflate(R.layout.nogps_sheet_row, content, false);
       ((TextView) view.findViewById(R.id.row_label)).setText(row.title());
-      ((TextView) view.findViewById(R.id.row_value)).setText(row.value());
+      final TextView value = view.findViewById(R.id.row_value);
+      value.setText(row.value());
+      value.setContentDescription(Driving.starsLabel(requireContext()::getString, trip.score));
       content.addView(view);
     }
     ViewCompat.setOnApplyWindowInsetsListener(root, new ScrollableContentInsetsListener(root));

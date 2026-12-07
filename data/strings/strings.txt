@@ -47535,7 +47535,7 @@ ru = Вождение
 uk = Водіння
 
 [nogps_driving_score]
-comment = Row of the Profile screen: the driving score out of 100, the value is on the right
+comment = Row of the Profile screen: the driving score in stars, the value is on the right
 tags = android-app,apple-maps
 en = Driving score
 ru = Оценка вождения
@@ -47563,25 +47563,32 @@ ru = Пока мало поездок: оценка появится после 
 uk = Поки замало поїздок: оцінка з'явиться після %d км там, де відомі швидкість і обмеження швидкості на дорозі
 
 [nogps_driving_band1]
-comment = Row of the Profile screen: how many times the driver went over the speed limit by 20 to 40 km/h
+comment = Row of the Profile screen: how many times the driver went over the speed limit by up to 20 km/h
 tags = android-app,apple-maps
-en = Over the limit by 20–40 km/h
-ru = Превышение на 20–40 км/ч
-uk = Перевищення на 20–40 км/год
+en = Over the limit by up to 20 km/h
+ru = Превышение до 20 км/ч
+uk = Перевищення до 20 км/год
 
 [nogps_driving_band2]
-comment = Row of the Profile screen: how many times the driver went over the speed limit by 40 to 60 km/h
+comment = Row of the Profile screen: how many times the driver went over the speed limit by 20 to 50 km/h
 tags = android-app,apple-maps
-en = Over the limit by 40–60 km/h
-ru = Превышение на 40–60 км/ч
-uk = Перевищення на 40–60 км/год
+en = Over the limit by 20–50 km/h
+ru = Превышение на 20–50 км/ч
+uk = Перевищення на 20–50 км/год
 
 [nogps_driving_band3]
-comment = Row of the Profile screen: how many times the driver went over the speed limit by more than 60 km/h
+comment = Row of the Profile screen: how many times the driver went over the speed limit by more than 50 km/h
 tags = android-app,apple-maps
-en = Over the limit by more than 60 km/h
-ru = Превышение более чем на 60 км/ч
-uk = Перевищення більш ніж на 60 км/год
+en = Over the limit by more than 50 km/h
+ru = Превышение более чем на 50 км/ч
+uk = Перевищення більш ніж на 50 км/год
+
+[nogps_driving_stars]
+comment = Accessibility label of the driving score shown as stars, %s is the number of stars from 0 to 5 in steps of 0.5
+tags = android-app,apple-maps
+en = %s of 5 stars
+ru = %s из 5 звёзд
+uk = %s з 5 зірок
 
 [nogps_driving_trips]
 comment = Row of the Profile screen opening the list of trips with their driving scores
@@ -47598,7 +47605,7 @@ ru = Оценённых поездок пока нет: езда считает�
 uk = Оцінених поїздок поки немає: їзда рахується там, де відомі швидкість і обмеження швидкості на дорозі
 
 [nogps_driving_trip_detail]
-comment = A trip of the driving list: the rated kilometers, then the episodes over the limit by 20-40, 40-60 and more than 60 km/h
+comment = A trip of the driving list: the rated kilometers, then the episodes over the limit by up to 20, 20-50 and more than 50 km/h
 tags = android-app,apple-maps
 en = %1$d km · episodes %2$d / %3$d / %4$d
 ru = %1$d км · превышений %2$d / %3$d / %4$d

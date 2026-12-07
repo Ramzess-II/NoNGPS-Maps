@@ -9,16 +9,16 @@ where the core did not rate the second.
 
 import math
 
-TOLERANCE_KMH = 20
+TOLERANCE_KMH = 0
 HYSTERESIS_KMH = 3
 START_S = 3
 END_S = 2
 MERGE_S = 5
 LOWER_LIMIT_GRACE_M = 150
-BAND2_KMH = 40
-BAND3_KMH = 60
-BAND_WEIGHTS = (1, 3, 8)
-SCORE_SCALE_S = 360
+BAND2_KMH = 20
+BAND3_KMH = 50
+BAND_WEIGHTS = (0.5, 2, 8)
+SCORE_SCALE_S = 2160
 SCORE_WINDOW_KM = 500
 SCORE_MIN_KM = 20
 # A longer pause between the lines breaks the driving.
@@ -166,12 +166,14 @@ class Meter:
         self._held = done
 
     def _emit(self, s):
-        band = band_of(s.peak_excess)
+        # From the rounded peak (half away from zero), as the core does.
+        peak = int(math.floor(s.peak_kmh + 0.5))
+        band = band_of(peak - s.limit)
         seconds = s.duration_ms / 1000
         self.weighted_s += BAND_WEIGHTS[band - 1] * seconds
         mean = s.kmh_ms / s.duration_ms if s.duration_ms else s.peak_kmh
         self.episodes.append(dict(ms=s.start_ms, dur=seconds, dist=round(s.distance_m), lim=s.limit,
-                                  peak=round(s.peak_kmh), mean=round(mean), band=band))
+                                  peak=peak, mean=round(mean), band=band))
 
     def result(self):
         counts = [sum(1 for e in self.episodes if e['band'] == b) for b in (1, 2, 3)]

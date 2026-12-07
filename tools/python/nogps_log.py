@@ -1208,7 +1208,7 @@ def print_rating(analysis):
     print('window: %.0f km rated, %s, score %d, episodes %s' % (
         w['rated_km'], 'enough' if w['enough'] else 'not enough (under %d km)' % nogps_rating.SCORE_MIN_KM, w['score'],
         '/'.join(str(b) for b in w['bands'])))
-    print('episodes: +20..40 / +40..60 / over +60')
+    print('episodes: up to +20 / +20..50 / over +50')
 
 
 def shake_band(value):

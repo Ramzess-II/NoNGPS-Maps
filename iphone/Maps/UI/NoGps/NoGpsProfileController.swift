@@ -60,7 +60,7 @@ enum NoGpsDriving {
     let enough: Bool
     let score: Int
     let ratedKm: Double
-    /// The episodes over the limit by 20-40, 40-60 and more than 60 km/h.
+    /// The episodes over the limit by up to 20, 20-50 and more than 50 km/h.
     let bandCounts: [Int]
   }
 
@@ -76,9 +76,25 @@ enum NoGpsDriving {
     guard rating.enough else { return [] }
     let bands = [L("nogps_driving_band1"), L("nogps_driving_band2"), L("nogps_driving_band3")]
     return [
-      NoGpsProfile.Row(title: L("nogps_driving_score"), value: String(rating.score)),
+      NoGpsProfile.Row(title: L("nogps_driving_score"), value: starsText(rating.score)),
       NoGpsProfile.Row(title: L("nogps_driving_distance"), value: km(rating.ratedKm)),
     ] + zip(bands, rating.bandCounts).map { NoGpsProfile.Row(title: $0, value: String($1)) }
+  }
+
+  /// The score 0..100 as stars: 0 to 5 in steps of a half, 85 is 4.5 and 43 is 2.
+  static func stars(_ score: Int) -> Double {
+    (Double(score) / 10).rounded() / 2
+  }
+
+  /// The stars as text: a full star each, a half as "½", the rest empty, always five places.
+  static func starsText(_ score: Int) -> String {
+    let halves = Int((stars(score) * 2).rounded())
+    return String((0 ..< 5).map { halves >= 2 * $0 + 2 ? "★" : halves == 2 * $0 + 1 ? "½" : "☆" })
+  }
+
+  /// What VoiceOver says for the stars.
+  static func starsLabel(_ score: Int, locale: Locale = .current) -> String {
+    String(format: L("nogps_driving_stars"), String(format: "%.1f", locale: locale, stars(score)))
   }
 
   static func note() -> String {
@@ -181,10 +197,14 @@ final class NoGpsProfileController: MWMTableViewController {
     var content = UIListContentConfiguration.valueCell()
     cell.accessoryType = .none
     cell.selectionStyle = .none
+    cell.accessibilityLabel = nil
     if indexPath.section == 0 {
       if indexPath.row < drivingRows.count {
         content.text = drivingRows[indexPath.row].title
         content.secondaryText = drivingRows[indexPath.row].value
+        // The first row is the score: VoiceOver says the stars, not the signs.
+        cell.accessibilityLabel = indexPath.row == 0
+          ? "\(drivingRows[0].title), \(NoGpsDriving.starsLabel(rating.score))" : nil
       } else {
         content.text = L("nogps_driving_trips")
         content.secondaryText = String(tripCount)
@@ -264,7 +284,8 @@ final class NoGpsDrivingTripsController: MWMTableViewController {
     content.secondaryTextProperties.color = .secondaryLabel
     cell.contentConfiguration = content
     let score = UILabel()
-    score.text = String(trip.score)
+    score.text = NoGpsDriving.starsText(trip.score)
+    score.accessibilityLabel = NoGpsDriving.starsLabel(trip.score)
     score.font = .monospacedDigitSystemFont(ofSize: 17, weight: .regular)
     score.textColor = .secondaryLabel
     score.sizeToFit()

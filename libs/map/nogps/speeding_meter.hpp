@@ -19,7 +19,7 @@ struct SpeedingEpisode
   int m_limitKmh = 0;
   int m_peakKmh = 0;
   int m_meanKmh = 0;
-  // 1 for +20...40 over the limit, 2 for +40...60, 3 above.
+  // 1 for up to +20 over the limit, 2 for +20...50, 3 above.
   int m_band = 1;
 };
 
@@ -68,7 +68,7 @@ DrivingRating RateDriving(std::vector<SpeedingTrip> const & trips);
 class SpeedingMeter
 {
 public:
-  static double constexpr kSpeedingToleranceKmh = 20;
+  static double constexpr kSpeedingToleranceKmh = 0;
   static double constexpr kSpeedingHysteresisKmh = 3;
   static int64_t constexpr kSpeedingStartS = 3;
   static int64_t constexpr kSpeedingEndS = 2;
@@ -78,11 +78,11 @@ public:
   // crossing road is caught by the snap for a moment.
   static double constexpr kLowerLimitGraceM = 150;
   // The weights of the bands, by the excess over the limit.
-  static double constexpr kBand2Kmh = 40;
-  static double constexpr kBand3Kmh = 60;
-  static std::array<double, 3> constexpr kBandWeights = {1, 3, 8};
+  static double constexpr kBand2Kmh = 20;
+  static double constexpr kBand3Kmh = 50;
+  static std::array<double, 3> constexpr kBandWeights = {0.5, 2, 8};
   // The score is 100 * exp(-W / kScoreScaleS), W is the weighted seconds of speeding per hour of rated driving.
-  static double constexpr kScoreScaleS = 360;
+  static double constexpr kScoreScaleS = 2160;
   // The score is taken over the newest trips that add up to this much rated driving.
   static double constexpr kScoreWindowKm = 500;
   // It is shown from this much.
