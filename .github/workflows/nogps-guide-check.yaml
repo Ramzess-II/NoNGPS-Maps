@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/nogps-guide-check.yaml'
       - 'data/nogps_guide.html'
+      - 'data/nogps-guide/**'
       - 'tools/python/nogps_guide_test.py'
 
 jobs:
