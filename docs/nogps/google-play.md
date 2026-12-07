@@ -85,7 +85,7 @@ cd android
 | Скриншоты телефона (2–8 шт.) | `listings/uk/graphics/phone-screenshots/` (украинский интерфейс, центр Днепра) |
 | Что нового | `release-notes/<язык>/default.txt` |
 | Категория | Приложения → **Карты и навигация** |
-| Политика конфиденциальности | ссылка на `docs/nogps/privacy-policy.md` на GitHub |
+| Политика конфиденциальности | `https://non-gps.com/privacy.html` (`site/privacy.html`) |
 
 Язык по умолчанию — украинский (`uk`), переводы — русский (`ru-RU`) и английский (`en-US`).
 
@@ -96,7 +96,7 @@ cd android
 ## 6. Анкеты Play Console
 
 ### Содержание приложения → Политика конфиденциальности
-Ссылка: `https://github.com/Ramzess-II/NoNGPS-Maps/blob/master/docs/nogps/privacy-policy.md`
+Ссылка: `https://non-gps.com/privacy.html`
 
 ### Реклама
 Нет рекламы.

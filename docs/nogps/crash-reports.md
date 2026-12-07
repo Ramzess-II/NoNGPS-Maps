@@ -1,7 +1,7 @@
 # Crash reports
 
 Crashes of both apps go to Sentry (organization `nongps`, EU region), one project per platform:
-`nongps-maps-ios` and `nongps-maps-android`. What is sent and why is in `privacy-policy.md`.
+`nongps-maps-ios` and `nongps-maps-android`. What is sent and why is in the privacy policy, `site/privacy.html` (https://non-gps.com/privacy.html).
 
 ## What is on
 

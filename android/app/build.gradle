@@ -24,7 +24,7 @@ if (googleFirebaseServicesEnabled) {
   println('Building without Google Firebase Services')
 }
 
-// Sentry crash reports, see docs/nogps/privacy-policy.md. Every flavor but fdroid links the SDK. The DSN is
+// Sentry crash reports, see site/privacy.html. Every flavor but fdroid links the SDK. The DSN is
 // SENTRY_DSN_ANDROID of ../trip-logs/config/sentry_dsn.h, which ../private.h includes: empty or missing disables the
 // reporting. The plugin uploads the native symbols when SENTRY_AUTH_TOKEN is set, see docs/nogps/crash-reports.md.
 def sentryDsn = {
