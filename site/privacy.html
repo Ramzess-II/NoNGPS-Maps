@@ -53,7 +53,8 @@
   <ul>
     <li>Застосунок <b>не збирає</b> ваших даних. У ньому немає реклами, аналітики, облікових записів і серверів
       розробників. Єдиний виняток — звіт про збій застосунку, який можна вимкнути в налаштуваннях.</li>
-    <li>Ваше місцеположення обробляється <b>лише на телефоні</b> і нікуди не надсилається.</li>
+    <li>Ваше місцеположення обробляється <b>лише на телефоні</b> і нікуди не надсилається самим застосунком. Виняток
+      — функція Android «Ділитися позицією», яку ви вмикаєте самі: вона віддає позицію позначки іншим застосункам.</li>
     <li>Дані залишають телефон лише тоді, коли ви самі це робите (завантажуєте карти, надсилаєте звіт про помилку
       чи журнали, редагуєте OpenStreetMap, ділитеся місцем), і коли застосунок аварійно завершується та надсилає звіт
       про збій.</li>
@@ -104,7 +105,9 @@
   <h2>Дозволи</h2>
   <ul>
     <li><b>Місцеположення</b> — показ на карті та навігація, у тому числі з вимкненим екраном під час навігації або
-      запису треку. Без активної навігації чи запису треку застосунок не використовує місцеположення у фоні.</li>
+      запису треку. На Android застосунок також стежить за автомобілем у фоні, поки під'єднаний блок NonGPS-OBD
+      передає дані авто, і на кілька секунд вмикає місцеположення системи, коли блок прокидається.
+      В інших випадках застосунок не використовує місцеположення у фоні.</li>
     <li><b>Bluetooth (на Android — «Пристрої поблизу»)</b> — з'єднання з блоком NonGPS-OBD або адаптером OBD-II
       ELM327.</li>
     <li><b>Мікрофон</b> — лише для голосової нотатки до прапорця, коли ви самі натискаєте кнопку голосу.</li>
@@ -160,7 +163,8 @@
   <ul>
     <li>The app <b>does not collect</b> your data. It has no ads, no analytics, no accounts and no developer servers.
       The one exception is a crash report, which you can turn off in the settings.</li>
-    <li>Your location is processed <b>on the phone only</b> and is never sent anywhere.</li>
+    <li>Your location is processed <b>on the phone only</b> and is never sent anywhere by the app. The exception is the Android "Share position" feature, which you turn on
+      yourself: it gives the mark's position to other apps on the phone.</li>
     <li>Data leaves the phone only when you do it yourself (download maps, send a bug report or logs, edit
       OpenStreetMap, share a place) and when the app crashes and sends a crash report.</li>
     <li>On the website we receive only what you enter in the pre-order form: an email address and the number of
@@ -208,7 +212,9 @@
   <h2>Permissions</h2>
   <ul>
     <li><b>Location</b> — the map and navigation, also with the screen off while navigating or recording a track.
-      Without active navigation or track recording the app does not use location in the background.</li>
+      On Android the app also follows the car in the background while a connected NonGPS-OBD box sends car data,
+      and turns system location on for a few seconds when the box wakes. Otherwise the app does not use location in
+      the background.</li>
     <li><b>Bluetooth ("Nearby devices" on Android)</b> — connection to the NonGPS-OBD box or an OBD-II ELM327
       adapter.</li>
     <li><b>Microphone</b> — only for the voice note of a flag, when you tap the voice button yourself.</li>
