@@ -327,4 +327,19 @@ UNIT_TEST(NoGps_SpeedingMeter_StoredBandAndWeightAreWorkedOutAgain)
   TEST_EQUAL(loaded[0].m_episodes[1].m_band, 1, ());
   TEST_ALMOST_EQUAL_ABS(loaded[0].m_weightedS, 2 * 10.0 + 0.5 * 4.0, 1e-9, ());
 }
+UNIT_TEST(NoGps_SpeedingMeter_BandSurvivesRestart)
+{
+  // 69.6 on a 50 limit: +19.6 is band 1 by the exact peak, +20 is band 2 by the stored rounded one.
+  Driver d;
+  d.Drive(5, 69.6, 50);
+  d.Drive(10, 40, 50);
+  d.Flush();
+  TEST_EQUAL(d.m_episodes.size(), 1, ());
+  auto const band = d.m_episodes[0].m_band;
+  auto const weighted = d.m_meter.GetTrip().m_weightedS;
+  auto const loaded = ParseSpeedingTrips(SerializeSpeedingTrip(d.m_meter.GetTrip()));
+  TEST_EQUAL(loaded.size(), 1, ());
+  TEST_EQUAL(loaded[0].m_episodes[0].m_band, band, ());
+  TEST_ALMOST_EQUAL_ABS(loaded[0].m_weightedS, weighted, 0.11, ());
+}
 }  // namespace nogps_speeding_tests

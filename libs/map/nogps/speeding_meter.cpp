@@ -319,7 +319,8 @@ void SpeedingMeter::Emit(Stretch const & stretch, std::vector<SpeedingEpisode> &
   episode.m_peakKmh = static_cast<int>(std::lround(stretch.m_peakKmh));
   episode.m_meanKmh = static_cast<int>(std::lround(
       stretch.m_durationMs > 0 ? stretch.m_kmhMs / static_cast<double>(stretch.m_durationMs) : stretch.m_peakKmh));
-  episode.m_band = GetBand(stretch.m_peakExcessKmh);
+  // From the rounded peak, as on load: a trip keeps its band across a restart.
+  episode.m_band = GetBand(episode.m_peakKmh - episode.m_limitKmh);
   m_trip.m_weightedS += kBandWeights[episode.m_band - 1] * episode.m_durationS;
   m_trip.m_episodes.push_back(episode);
   finished.push_back(episode);
