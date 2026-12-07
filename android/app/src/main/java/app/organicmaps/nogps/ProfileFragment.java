@@ -58,8 +58,16 @@ public class ProfileFragment extends BaseMwmFragment
     final View section = inflater.inflate(R.layout.nogps_profile_group, content, false);
     ((TextView) section.findViewById(R.id.group_title)).setText(R.string.nogps_driving_title);
     final ViewGroup rows = section.findViewById(R.id.group_rows);
-    for (Profile.Row row : Driving.rows(requireContext()::getString, rating))
-      addRow(inflater, rows, row.title(), row.value());
+    final List<Profile.Row> drivingRows = Driving.rows(requireContext()::getString, rating);
+    for (int i = 0; i < drivingRows.size(); ++i)
+    {
+      final Profile.Row row = drivingRows.get(i);
+      final View view = addRow(inflater, rows, row.title(), row.value());
+      // The first row is the score: a screen reader says the stars, not the signs.
+      if (i == 0)
+        view.findViewById(R.id.row_value)
+            .setContentDescription(Driving.starsLabel(requireContext()::getString, rating.score));
+    }
     if (!rating.enough)
     {
       final TextView note = section.findViewById(R.id.group_note);
