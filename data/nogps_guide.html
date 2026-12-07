@@ -167,13 +167,20 @@
     .grey { background: #8c8c8c; }
     .yellow { background: #f5c518; }
 
-    /* A screenshot cut that is not made yet: a grey frame of a phone screen and what it will show. */
+    /* A screenshot cut of the app, or a grey frame of a phone screen for a cut that is not made yet. */
     figure.shot {
       margin: 0 0 12px 0;
-      max-width: 240px;
+      max-width: 320px;
+    }
+
+    figure.shot img {
+      display: block;
+      width: 100%;
+      border-radius: 12px;
     }
 
     figure.shot .frame {
+      max-width: 240px;
       aspect-ratio: 9 / 16;
       border-radius: 12px;
       background: var(--placeholder);
@@ -246,7 +253,7 @@
           листі блока.</p>
       </div>
       <figure class="shot" data-shot="menu-buy-box">
-        <div class="frame"></div>
+        <img src="nogps-guide/menu-buy-box.webp" alt="">
         <figcaption>
           <span lang="en">The menu with the "Buy the box" row</span>
           <span lang="uk">Меню з рядком «Купити блок»</span>
@@ -329,14 +336,14 @@
         <p>Блок приймає не більше 4 телефонів. Приберіть один, перш ніж додати п'ятий.</p>
       </div>
       <figure class="shot" data-shot="pairing-sheet">
-        <div class="frame"></div>
+        <img src="nogps-guide/pairing-sheet.webp" alt="">
         <figcaption>
           <span lang="en">The box sheet while the box is searched for</span>
           <span lang="uk">Лист блока, поки блок шукається</span>
         </figcaption>
       </figure>
       <figure class="shot" data-shot="add-phone">
-        <div class="frame"></div>
+        <img src="nogps-guide/add-phone.webp" alt="">
         <figcaption>
           <span lang="en">"Add a phone" with its one-time code</span>
           <span lang="uk">«Додати телефон» з одноразовим кодом</span>
@@ -406,7 +413,7 @@
           відкривається й тоді, коли в блока немає телефонів.</p>
       </div>
       <figure class="shot" data-shot="connection-steps">
-        <div class="frame"></div>
+        <img src="nogps-guide/connection-steps.webp" alt="">
         <figcaption>
           <span lang="en">The steps of the connection on the box sheet</span>
           <span lang="uk">Кроки зв'язку на листі блока</span>
@@ -451,7 +458,7 @@
         <p>Поки блок не відкалібровано чи його зсунули, машина стоїть на мапі.</p>
       </div>
       <figure class="shot" data-shot="calibrate-strip">
-        <div class="frame"></div>
+        <img src="nogps-guide/calibrate-strip.webp" alt="">
         <figcaption>
           <span lang="en">The orange "hold still" bar with the shake trace</span>
           <span lang="uk">Оранжева смужка «не рухайтесь» зі слідом тремтіння</span>
@@ -564,7 +571,7 @@
           50 %. Торкніться мітки, щоб побачити силу удару й скільки разів він був.</p>
       </div>
       <figure class="shot" data-shot="bottom-bar-states">
-        <div class="frame"></div>
+        <img src="nogps-guide/bottom-bar-states.webp" alt="">
         <figcaption>
           <span lang="en">The bottom bar button in each colour</span>
           <span lang="uk">Кнопка нижньої панелі в кожному кольорі</span>
@@ -610,7 +617,7 @@
         </figcaption>
       </figure>
       <figure class="shot" data-shot="speed-table">
-        <div class="frame"></div>
+        <img src="nogps-guide/speed-table.webp" alt="">
         <figcaption>
           <span lang="en">The Speed calibration page</span>
           <span lang="uk">Сторінка «Калібрування швидкості»</span>
@@ -626,9 +633,9 @@
     </summary>
     <div class="body">
       <div lang="en">
-        <p>Tap the finger button on the left panel: it turns red. Then tap the road where the car is. The mark goes
+        <p>Tap the finger button on the left panel: it turns blue. Then tap the road where the car is. The mark goes
           there, and GPS is not taken until it is trusted again. A tap away from the roads says "There is no road here"
-          and the button stays red. Tap the button again to cancel.</p>
+          and the button stays blue. Tap the button again to cancel.</p>
         <p>The same from a place page: "I'm here" is its first button.</p>
         <p>Two more buttons show up on the left panel when they can help:</p>
         <ul>
@@ -639,9 +646,9 @@
         <p>Turns at crossings the app takes by itself: there is no button for them.</p>
       </div>
       <div lang="uk">
-        <p>Торкніться кнопки з пальцем на лівій панелі: вона стане червоною. Тоді торкніться дороги, де машина. Мітка
+        <p>Торкніться кнопки з пальцем на лівій панелі: вона стане синьою. Тоді торкніться дороги, де машина. Мітка
           стане туди, і GPS не береться, доки йому знову не повірять. Дотик поза дорогами каже «Тут немає дороги», а
-          кнопка лишається червоною. Торкніться кнопки ще раз, щоб скасувати.</p>
+          кнопка лишається синьою. Торкніться кнопки ще раз, щоб скасувати.</p>
         <p>Те саме з картки місця: «Я тут» — її перша кнопка.</p>
         <p>Ще дві кнопки з'являються на лівій панелі, коли можуть допомогти:</p>
         <ul>
@@ -652,10 +659,10 @@
         <p>Повороти на перехрестях застосунок бере сам: кнопки для них немає.</p>
       </div>
       <figure class="shot" data-shot="finger-button">
-        <div class="frame"></div>
+        <img src="nogps-guide/finger-button.webp" alt="">
         <figcaption>
-          <span lang="en">The red finger button, then the tap on the road</span>
-          <span lang="uk">Червона кнопка з пальцем і дотик на дорозі</span>
+          <span lang="en">The blue finger button, then the mark on the tapped road</span>
+          <span lang="uk">Синя кнопка з пальцем, потім мітка на дорозі, якої торкнулися</span>
         </figcaption>
       </figure>
     </div>
@@ -686,7 +693,7 @@
           Торкніться категорії, щоб шукати її на мапі, і торкніться кнопки ще раз, щоб зняти пошук.</p>
       </div>
       <figure class="shot" data-shot="lifted-panel">
-        <div class="frame"></div>
+        <img src="nogps-guide/lifted-panel.webp" alt="">
         <figcaption>
           <span lang="en">A panel lifted by a hold</span>
           <span lang="uk">Панель, піднята утриманням</span>
@@ -746,7 +753,7 @@
           Поки перемикач увімкнений, стан GPS усе одно видно. Дотик по плашці «Дорогу втрачено» бере GPS один раз.</p>
       </div>
       <figure class="shot" data-shot="ignore-gps-switch">
-        <div class="frame"></div>
+        <img src="nogps-guide/ignore-gps-switch.webp" alt="">
         <figcaption>
           <span lang="en">The "Ignore GPS" switch on the box sheet</span>
           <span lang="uk">Перемикач «Ігнорувати GPS» на листі блока</span>
@@ -775,7 +782,7 @@
           нього.</p>
       </div>
       <figure class="shot" data-shot="route-from-mark">
-        <div class="frame"></div>
+        <img src="nogps-guide/route-from-mark.webp" alt="">
         <figcaption>
           <span lang="en">A route built from the mark of the car</span>
           <span lang="uk">Маршрут, прокладений від мітки машини</span>
@@ -827,7 +834,7 @@
           (див. «Якщо немає зв'язку з блоком»).</p>
       </div>
       <figure class="shot" data-shot="car-page">
-        <div class="frame"></div>
+        <img src="nogps-guide/car-page.webp" alt="">
         <figcaption>
           <span lang="en">The car page with its phones</span>
           <span lang="uk">Сторінка машини з її телефонами</span>
@@ -924,7 +931,7 @@
             конфіденційності</a>.</p>
       </div>
       <figure class="shot" data-shot="flags-send">
-        <div class="frame"></div>
+        <img src="nogps-guide/flags-send.webp" alt="">
         <figcaption>
           <span lang="en">The "Send logs" list of flags</span>
           <span lang="uk">Список прапорців «Надіслати журнали»</span>

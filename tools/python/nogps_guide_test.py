@@ -68,6 +68,11 @@ class NoGpsGuideTest(unittest.TestCase):
         for src in parse().imgs:
             self.assertTrue(os.path.exists(os.path.join(DATA, src)), src)
 
+    def test_every_shot_is_shown(self):
+        shown = set(parse().imgs)
+        for name in os.listdir(os.path.join(DATA, 'nogps-guide')):
+            self.assertIn('nogps-guide/' + name, shown)
+
     def test_no_external_urls_but_https_links(self):
         for tag, attr, value in parse().urls:
             if value.startswith(('http://', 'file:', '//')):
