@@ -50,7 +50,6 @@ using namespace routing;
 @property(nonatomic) BOOL routeBuildFailed;
 
 + (MWMRouter *)router;
-+ (void)quietly:(void (^)(void))action;
 + (void)startWhenBuilt;
 + (void)addPoint:(MWMRoutePoint *)point allowOptimization:(BOOL)allowOptimization;
 
@@ -860,11 +859,16 @@ using namespace routing;
   if (mode != MWMNoGpsRouteModeEnded && points.count <= first)
     return;
 
+  // While CarPlay owns the routing, this router hears no build events: CarPlay shows the route and starts it.
+  MWMCarPlayService * carPlay = MWMCarPlayService.shared;
+  BOOL const inCarPlay = carPlay.ownsRouting;
   [self quietly:^{
     if (mode == MWMNoGpsRouteModeEnded)
     {
       if ([self pointsCount] > 0 || [self isRoutingActive])
         [self stop:YES];
+      if (inCarPlay)
+        [carPlay endPeerRoute];
       return;
     }
 
@@ -891,8 +895,10 @@ using namespace routing;
     for (NSUInteger i = first; i + 1 < points.count; ++i)
       [self addPoint:pointOf(i, MWMRoutePointTypeIntermediate, 0) allowOptimization:NO];
     [self rebuildWithBestRouter:NO];
-    state.startWhenBuilt = mode == MWMNoGpsRouteModeNavigating;
+    state.startWhenBuilt = !inCarPlay && mode == MWMNoGpsRouteModeNavigating;
     state.routeFromPeer = YES;
+    if (inCarPlay)
+      [carPlay showPeerRouteWithNavigate:mode == MWMNoGpsRouteModeNavigating];
   }];
   if (mode != MWMNoGpsRouteModeEnded)
     [Toast showWithText:[NSString stringWithFormat:L(@"nogps_route_from"), senderName]];
