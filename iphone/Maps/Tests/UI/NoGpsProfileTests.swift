@@ -89,7 +89,10 @@ final class NoGpsDrivingTests: XCTestCase {
     XCTAssertEqual(NoGpsDriving.starsText(5), "½☆☆☆☆")
     XCTAssertEqual(NoGpsDriving.starsText(43), "★★☆☆☆")
     XCTAssertEqual(NoGpsDriving.starsText(100), "★★★★★")
-    XCTAssertEqual(NoGpsDriving.starsLabel(85), String(format: L("nogps_driving_stars"), "4.5"))
+    XCTAssertEqual(NoGpsDriving.starsLabel(85, locale: Locale(identifier: "en_US")),
+                   String(format: L("nogps_driving_stars"), "4.5"))
+    XCTAssertEqual(NoGpsDriving.starsLabel(85, locale: Locale(identifier: "uk_UA")),
+                   String(format: L("nogps_driving_stars"), "4,5"))
   }
 
   func testTripDetailHasDistanceAndEpisodes() {

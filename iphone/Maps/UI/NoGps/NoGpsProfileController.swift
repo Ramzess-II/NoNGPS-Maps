@@ -93,8 +93,8 @@ enum NoGpsDriving {
   }
 
   /// What VoiceOver says for the stars.
-  static func starsLabel(_ score: Int) -> String {
-    String(format: L("nogps_driving_stars"), String(format: "%.1f", stars(score)))
+  static func starsLabel(_ score: Int, locale: Locale = .current) -> String {
+    String(format: L("nogps_driving_stars"), String(format: "%.1f", locale: locale, stars(score)))
   }
 
   static func note() -> String {
