@@ -1,8 +1,9 @@
 import OSLog
 
 final class AboutController: MWMViewController {
-  /// The NonGPS Maps policy, in Ukrainian and English, not the Organic Maps one.
+  /// The NonGPS Maps policy and terms, in Ukrainian and English, not the Organic Maps ones.
   private static let privacyPolicyUrl = "https://non-gps.com/privacy.html"
+  private static let termsOfUseUrl = "https://non-gps.com/terms.html"
 
   fileprivate struct AboutInfoTableViewCellModel {
     let title: String
@@ -170,7 +171,7 @@ private extension AboutController {
         self?.openUrl(Self.privacyPolicyUrl)
       })
       termsOfUseAndPrivacyPolicyView.addButton(title: L("terms_of_use"), didTapHandler: { [weak self] in
-        self?.openUrl(L("translated_om_site_url") + "terms/")
+        self?.openUrl(Self.termsOfUseUrl)
       })
       termsOfUseAndPrivacyPolicyView.addButton(title: L("copyright"), didTapHandler: { [weak self] in
         self?.showCopyright()
