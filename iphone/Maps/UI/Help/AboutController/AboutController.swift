@@ -1,6 +1,9 @@
 import OSLog
 
 final class AboutController: MWMViewController {
+  /// The NonGPS Maps policy, in Ukrainian and English, not the Organic Maps one.
+  private static let privacyPolicyUrl = "https://non-gps.com/privacy.html"
+
   fileprivate struct AboutInfoTableViewCellModel {
     let title: String
     let image: UIImage?
@@ -164,7 +167,7 @@ private extension AboutController {
 
     func setupTermsAndPrivacy() {
       termsOfUseAndPrivacyPolicyView.addButton(title: L("privacy_policy"), didTapHandler: { [weak self] in
-        self?.openUrl(L("translated_om_site_url") + "privacy/")
+        self?.openUrl(Self.privacyPolicyUrl)
       })
       termsOfUseAndPrivacyPolicyView.addButton(title: L("terms_of_use"), didTapHandler: { [weak self] in
         self?.openUrl(L("translated_om_site_url") + "terms/")

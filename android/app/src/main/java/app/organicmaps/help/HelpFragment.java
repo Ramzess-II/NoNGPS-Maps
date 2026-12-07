@@ -30,6 +30,9 @@ import app.organicmaps.widget.DonationView;
  */
 public class HelpFragment extends BaseMwmFragment implements View.OnClickListener
 {
+  // The NonGPS Maps policy, in Ukrainian and English, not the Organic Maps one.
+  private static final String PRIVACY_POLICY_URL = "https://non-gps.com/privacy.html";
+
   private String mDonateUrl;
 
   private TextView setupItem(@IdRes int id, boolean tint, @NonNull View frame)
@@ -99,8 +102,7 @@ public class HelpFragment extends BaseMwmFragment implements View.OnClickListene
     View privacyPolicyView = root.findViewById(R.id.privacy_policy);
     termOfUseView.setOnClickListener(
         v -> Utils.openUrl(requireActivity(), getResources().getString(R.string.translated_om_site_url) + "terms/"));
-    privacyPolicyView.setOnClickListener(
-        v -> Utils.openUrl(requireActivity(), getResources().getString(R.string.translated_om_site_url) + "privacy/"));
+    privacyPolicyView.setOnClickListener(v -> Utils.openUrl(requireActivity(), PRIVACY_POLICY_URL));
 
     ViewCompat.setOnApplyWindowInsetsListener(root, new ScrollableContentInsetsListener(root));
 
