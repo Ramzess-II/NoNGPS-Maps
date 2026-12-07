@@ -82,7 +82,7 @@ public:
   static double constexpr kBand3Kmh = 50;
   static std::array<double, 3> constexpr kBandWeights = {0.5, 2, 8};
   // The score is 100 * exp(-W / kScoreScaleS), W is the weighted seconds of speeding per hour of rated driving.
-  static double constexpr kScoreScaleS = 360;
+  static double constexpr kScoreScaleS = 2160;
   // The score is taken over the newest trips that add up to this much rated driving.
   static double constexpr kScoreWindowKm = 500;
   // It is shown from this much.

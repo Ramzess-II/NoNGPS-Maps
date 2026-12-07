@@ -18,7 +18,7 @@ LOWER_LIMIT_GRACE_M = 150
 BAND2_KMH = 20
 BAND3_KMH = 50
 BAND_WEIGHTS = (0.5, 2, 8)
-SCORE_SCALE_S = 360
+SCORE_SCALE_S = 2160
 SCORE_WINDOW_KM = 500
 SCORE_MIN_KM = 20
 # A longer pause between the lines breaks the driving.

@@ -210,7 +210,7 @@ UNIT_TEST(NoGps_SpeedingMeter_Bands)
 
 UNIT_TEST(NoGps_SpeedingMeter_ScoreAndWindow)
 {
-  // One minute of weighted speeding in an hour of rated driving: 85. Five minutes: 43. Ten: 19.
+  // One minute of weighted speeding in an hour of rated driving: 97. Five minutes: 87. Ten: 76.
   auto const score = [](double minutes)
   {
     SpeedingTrip trip;
@@ -220,9 +220,9 @@ UNIT_TEST(NoGps_SpeedingMeter_ScoreAndWindow)
     return trip.GetScore();
   };
   TEST_EQUAL(score(0), 100, ());
-  TEST_EQUAL(score(1), 85, ());
-  TEST_EQUAL(score(5), 43, ());
-  TEST_EQUAL(score(10), 19, ());
+  TEST_EQUAL(score(1), 97, ());
+  TEST_EQUAL(score(5), 87, ());
+  TEST_EQUAL(score(10), 76, ());
 
   // The newest trips that add up to 500 km count: the old bad one is outside of them.
   std::vector<SpeedingTrip> trips;

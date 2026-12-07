@@ -126,7 +126,7 @@ class MeterTest(unittest.TestCase):
         self.assertAlmostEqual(result['weighted_s'], 0.5 * durs[0] + 2 * durs[1] + 8 * durs[2])
 
     def test_score(self):
-        self.assertEqual([nogps_rating.score_of(m * 60, 3600) for m in (0, 1, 5, 10)], [100, 85, 43, 19])
+        self.assertEqual([nogps_rating.score_of(m * 60, 3600) for m in (0, 1, 5, 10)], [100, 97, 87, 76])
 
     def test_window_takes_the_newest_500_km(self):
         def trip(km, weighted):
