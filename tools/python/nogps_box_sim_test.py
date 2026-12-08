@@ -420,7 +420,7 @@ class Commands(unittest.TestCase):
         self.assertEqual(made.bonds, {})
         self.assertEqual(made.auth_keys, {})
         self.assertEqual(sorted(radio.disconnected), sorted([PHONE, OTHER]))
-        self.assertEqual(made.state.adv, {'pairing_open': True, 'full': False, 'has_phones': False})
+        self.assertEqual(made.state.adv, {'pairing_open': True, 'full': False, 'has_phones': False, 'assembly': False})
 
     def test_factory_reset_is_for_the_phone_the_box_listens_to(self):
         made, radio, clock = box()
@@ -692,6 +692,84 @@ class Commands(unittest.TestCase):
         made.on_event('write', PHONE, command(11, 'CAL_BIAS') + command(12, 'CAL_UP'))
         made.tick()
         self.assertEqual([fields(raw)[1] for raw in radio.lines('NGA')], ['11', '12'])
+
+
+class Assembly(unittest.TestCase):
+    """The assembly mode of the bench (BLE-13 bit 3): nothing is bonded or kept, and ASSEMBLY_DONE ends it."""
+
+    def answers(self, made, radio):
+        made.tick()
+        return [fields(raw)[2:] for raw in radio.lines('NGA')]
+
+    def test_the_advertisement_has_bit_3_in_the_mode_only(self):
+        made, _, _ = box()
+        self.assertEqual(made.state.manufacturer()[3] & 8, 0)
+        made.panel_set({'adv': {'assembly': True}})
+        self.assertEqual(made.state.manufacturer()[3] & 8, 8)
+        # The box id and the other flags stay where they were.
+        self.assertEqual(made.state.manufacturer()[4:], b'S1  ')
+        self.assertEqual(made.state.manufacturer()[3] & 1, 1)
+
+    def test_a_phone_is_not_bonded_and_talks_unpaired(self):
+        made, radio, _ = box()
+        made.panel_set({'adv': {'assembly': True}})
+        connect(made)
+        self.assertEqual(made.bonds, {})
+        made.tick()
+        self.assertEqual(len(radio.lines('NGI')), 1)
+        self.assertTrue(radio.lines('NGD'))
+        made.on_event('write', PHONE, command(2, 'BT_LIST'))
+        self.assertEqual(self.answers(made, radio), [['OK', '', '0']])
+        self.assertFalse(made.state.adv['has_phones'])
+
+    def test_keys_are_kept_in_memory_only(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, 'keys.json')
+            made, radio, _ = box(keys_path=path)
+            made.panel_set({'adv': {'assembly': True}})
+            connect(made)
+            key = '000102030405060708090a0b0c0d0e0f'
+            made.on_event('write', PHONE, command(2, 'AUTH_SET,' + key))
+            made.on_event('write', PHONE, command(3, 'AUTH,0011223344556677'))
+            self.assertEqual(self.answers(made, radio), [['OK'], ['OK', sim.auth_proof(bytes.fromhex(key), bytes.fromhex('0011223344556677'))]])
+            self.assertEqual(made.auth_keys, {})
+            self.assertFalse(os.path.exists(path))
+            # The mode off forgets the key as a reboot does.
+            made.panel_set({'adv': {'assembly': False}})
+            self.assertEqual(made.ram_keys, {})
+
+    def test_assembly_done_is_unknown_outside_the_mode(self):
+        made, radio, _ = box()
+        connect(made)
+        made.on_event('write', PHONE, command(2, 'ASSEMBLY_DONE'))
+        self.assertEqual(self.answers(made, radio), [['ERR', 'UNKNOWN']])
+
+    def test_assembly_done_makes_a_new_box_of_a_customer(self):
+        made, radio, clock = box()
+        made.panel_set({'adv': {'assembly': True, 'pairing_open': False}})
+        connect(made)
+        made.on_event('write', PHONE, command(2, 'ASSEMBLY_DONE'))
+        self.assertEqual(self.answers(made, radio), [['OK']])
+        # The answer goes first: the box is erased half a second later, as after FACTORY_RESET.
+        self.assertTrue(made.state.adv['assembly'])
+        self.assertEqual(radio.disconnected, [])
+        clock.pass_s(sim.FORGET_DROP_S + 0.1)
+        made.tick()
+        self.assertEqual(radio.disconnected, [PHONE])
+        self.assertEqual(made.state.adv,
+                         {'pairing_open': True, 'full': False, 'has_phones': False, 'assembly': False})
+        self.assertEqual(made.state.manufacturer()[3] & 8, 0)
+        # The next phone pairs as with any new box.
+        made.on_event('connect', OTHER, 'Customer')
+        made.on_event('subscribe', OTHER, 182)
+        made.on_event('write', OTHER, command(1, 'HELLO,Customer,1'))
+        self.assertEqual(len(made.bonds), 1)
+
+    def test_a_full_reset_of_the_box_leaves_the_mode(self):
+        made, _, _ = box()
+        made.panel_set({'adv': {'assembly': True}})
+        made.panel_action('factory_reset', '')
+        self.assertFalse(made.state.adv['assembly'])
 
 
 class Session(unittest.TestCase):
