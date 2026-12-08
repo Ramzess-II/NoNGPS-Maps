@@ -1123,6 +1123,20 @@
     <string name="nogps_box_reset_failed">The box did not reset. Do it on the phone that connected to the box first.</string>
     <!-- Message on Android: the sensor box is erased, the car is forgotten on this phone and its old pairing is removed -->
     <string name="nogps_box_reset_done">The box is reset, the car is forgotten</string>
+    <!-- Banner of the Box sheet in the assembly mode (the box of the bench, `?nogps-assembly`): %1$@ is the id of the box -->
+    <string name="nogps_assembly_banner">Assembly mode: box %1$s, nothing is saved</string>
+    <!-- Banner of the Box sheet in the assembly mode while no box of the bench is connected yet -->
+    <string name="nogps_assembly_searching">Assembly mode: looking for a box, nothing is saved</string>
+    <!-- Red row of the Box page in the assembly mode: the box of the bench is finished and becomes a box of a customer -->
+    <string name="nogps_assembly_finish">Finish assembly</string>
+    <!-- Title of the question before the assembly of the sensor box is finished -->
+    <string name="nogps_assembly_finish_title">Finish the assembly of this box?</string>
+    <!-- Question before the assembly of the sensor box is finished: the box erases everything and restarts as a new box of a customer -->
+    <string name="nogps_assembly_finish_text">The box erases everything it keeps and restarts as a new box. The customer pairs it with the code 123456. Do it only when the box has passed its tests.</string>
+    <!-- Message: the sensor box of the bench is finished and restarts as new, the next box is looked for -->
+    <string name="nogps_assembly_done">The assembly is finished. Looking for the next box</string>
+    <!-- Message: the sensor box of the bench has not finished its assembly -->
+    <string name="nogps_assembly_failed">The box did not finish the assembly</string>
     <!-- Message on Android: the sensor box is erased and the car is forgotten. The old pairing of the phone only blocks the next connection, and the app could not remove it. %1$@ is the id of the box -->
     <string name="nogps_box_reset_unpair">The box is reset, the car is forgotten. Remove the box ending in %1$s in the Bluetooth settings</string>
     <!-- Message on Android after the user has chosen to pair the sensor box again, when the app could not remove the old pairing of the phone: the car is forgotten. %1$@ is the id of the box -->

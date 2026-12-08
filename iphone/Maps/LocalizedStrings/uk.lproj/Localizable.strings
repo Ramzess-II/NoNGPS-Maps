@@ -1513,6 +1513,27 @@
 /* Message: the sensor box has not reset itself */
 "nogps_box_reset_failed" = "Блок не скинувся. Зробіть це на телефоні, який підключився до блока першим.";
 
+/* Banner of the Box sheet in the assembly mode (the box of the bench, `?nogps-assembly`): %1$@ is the id of the box */
+"nogps_assembly_banner" = "Режим складання: блок %1$@, нічого не зберігається";
+
+/* Banner of the Box sheet in the assembly mode while no box of the bench is connected yet */
+"nogps_assembly_searching" = "Режим складання: шукаємо блок, нічого не зберігається";
+
+/* Red row of the Box page in the assembly mode: the box of the bench is finished and becomes a box of a customer */
+"nogps_assembly_finish" = "Завершити складання";
+
+/* Title of the question before the assembly of the sensor box is finished */
+"nogps_assembly_finish_title" = "Завершити складання цього блока?";
+
+/* Question before the assembly of the sensor box is finished: the box erases everything and restarts as a new box of a customer */
+"nogps_assembly_finish_text" = "Блок стирає все, що зберігає, і перезапускається як новий. Покупець спарює його з кодом 123456. Робіть це, лише коли блок пройшов перевірки.";
+
+/* Message: the sensor box of the bench is finished and restarts as new, the next box is looked for */
+"nogps_assembly_done" = "Складання завершено. Шукаємо наступний блок";
+
+/* Message: the sensor box of the bench has not finished its assembly */
+"nogps_assembly_failed" = "Блок не завершив складання";
+
 /* Message on iOS: the sensor box is erased and the car is forgotten. The old pairing of the phone makes iOS refuse the new one ("peer removed pairing information"), and iOS apps cannot remove it. %1$@ is the id of the box */
 "nogps_box_reset_forget" = "Блок скинуто, авто забуто. Видаліть блок, ім’я якого закінчується на %1$@, у Налаштування > Bluetooth: натисніть кнопку інформації й «Забути цей пристрій». Інакше iOS відхилить нове спарювання";
 
