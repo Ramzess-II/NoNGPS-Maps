@@ -92,6 +92,9 @@ public:
     virtual void OnBoxCarValues(std::map<std::string, std::string> const & /* values */) {}
     /// See MotionSource::Listener::OnBoxFactoryReset().
     virtual void OnBoxFactoryReset(std::string const & /* error */) {}
+    /// See MotionSource::Listener::OnBoxAssemblyDone() and IsAssemblyMode().
+    virtual void OnBoxAssemblyDone(std::string const & /* error */) {}
+    virtual bool IsAssemblyMode() const { return false; }
     /// See MotionSource::Listener::OnThisPhoneRemoved().
     virtual void OnThisPhoneRemoved() {}
     /// See MotionSource::Listener::OnBoxRefused().
@@ -584,6 +587,8 @@ private:
   void OnBoxCarValues(std::map<std::string, std::string> const & values) override;
   void OnBoxCarWritten(std::string const & key, std::string const & value, std::string const & error) override;
   void OnBoxFactoryReset(std::string const & error) override { m_listener.OnBoxFactoryReset(error); }
+  void OnBoxAssemblyDone(std::string const & error) override { m_listener.OnBoxAssemblyDone(error); }
+  bool IsAssemblyMode() const override { return m_listener.IsAssemblyMode(); }
   void OnThisPhoneRemoved() override { m_listener.OnThisPhoneRemoved(); }
   void OnBoxRefused() override { m_listener.OnBoxRefused(); }
   void OnBoxDroveWithoutPhone(double distanceM) override { m_listener.OnBoxDroveWithoutPhone(distanceM); }

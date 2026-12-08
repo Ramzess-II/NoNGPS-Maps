@@ -128,6 +128,14 @@ public:
     /// The box has removed this phone on its request: it doesn't connect to the box any more.
     virtual void OnThisPhoneRemoved() {}
 
+    /// The box has answered ASSEMBLY_DONE: |error| is empty if it has erased everything and restarts as a new box, else
+    /// the error it gave.
+    virtual void OnBoxAssemblyDone(std::string const & /* error */) {}
+
+    /// The assembly mode is on: a box is taken without a pairing or a proof and nothing of it is kept, see
+    /// Engine::SetAssemblyMode().
+    virtual bool IsAssemblyMode() const { return false; }
+
     /// The box has failed to prove itself and is refused until the link is made again, see Esp32Source::IsBoxRefused.
     /// Called once, and not again until a box has proved itself.
     virtual void OnBoxRefused() {}

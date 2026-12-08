@@ -45,6 +45,8 @@ std::string DebugPrint(Event event)
   case Event::GpsMarkFailed: return "GpsMarkFailed";
   case Event::MarkByRoughGps: return "MarkByRoughGps";
   case Event::RestoreCarRough: return "RestoreCarRough";
+  case Event::AssemblyDone: return "AssemblyDone";
+  case Event::AssemblyDoneFailed: return "AssemblyDoneFailed";
   }
   UNREACHABLE();
 }

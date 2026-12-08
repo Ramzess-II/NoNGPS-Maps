@@ -99,7 +99,11 @@ public:
   void Elm327Connect(std::string const & address) override { m_elm327Connects.push_back(address); }
   void Elm327Write(std::string const & data) override { m_elm327Writes.push_back(data); }
   void Elm327Close() override { ++m_elm327Closes; }
-  void Esp32BleOpen() override { m_esp32BleOpen = true; }
+  void Esp32BleOpen() override
+  {
+    m_esp32BleOpen = true;
+    ++m_esp32BleOpens;
+  }
   void Esp32BleSend(std::string const & line) override { m_esp32BleSent.push_back(line); }
   void Esp32BleSendFirmware(std::string const & piece) override { m_firmwarePieces.push_back(piece); }
   void Esp32BleClose() override { m_esp32BleOpen = false; }
@@ -124,6 +128,7 @@ public:
   std::vector<std::string> m_elm327Writes;
   int m_elm327Closes = 0;
   bool m_esp32BleOpen = false;
+  int m_esp32BleOpens = 0;
   // Most tests drive a box that sends its lines without a proof: the ones of the proof turn it on.
   bool m_boxMustProveItself = false;
   std::vector<std::string> m_esp32BleSent;

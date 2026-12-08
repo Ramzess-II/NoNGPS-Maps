@@ -221,6 +221,13 @@ public:
   /// Erases everything of the box on the box, FACTORY_RESET: the phones, the keys, the calibration, the values of the
   /// car and the settings. Only from the phone that changes the box. The listener gets the reply.
   void FactoryReset();
+  /// Tells the box at the bench that its assembly is over, ASSEMBLY_DONE: it erases everything, restarts as a new box
+  /// of a customer and opens its power-on window with the code 123456. Only in the assembly mode, see
+  /// MotionSource::Listener::IsAssemblyMode(). The listener gets the reply.
+  void FinishAssembly();
+  /// \returns true if the box is connected in the assembly mode: it has no pairing and no proof, and the phone keeps
+  /// nothing of it.
+  bool IsAssemblyMode() const { return m_listener.IsAssemblyMode(); }
   /// Makes a new code and lets the box take a new phone with it for esp32::kPairingWindowMs. The code is not kept.
   void StartAddPhone();
   void EndAddPhone() { m_addPhone.reset(); }
@@ -415,6 +422,9 @@ private:
   // FACTORY_RESET waiting for its reply, 0 if none.
   int m_factoryResetId = 0;
   int64_t m_factoryResetSentMs = 0;
+  // ASSEMBLY_DONE waiting for its reply, 0 if none.
+  int m_assemblyDoneId = 0;
+  int64_t m_assemblyDoneSentMs = 0;
   // The last list says another phone changes the box. Not set without the list or a link.
   bool m_readOnly = false;
   struct AddPhoneRequest
