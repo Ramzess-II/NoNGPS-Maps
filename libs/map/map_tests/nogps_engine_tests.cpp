@@ -8643,4 +8643,97 @@ UNIT_TEST(NoGps_Engine_RestoredCarWaitsForTheWholeJournal)
   car.Event(3, 1'450'000, "WIFI_OFF");
   TEST_EQUAL(car.Accuracy(), Engine::kDroveWithoutPhoneAccuracyM, ());
 }
+// The box of a bench is connected by a new link, as the platform does after the mode has changed.
+UNIT_TEST(NoGps_Engine_AssemblyModeKeepsNothingOfTheBox)
+{
+  Env env(true /* inertial */);
+  env.m_delegate.m_boxMustProveItself = true;
+  CarStorage cars(env.m_storage);
+  TEST(!env.m_engine.GetStatus().m_assemblyMode, ());
+
+  // Turning the mode on drops the link: the platform opens it again by the rule of the mode.
+  int const opens = env.m_delegate.m_esp32BleOpens;
+  env.m_engine.SetAssemblyMode(true);
+  TEST_EQUAL(env.m_delegate.m_esp32BleOpens, opens + 1, ());
+  env.m_engine.SetAssemblyMode(true);
+  TEST_EQUAL(env.m_delegate.m_esp32BleOpens, opens + 1, ());
+  TEST(env.m_engine.GetStatus().m_assemblyMode, ());
+  env.ConnectBox();
+  auto const sentBefore = env.m_delegate.m_esp32BleSent.size();
+  HearBox(env, "C47D");
+  auto status = env.m_engine.GetStatus();
+  TEST_EQUAL(status.m_assemblyBoxId, "C47D", ());
+  // No proof, no key, no car.
+  for (size_t i = sentBefore; i < env.m_delegate.m_esp32BleSent.size(); ++i)
+    TEST(env.m_delegate.m_esp32BleSent[i].find(",AUTH") == std::string::npos, (env.m_delegate.m_esp32BleSent[i]));
+  TEST(cars.GetCars().empty(), ());
+  TEST_EQUAL(status.m_carId, "", ());
+  TEST(cars.GetCarValue("C47D", CarStorage::kCarAuthKey).value_or("").empty(), ());
+  // The box tells its data and its firmware.
+  TEST_EQUAL(status.m_boxFirmware, "0.6.0", ());
+
+  // The mode off drops the link again, and the box is a car after the proof.
+  env.m_engine.SetAssemblyMode(false);
+  TEST_EQUAL(env.m_delegate.m_esp32BleOpens, opens + 2, ());
+  TEST(!env.m_engine.GetStatus().m_assemblyMode, ());
+  TEST_EQUAL(env.m_engine.GetStatus().m_assemblyBoxId, "", ());
+  env.ConnectBox();
+  env.m_engine.OnEsp32BleBytes(BoxLine(
+      "NGI,1,0.6.0,2026-10-10T11:00,esp32s3,s3zero,C47D,4096,2031616,ota_0,VALID,BLE OTA CAR PHONES AUTH,5,R1"));
+  TEST(std::any_of(env.m_delegate.m_esp32BleSent.begin() + sentBefore, env.m_delegate.m_esp32BleSent.end(),
+                   [](auto const & line) { return line.find(",AUTH_SET,") != std::string::npos; }),
+       ());
+}
+
+UNIT_TEST(NoGps_Engine_AssemblyModeDoesNotSaveSearchedBox)
+{
+  Env env(false /* inertial */);
+  env.m_engine.SetAssemblyMode(true);
+  env.m_engine.SetInertialNavigationEnabled(true);
+  env.ConnectBox();
+  HearBox(env, "C47D");
+  TEST(!env.m_storage.Get<bool>(Storage::kInertialEnabled, false), ());
+}
+
+UNIT_TEST(NoGps_Engine_FinishAssemblyTellsThePlatform)
+{
+  Env env(true /* inertial */);
+  auto const doneId = [&env]
+  {
+    auto const & sent = env.m_delegate.m_esp32BleSent;
+    for (auto it = sent.rbegin(); it != sent.rend(); ++it)
+      if (it->find(",ASSEMBLY_DONE*") != std::string::npos)
+        return (*esp32::Parse(*it))[1];
+    return std::string();
+  };
+  // Not at the bench: nothing is sent.
+  HearBox(env, "42FD");
+  env.m_engine.FinishAssembly();
+  TEST(doneId().empty(), ());
+
+  env.m_engine.SetAssemblyMode(true);
+  env.ConnectBox();
+  HearBox(env, "C47D");
+  env.m_engine.FinishAssembly();
+  auto const id = doneId();
+  TEST(!id.empty(), ());
+  env.m_engine.OnEsp32BleBytes(BoxLine("NGA," + id + ",OK"));
+  TEST(!env.m_delegate.HasEvent(Event::AssemblyDone), ());
+  env.m_clock.Advance(1);
+  TEST(env.m_delegate.HasEvent(Event::AssemblyDone), ());
+  TEST(!env.m_delegate.HasEvent(Event::AssemblyDoneFailed), ());
+  // The box is not a car of the phone: nothing to forget.
+  TEST(!env.m_delegate.HasEvent(Event::BoxReset), ());
+  CarStorage cars(env.m_storage);
+  TEST_EQUAL(CarIds(cars.GetCars()), std::vector<std::string>{"42FD"}, ());
+
+  // The box refuses, e.g. it has been paired meanwhile.
+  env.ConnectBox();
+  HearBox(env, "C47D");
+  env.m_engine.FinishAssembly();
+  env.m_engine.OnEsp32BleBytes(BoxLine("NGA," + doneId() + ",ERR,UNKNOWN"));
+  env.m_clock.Advance(1);
+  TEST(env.m_delegate.HasEvent(Event::AssemblyDoneFailed), ());
+  TEST_EQUAL(env.m_engine.GetStatus().m_assemblyError, "UNKNOWN", ());
+}
 }  // namespace nogps_engine_tests

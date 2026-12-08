@@ -30,6 +30,11 @@ final class Esp32BleTransport: NSObject {
     static let pairingOpenFlag: UInt8 = 1
     static let fullFlag: UInt8 = 1 << 1
     static let hasPhonesFlag: UInt8 = 1 << 2
+    /// The box has never been paired and keeps no bond: it takes an unencrypted link (the assembly mode, see
+    /// docs/nogps/esp32-firmware-spec.md, BLE-13).
+    static let assemblyFlag: UInt8 = 1 << 3
+    // The nearest of the assembly boxes is taken: the others are heard in this time first.
+    static let assemblyPick: TimeInterval = 1
     static let knownBoxesKey = "NoGpsKnownBoxes"
     // The boxes of the cars the user has forgotten: still paired, they are not connected until the user adds the car.
     static let forgottenBoxesKey = "NoGpsForgottenBoxes"
@@ -122,6 +127,13 @@ final class Esp32BleTransport: NSObject {
   private lazy var forgottenBoxes = Set(UserDefaults.standard.stringArray(forKey: Constants.forgottenBoxesKey) ?? [])
   /// The user adds a car: only a box that is not of a known car is connected.
   private var newBoxOnly = false
+  /// The assembly mode of the core is on: only a box of the bench is connected, with no pairing, and nothing of it is
+  /// kept here.
+  private var isAssembly = false
+  /// The assembly box with the strongest signal heard since the search started, it is connected after
+  /// Constants.assemblyPick.
+  private var assemblyBest: (peripheral: CBPeripheral, id: String?, rssi: Int)?
+  private var assemblyPickItem: DispatchWorkItem?
   /// The cars and the current one, as the search starts.
   private var carIds = Set<String>()
   private var currentCar = ""
@@ -137,7 +149,7 @@ final class Esp32BleTransport: NSObject {
   /// HELLO: the box answers as soon as the connection is encrypted.
   @objc
   var isPairing: Bool {
-    guard let peripheral, peripheral.state == .connected, !isHeard, closedTry == nil else { return false }
+    guard let peripheral, peripheral.state == .connected, !isHeard, closedTry == nil, !isAssembly else { return false }
     return !knownBoxes.contains(peripheral.identifier.uuidString)
   }
 
@@ -145,6 +157,7 @@ final class Esp32BleTransport: NSObject {
   func open() {
     close()
     isOpen = true
+    isAssembly = NoGps.isAssemblyMode()
     retryDelay = Constants.retryDelay
     silentConnections = 0
     isBondLost = false
@@ -247,6 +260,7 @@ final class Esp32BleTransport: NSObject {
     foregroundObserver = nil
     seenTimes.removeAll()
     timer?.cancel()
+    cancelAssemblyPick()
     cancelPairingClosedCheck()
     endBackgroundWait()
     if central?.state == .poweredOn {
@@ -277,6 +291,7 @@ final class Esp32BleTransport: NSObject {
   /// Searches the box, or waits until it can be searched.
   private func start() {
     timer?.cancel()
+    cancelAssemblyPick()
     endBackgroundWait()
     guard isOpen, peripheral == nil, let central else { return }
     switch central.state {
@@ -310,7 +325,8 @@ final class Esp32BleTransport: NSObject {
   /// The system keeps the link to a paired box after the application has gone, and doesn't report the box while it
   /// is linked. Holding one of its two links, the box may not advertise at all.
   private func connectLinked() {
-    guard isOpen, peripheral == nil, let central else { return }
+    // A box of the bench is not paired: nothing is linked by the system.
+    guard isOpen, !isAssembly, peripheral == nil, let central else { return }
     let linked = central.retrieveConnectedPeripherals(withServices: [Constants.service]).first { peripheral in
       let id = Self.boxId(peripheral, [:])
       return knownBoxes.contains(peripheral.identifier.uuidString)
@@ -398,7 +414,8 @@ final class Esp32BleTransport: NSObject {
   /// The box sends data: a new one ends the search for it, a forgotten one is added again.
   private func onBoxHeard() {
     newBoxOnly = false
-    guard let boxId, forgottenBoxes.remove(boxId) != nil else { return }
+    // The box of the bench is no car: nothing of it is kept.
+    guard !isAssembly, let boxId, forgottenBoxes.remove(boxId) != nil else { return }
     UserDefaults.standard.set(Array(forgottenBoxes), forKey: Constants.forgottenBoxesKey)
   }
 
@@ -418,6 +435,53 @@ final class Esp32BleTransport: NSObject {
     }
     central?.connect(peripheral)
     scheduleWatchdog(after: Constants.connectWatchdog)
+  }
+
+  /// A box of the bench is told by its flag. The nearest one is taken, so the boxes are heard for a moment first. No
+  /// car, no pairing and no forgotten box matter here.
+  private func onAssemblyBoxFound(_ peripheral: CBPeripheral, id: String?, advertisementData: [String: Any],
+                                  rssi: Int) {
+    guard Self.isAssemblyBox(manufacturerData: advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data),
+          Self.isNearer(rssi, than: assemblyBest?.rssi) else { return }
+    if assemblyBest == nil {
+      let item = DispatchWorkItem { [weak self] in self?.connectAssemblyBest() }
+      assemblyPickItem = item
+      DispatchQueue.main.asyncAfter(deadline: .now() + Constants.assemblyPick, execute: item)
+    }
+    assemblyBest = (peripheral, id, rssi)
+  }
+
+  private func connectAssemblyBest() {
+    let best = assemblyBest
+    cancelAssemblyPick()
+    guard isOpen, peripheral == nil, let best else { return }
+    LOG(.info, "Found \(best.peripheral.identifier) \(best.id ?? "-") rssi \(best.rssi) assembly")
+    connect(best.peripheral, id: best.id, known: false, acceptsNewPhone: false)
+  }
+
+  private func cancelAssemblyPick() {
+    assemblyPickItem?.cancel()
+    assemblyPickItem = nil
+    assemblyBest = nil
+  }
+
+  /// Whether the box tells in its advertisement that it is of the bench: bit 3 of the flags. A debug build also takes
+  /// a box that advertises no data at all as one: the box simulator can't advertise them on macOS.
+  static func isAssemblyBox(manufacturerData data: Data?) -> Bool {
+    guard let data else {
+#if DEBUG
+      return true
+#else
+      return false
+#endif
+    }
+    let bytes = [UInt8](data)
+    return bytes.count >= 4 && Array(bytes[0 ..< 2]) == Constants.manufacturerId
+      && bytes[3] & Constants.assemblyFlag != 0
+  }
+
+  static func isNearer(_ rssi: Int, than best: Int?) -> Bool {
+    best.map { rssi > $0 } ?? true
   }
 
   private func scheduleWatchdog(after delay: TimeInterval) {
@@ -505,7 +569,7 @@ final class Esp32BleTransport: NSObject {
     let end = Self.afterConnection(
       heard: isHeard, known: isKnown, closedTry: closedTry != nil, worked: isReady,
       linkedFor: linkedTime.map { now - $0 }, silentConnections: silentConnections,
-      sinceLastSilent: now - lastSilentTime, bondLost: isBondLost, retryDelay: retryDelay
+      sinceLastSilent: now - lastSilentTime, bondLost: isBondLost, retryDelay: retryDelay, assembly: isAssembly
     )
     let tried = closedTry
     closeConnection()
@@ -570,12 +634,13 @@ final class Esp32BleTransport: NSObject {
   /// goes on once a minute after the hint.
   static func afterConnection(heard: Bool, known: Bool, closedTry: Bool, worked: Bool, linkedFor: TimeInterval?,
                               silentConnections: Int, sinceLastSilent: TimeInterval, bondLost: Bool,
-                              retryDelay: TimeInterval) -> ConnectionEnd {
+                              retryDelay: TimeInterval, assembly: Bool = false) -> ConnectionEnd {
     var end = ConnectionEnd(silentConnections: silentConnections, bondLost: bondLost,
                             retryDelay: worked ? Constants.retryDelay
                               : min(Constants.maxRetryDelay, retryDelay * 2))
-    // A box with a closed window that was tried is not paired, or the user can't tell: it is no silent connection.
-    guard !heard, !closedTry, let linkedFor, linkedFor >= Constants.minSilentLink else { return end }
+    // A box with a closed window that was tried is not paired, or the user can't tell: it is no silent connection. Nor
+    // is one of the bench: it has no bond to lose and no code to enter.
+    guard !heard, !closedTry, !assembly, let linkedFor, linkedFor >= Constants.minSilentLink else { return end }
     guard known else {
       end.pairingFailed = true
       return end
@@ -630,7 +695,8 @@ final class Esp32BleTransport: NSObject {
   }
 
   private func remember(_ peripheral: CBPeripheral) {
-    guard knownBoxes.insert(peripheral.identifier.uuidString).inserted else { return }
+    // Not paired: the system keeps no bond of the box, and the next link is made by the flag again.
+    guard !isAssembly, knownBoxes.insert(peripheral.identifier.uuidString).inserted else { return }
     UserDefaults.standard.set(Array(knownBoxes), forKey: Constants.knownBoxesKey)
   }
 
@@ -677,6 +743,10 @@ extension Esp32BleTransport: CBCentralManagerDelegate {
       seenTimes[id] = ProcessInfo.processInfo.systemUptime
     }
     guard self.peripheral == nil else { return }
+    if isAssembly {
+      onAssemblyBoxFound(peripheral, id: id, advertisementData: advertisementData, rssi: RSSI.intValue)
+      return
+    }
     let known = knownBoxes.contains(peripheral.identifier.uuidString)
     if isCarLimitReached, id.map({ !carIds.contains($0) }) ?? !known {
       onBoxSkipped(.carLimit)
@@ -718,7 +788,7 @@ extension Esp32BleTransport: CBCentralManagerDelegate {
     LOG(.info, "Connected")
     linkedTime = ProcessInfo.processInfo.systemUptime
     // The system asks for the code of a new box now, or of a known one the phone has forgotten.
-    if (!isKnown && closedTry == nil) || acceptsNewPhone {
+    if !isAssembly, (!isKnown && closedTry == nil) || acceptsNewPhone {
       scheduleWatchdog(after: Constants.pairingWatchdog)
     }
     // Nothing else is asked for: the box asks for the connection it needs by itself.

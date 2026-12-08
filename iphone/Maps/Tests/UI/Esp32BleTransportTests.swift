@@ -10,6 +10,40 @@ final class Esp32BleTransportTests: XCTestCase {
                                       bondLost: lost, retryDelay: delay)
   }
 
+  /// The user asked for the assembly mode: a connection of the bench ends without data and no pairing is blamed.
+  func testAssemblyConnectionWithoutDataIsNeitherPairingFailureNorSilent() {
+    let normal = Esp32BleTransport.afterConnection(
+      heard: false, known: false, closedTry: false, worked: true, linkedFor: 4, silentConnections: 0,
+      sinceLastSilent: 10, bondLost: false, retryDelay: 2
+    )
+    XCTAssertTrue(normal.pairingFailed)
+    let assembly = Esp32BleTransport.afterConnection(
+      heard: false, known: false, closedTry: false, worked: true, linkedFor: 4, silentConnections: 0,
+      sinceLastSilent: 10, bondLost: false, retryDelay: 2, assembly: true
+    )
+    XCTAssertFalse(assembly.pairingFailed)
+    XCTAssertFalse(assembly.isSilent)
+    XCTAssertEqual(assembly.retryDelay, 2)
+  }
+
+  /// Bit 3 of the flags of BLE-13: the company, the version, the flags and the id.
+  func testAssemblyBoxIsToldByBit3OfItsFlags() {
+    let flags = { (flags: UInt8) in Esp32BleTransport.isAssemblyBox(manufacturerData: Data([0xFF, 0xFF, 2, flags] + Array("C47D".utf8))) }
+    XCTAssertTrue(flags(1 << 3))
+    XCTAssertTrue(flags(1 | 1 << 3))
+    XCTAssertFalse(flags(1 | 1 << 2))
+    XCTAssertFalse(Esp32BleTransport.isAssemblyBox(manufacturerData: Data([0xFF, 0xFF, 2])))
+    XCTAssertFalse(Esp32BleTransport.isAssemblyBox(manufacturerData: Data([0x4C, 0x00, 2, 1 << 3])))
+  }
+
+  /// The nearest of the boxes of the bench is taken: the strongest signal.
+  func testNearestAssemblyBoxHasTheStrongestSignal() {
+    XCTAssertTrue(Esp32BleTransport.isNearer(-60, than: nil))
+    XCTAssertTrue(Esp32BleTransport.isNearer(-60, than: -70))
+    XCTAssertFalse(Esp32BleTransport.isNearer(-70, than: -60))
+    XCTAssertFalse(Esp32BleTransport.isNearer(-60, than: -60))
+  }
+
   func testBoxIdIsTakenFromTheName() {
     XCTAssertEqual(Esp32BleTransport.boxId(name: "NonGPS-C47D"), "C47D")
     XCTAssertNil(Esp32BleTransport.boxId(name: "NoGPS-C47D"))

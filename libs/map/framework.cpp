@@ -3951,6 +3951,16 @@ bool Framework::ParseSearchQueryCommand(search::SearchParams const & params)
   // Fails a CHECK on purpose: how the path of a crash report to the developers is checked, see DEBUG_COMMANDS.md.
   if (params.m_query == "?nogps-crash")
     CHECK(false, ("Crash report test, ?nogps-crash"));
+  // The box of a bench is connected without a pairing and nothing of it is kept, see nogps::Engine::SetAssemblyMode().
+  if (params.m_query == "?nogps-assembly")
+  {
+    if (m_noGps)
+    {
+      auto & engine = m_noGps->GetEngine();
+      engine.SetAssemblyMode(!engine.IsAssemblyMode());
+    }
+    return true;
+  }
   if (ParseDrapeDebugCommand(params.m_query))
     return true;
   if (ParseSetGpsTrackMinAccuracyCommand(params.m_query))

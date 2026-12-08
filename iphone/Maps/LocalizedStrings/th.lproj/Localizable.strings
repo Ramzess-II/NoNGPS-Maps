@@ -1513,6 +1513,27 @@
 /* Message: the sensor box has not reset itself */
 "nogps_box_reset_failed" = "The box did not reset. Do it on the phone that connected to the box first.";
 
+/* Banner of the Box sheet in the assembly mode (the box of the bench, `?nogps-assembly`): %1$@ is the id of the box */
+"nogps_assembly_banner" = "Assembly mode: box %1$@, nothing is saved";
+
+/* Banner of the Box sheet in the assembly mode while no box of the bench is connected yet */
+"nogps_assembly_searching" = "Assembly mode: looking for a box, nothing is saved";
+
+/* Red row of the Box page in the assembly mode: the box of the bench is finished and becomes a box of a customer */
+"nogps_assembly_finish" = "Finish assembly";
+
+/* Title of the question before the assembly of the sensor box is finished */
+"nogps_assembly_finish_title" = "Finish the assembly of this box?";
+
+/* Question before the assembly of the sensor box is finished: the box erases everything and restarts as a new box of a customer */
+"nogps_assembly_finish_text" = "The box erases everything it keeps and restarts as a new box. The customer pairs it with the code 123456. Do it only when the box has passed its tests.";
+
+/* Message: the sensor box of the bench is finished and restarts as new, the next box is looked for */
+"nogps_assembly_done" = "The assembly is finished. Looking for the next box";
+
+/* Message: the sensor box of the bench has not finished its assembly */
+"nogps_assembly_failed" = "The box did not finish the assembly";
+
 /* Message on iOS: the sensor box is erased and the car is forgotten. The old pairing of the phone makes iOS refuse the new one ("peer removed pairing information"), and iOS apps cannot remove it. %1$@ is the id of the box */
 "nogps_box_reset_forget" = "The box is reset, the car is forgotten. Remove the box ending in %1$@ in Settings > Bluetooth: tap its info button, then Forget This Device. Otherwise iOS refuses the new pairing";
 

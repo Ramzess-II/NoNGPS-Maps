@@ -395,6 +395,9 @@ NSArray<NSNumber *> * BandCountsToObjC(std::array<int, 3> const & counts)
     _boxPairAgain = status.m_boxPairAgain;
     _boxPairAgainId = @(status.m_boxPairAgainId.c_str());
     _boxResetError = @(status.m_boxResetError.c_str());
+    _assemblyMode = status.m_assemblyMode;
+    _assemblyBoxId = @(status.m_assemblyBoxId.c_str());
+    _assemblyError = @(status.m_assemblyError.c_str());
   }
   return self;
 }
@@ -598,6 +601,16 @@ static CLLocation * lastPlatformLocation;
 + (void)factoryResetBox
 {
   Engine().FactoryResetBox();
+}
+
++ (BOOL)isAssemblyMode
+{
+  return Engine().IsAssemblyMode();
+}
+
++ (void)finishAssembly
+{
+  Engine().FinishAssembly();
 }
 
 + (void)startAddPhone

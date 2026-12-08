@@ -50,6 +50,12 @@ What it doesn't simulate, and why:
   with the text "prev boot <text>". The simulator keeps no journal, so nothing survives its restart;
 - DROVE (section 10): the panel sends it with the distance it is given, 1500 m by default. The simulator has no car
   and no OBD path, so it can't tell by itself how far the car went while no phone was connected;
+- the assembly mode (BLE-13 bit 3, the panel's "assembly" flag): the box bonds nobody, any phone talks to it, AUTH_SET
+  and AUTH are answered and keep their key in memory only, and ASSEMBLY_DONE answers OK and half a second later does
+  what FACTORY_RESET does, which also clears the flag; a box that is not in the mode answers it ERR,UNKNOWN. What
+  isn't simulated: the unencrypted GATT table (the radio has one table), the LED pattern, the first normal pairing
+  that ends the mode on a real box (a phone is bonded here at its first HELLO, so the panel clears the flag), and the
+  restart of the box -- the program keeps its panel state;
 - FACTORY_RESET: the leader gets OK, and half a second later the box is new -- no bond, no key, the pairing window
   open, every link dropped. The other phone gets ERR,BUSY. The box doesn't restart: the program keeps its panel
   state.
@@ -126,7 +132,7 @@ LEGACY_NAME_PREFIX = 'NoGPS-'
 # BLE-13: the company id, a byte of the format version, a byte of the flags and the 4 characters of the box id.
 COMPANY_ID = 0xFFFF
 ADV_FORMAT = 2
-ADV_FLAGS = [('pairing_open', 1), ('full', 2), ('has_phones', 4)]
+ADV_FLAGS = [('pairing_open', 1), ('full', 2), ('has_phones', 4), ('assembly', 8)]
 
 # Section 9.2: without any command for this long the box stops sending the data.
 HELLO_TIMEOUT_S = 10.0
@@ -395,7 +401,7 @@ class State:
         # Section 9.3: in percent of the limit under which the box counts itself still.
         self.shake_pct = 4
         self.flags = {name: name in ('IMU_OK', 'BIAS_OK', 'UP_OK', 'STILL') for name in PANEL_FLAGS}
-        self.adv = {'pairing_open': True, 'full': False, 'has_phones': False}
+        self.adv = {'pairing_open': True, 'full': False, 'has_phones': False, 'assembly': False}
         self.advertising = True
         self.legacy_name = False
         # BLE-16: the window opened by 3 quick power-ons; a phone that pairs in it closes it and erases nobody.
@@ -520,6 +526,8 @@ class Box:
         # Section 9.5: the key of each phone, kept with its bond; the file keeps them over a restart, as NVS does.
         self.keys_path = keys_path
         self.auth_keys = self.load_keys()
+        # The assembly mode (BLE-13 bit 3) keeps a key in RAM only: it is gone when the mode ends.
+        self.ram_keys = {}
         self.seq = 0
         self.started = clock()
         self.log = collections.deque(maxlen=LINES_KEPT)
@@ -634,6 +642,9 @@ class Box:
         if name in ('BT_LIST', 'BT_PAIR', 'BT_FORGET', 'FACTORY_RESET'):
             self.queue(phone, line('NGA,%s,%s' % (command_id, self.bt_command(phone, name, rest))))
             return
+        if name == 'ASSEMBLY_DONE':
+            self.queue(phone, line('NGA,%s,%s' % (command_id, self.assembly_done())))
+            return
         if name == 'AUTH_SET':
             self.queue(phone, line('NGA,%s,%s' % (command_id, self.auth_set(phone, rest))))
             return
@@ -681,6 +692,9 @@ class Box:
     def bond(self, phone):
         """Section 9.5: the box remembers the phone, its name and time, for BT_LIST; a full box bonds no fifth."""
         address = bond_address(self.auth_phone(phone))
+        # The assembly mode keeps no bond: a reboot of the box forgets every link.
+        if self.state.adv['assembly']:
+            return
         if address not in self.bonds:
             # A new phone is bonded only in the pairing window, and not while its forgotten link is being dropped.
             if (not self.state.adv['pairing_open'] or phone.id in self.dropping_at or phone.id in self.dropping
@@ -792,9 +806,20 @@ class Box:
         self.sync_adv()
         self.save_keys()
 
+    def assembly_done(self):
+        """ASSEMBLY_DONE, the answer after 'NGA,<n>,': only a box in the assembly mode knows it. It answers OK and
+        half a second later is erased like FACTORY_RESET, and it is a box of a customer from then on."""
+        if not self.state.adv['assembly']:
+            return 'ERR,UNKNOWN'
+        self.reset_at = self.clock() + FORGET_DROP_S
+        return 'OK'
+
     def factory_reset(self):
         """Everything the box keeps in NVS is erased and it starts as new: no phone, no key, every link dropped, the
-        pairing window open as after a power-on of a box with no phones."""
+        pairing window open as after a power-on of a box with no phones. The assembly mode ends: a full reset of a
+        customer's box must not put it back into it."""
+        self.state.adv['assembly'] = False
+        self.ram_keys.clear()
         self.bonds.clear()
         self.sim_phone.on = False
         self.auth_keys.clear()
@@ -818,6 +843,9 @@ class Box:
         if key is None:
             return 'ERR,VALUE'
         name = self.auth_phone(phone)
+        if self.state.adv['assembly']:
+            self.ram_keys[name] = key
+            return 'OK'
         if self.auth_keys.get(name, key) != key and not phone.paired:
             return 'ERR,EXISTS'
         self.auth_keys[name] = key
@@ -858,6 +886,9 @@ class Box:
         nonce = hex_bytes(rest[0], AUTH_NONCE_BYTES) if rest else None
         if nonce is None:
             return 'ERR,VALUE'
+        if self.state.adv['assembly']:
+            key = self.ram_keys.get(self.auth_phone(phone))
+            return 'OK,' + auth_proof(key, nonce) if key else 'OK'
         key = self.auth_keys.get(self.auth_phone(phone))
         if key is None:
             return 'ERR,NOKEY'
@@ -1018,6 +1049,8 @@ class Box:
             for name, value in (values.get('adv') or {}).items():
                 if name in state.adv:
                     state.adv[name] = bool(value)
+            if not state.adv['assembly']:
+                self.ram_keys.clear()
             if values.get('obd') in OBD_STATES:
                 state.obd = values['obd']
             if 'shake_pct' in values:

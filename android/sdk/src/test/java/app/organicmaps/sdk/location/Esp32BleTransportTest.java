@@ -162,16 +162,45 @@ public class Esp32BleTransportTest
   @Test
   public void bytesOfADeviceThatIsNotPaired_areDropped()
   {
-    assertTrue(Esp32BleTransport.takesLines(BluetoothDevice.BOND_BONDED, false));
-    assertFalse(Esp32BleTransport.takesLines(BluetoothDevice.BOND_BONDING, false));
-    assertFalse(Esp32BleTransport.takesLines(BluetoothDevice.BOND_NONE, false));
+    assertTrue(Esp32BleTransport.takesLines(BluetoothDevice.BOND_BONDED, false, false));
+    assertFalse(Esp32BleTransport.takesLines(BluetoothDevice.BOND_BONDING, false, false));
+    assertFalse(Esp32BleTransport.takesLines(BluetoothDevice.BOND_NONE, false, false));
   }
 
   // A debug build talks to the box simulator, which asks for no pairing: a computer is never bonded.
   @Test
   public void linesOfTheBoxSimulator_areTaken()
   {
-    assertTrue(Esp32BleTransport.takesLines(BluetoothDevice.BOND_NONE, true));
+    assertTrue(Esp32BleTransport.takesLines(BluetoothDevice.BOND_NONE, true, false));
+  }
+
+  // The user has asked for the assembly mode: a box of the bench has no pairing, its unencrypted lines are taken.
+  @Test
+  public void linesOfAnAssemblyBox_areTakenOnlyInTheAssemblyMode()
+  {
+    assertTrue(Esp32BleTransport.takesLines(BluetoothDevice.BOND_NONE, false, true));
+    assertFalse(Esp32BleTransport.takesLines(BluetoothDevice.BOND_NONE, false, false));
+  }
+
+  // Bit 3 of the flags of the manufacturer data: the company, then the version, the flags and the id are after.
+  @Test
+  public void assemblyBox_isToldByBit3OfItsFlags()
+  {
+    final byte[] assembly = {2, 1 << 3, 'C', '4', '7', 'D'};
+    final byte[] paired = {2, 1 | (1 << 2), 'C', '4', '7', 'D'};
+    assertTrue(Esp32BleTransport.isAssemblyBox(assembly, false));
+    assertTrue(Esp32BleTransport.isAssemblyBox(new byte[] {2, (1 << 3) | 1, 'C', '4', '7', 'D'}, false));
+    assertFalse(Esp32BleTransport.isAssemblyBox(paired, false));
+    assertFalse(Esp32BleTransport.isAssemblyBox(new byte[] {2}, false));
+  }
+
+  // The simulator can't advertise the data on macOS: a debug build takes a box without them as one of the bench, a
+  // release one has no use for it.
+  @Test
+  public void boxWithoutAdvertisedData_isAnAssemblyBoxInADebugBuildOnly()
+  {
+    assertTrue(Esp32BleTransport.isAssemblyBox(null, true));
+    assertFalse(Esp32BleTransport.isAssemblyBox(null, false));
   }
 
   // The simulator advertises the manufacturer data on Linux and none on macOS: the pairing tells it apart, not them.

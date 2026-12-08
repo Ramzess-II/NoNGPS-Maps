@@ -96,6 +96,11 @@ enum class Event
   // The place of the car restored at the start is rough: the box saw the car drive without this phone, see
   // Engine::OnBoxDroveWithoutPhone().
   RestoreCarRough,
+  // The box has taken ASSEMBLY_DONE: it has erased everything and restarts as a new box, see Engine::FinishAssembly().
+  // The platform looks for the next assembly box, it has nothing to forget: nothing of the box was kept.
+  AssemblyDone,
+  // The box has not finished its assembly: Status::m_assemblyError tells why.
+  AssemblyDoneFailed,
 };
 
 /// What the platform does about the ESP32 sensor box over Bluetooth LE, told to Engine::OnEsp32BleState().

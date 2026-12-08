@@ -132,6 +132,12 @@ void Esp32Source::SendHello()
     m_factoryResetId = 0;
     m_listener.OnBoxFactoryReset("NOREPLY");
   }
+  if (m_assemblyDoneId != 0 && m_clock.NowMs() - m_assemblyDoneSentMs > kCarReplyTimeoutMs)
+  {
+    LOG(LWARNING, ("No reply to the end of the assembly"));
+    m_assemblyDoneId = 0;
+    m_listener.OnBoxAssemblyDone("NOREPLY");
+  }
   // The box may have dropped the command: the list is asked again, the code is not kept.
   if (m_addPhone && m_addPhone->m_state == AddPhone::Opening &&
       m_clock.NowMs() - m_addPhone->m_sentMs > kCarReplyTimeoutMs)
@@ -320,8 +326,26 @@ void Esp32Source::FactoryReset()
   Send("FACTORY_RESET", m_factoryResetId);
 }
 
+void Esp32Source::FinishAssembly()
+{
+  if (!IsAssemblyMode() || !m_running || m_bleState != BleState::Connected || !m_info || m_assemblyDoneId != 0)
+    return;
+  LOG(LINFO, ("Assembly of the box is finished"));
+  m_assemblyDoneId = m_nextCommandId++;
+  m_assemblyDoneSentMs = m_clock.NowMs();
+  Send("ASSEMBLY_DONE", m_assemblyDoneId);
+}
+
 bool Esp32Source::OnPhonesReply(esp32::Reply const & reply)
 {
+  if (m_assemblyDoneId != 0 && reply.m_id == m_assemblyDoneId)
+  {
+    m_assemblyDoneId = 0;
+    if (!reply.m_ok)
+      LOG(LWARNING, ("The box has not finished its assembly, error =", reply.m_error));
+    m_listener.OnBoxAssemblyDone(reply.m_ok ? "" : reply.m_error);
+    return true;
+  }
   if (m_factoryResetId != 0 && reply.m_id == m_factoryResetId)
   {
     m_factoryResetId = 0;
@@ -392,8 +416,8 @@ void Esp32Source::OnInfo(esp32::Info const & info)
   m_announcesRadioOff = info.m_radioOff;
   m_update.OnBoxFirmware(info.m_firmware);
   m_listener.OnBoxHeard(info.m_id, info.m_firmware);
-  // The list tells if this phone changes the box.
-  if (phonesNew)
+  // The list tells if this phone changes the box. A box at the bench has no phones.
+  if (phonesNew && !IsAssemblyMode())
     ListPhones();
 }
 
@@ -464,6 +488,13 @@ void Esp32Source::OnBleState(BleState state, bool bondLost, std::string const & 
     {
       LOG(LWARNING, ("The link is lost during the full reset"));
       m_listener.OnBoxFactoryReset("NOREPLY");
+    }
+    // The reply is lost with the link: the box is not known to be finished.
+    if (m_assemblyDoneId != 0)
+    {
+      LOG(LWARNING, ("The link is lost during the end of the assembly"));
+      m_assemblyDoneId = 0;
+      m_listener.OnBoxAssemblyDone("NOREPLY");
     }
     ForgetPhoneRequests();
     ForgetJournal();
@@ -620,7 +651,8 @@ void Esp32Source::OnLine(std::string_view text)
 
 void Esp32Source::ForgetAuth()
 {
-  m_mustProve = m_delegate.Esp32BoxMustProveItself();
+  // A box at the bench has no key and no bond to prove: it is taken as it is.
+  m_mustProve = !m_listener.IsAssemblyMode() && m_delegate.Esp32BoxMustProveItself();
   m_proven = !m_mustProve;
   m_authRefused = false;
   m_pairAgain = false;

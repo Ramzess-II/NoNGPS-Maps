@@ -511,6 +511,16 @@ JNIEXPORT void Java_app_organicmaps_sdk_location_NoGps_nativeFactoryResetBox(JNI
   NoGpsEngine().FactoryResetBox();
 }
 
+JNIEXPORT jboolean Java_app_organicmaps_sdk_location_NoGps_nativeIsAssemblyMode(JNIEnv *, jclass)
+{
+  return NoGpsEngine().IsAssemblyMode();
+}
+
+JNIEXPORT void Java_app_organicmaps_sdk_location_NoGps_nativeFinishAssembly(JNIEnv *, jclass)
+{
+  NoGpsEngine().FinishAssembly();
+}
+
 JNIEXPORT void Java_app_organicmaps_sdk_location_NoGps_nativeStartAddPhone(JNIEnv *, jclass)
 {
   NoGpsEngine().StartAddPhone();
@@ -629,6 +639,9 @@ JNIEXPORT void Java_app_organicmaps_sdk_location_NoGps_nativeGetStatus(JNIEnv * 
   SetNoGpsField(env, out, "boxPairAgain", status.m_boxPairAgain);
   SetNoGpsString(env, out, "boxPairAgainId", status.m_boxPairAgainId);
   SetNoGpsString(env, out, "boxResetError", status.m_boxResetError);
+  SetNoGpsField(env, out, "assemblyMode", status.m_assemblyMode);
+  SetNoGpsString(env, out, "assemblyBoxId", status.m_assemblyBoxId);
+  SetNoGpsString(env, out, "assemblyError", status.m_assemblyError);
   SetNoGpsField(env, out, "addPhoneSecondsLeft", status.m_addPhoneSecondsLeft);
   std::vector<jint> boxValueIds;
   std::vector<std::string> boxValues;

@@ -1133,6 +1133,20 @@
     <string name="nogps_box_reset_failed">Блок не скинувся. Зробіть це на телефоні, який підключився до блока першим.</string>
     <!-- Message on Android: the sensor box is erased, the car is forgotten on this phone and its old pairing is removed -->
     <string name="nogps_box_reset_done">Блок скинуто, авто забуто</string>
+    <!-- Banner of the Box sheet in the assembly mode (the box of the bench, `?nogps-assembly`): %1$@ is the id of the box -->
+    <string name="nogps_assembly_banner">Режим складання: блок %1$s, нічого не зберігається</string>
+    <!-- Banner of the Box sheet in the assembly mode while no box of the bench is connected yet -->
+    <string name="nogps_assembly_searching">Режим складання: шукаємо блок, нічого не зберігається</string>
+    <!-- Red row of the Box page in the assembly mode: the box of the bench is finished and becomes a box of a customer -->
+    <string name="nogps_assembly_finish">Завершити складання</string>
+    <!-- Title of the question before the assembly of the sensor box is finished -->
+    <string name="nogps_assembly_finish_title">Завершити складання цього блока?</string>
+    <!-- Question before the assembly of the sensor box is finished: the box erases everything and restarts as a new box of a customer -->
+    <string name="nogps_assembly_finish_text">Блок стирає все, що зберігає, і перезапускається як новий. Покупець спарює його з кодом 123456. Робіть це, лише коли блок пройшов перевірки.</string>
+    <!-- Message: the sensor box of the bench is finished and restarts as new, the next box is looked for -->
+    <string name="nogps_assembly_done">Складання завершено. Шукаємо наступний блок</string>
+    <!-- Message: the sensor box of the bench has not finished its assembly -->
+    <string name="nogps_assembly_failed">Блок не завершив складання</string>
     <!-- Message on Android: the sensor box is erased and the car is forgotten. The old pairing of the phone only blocks the next connection, and the app could not remove it. %1$@ is the id of the box -->
     <string name="nogps_box_reset_unpair">Блок скинуто, авто забуто. Видаліть блок, ім\'я якого закінчується на %1$s, у налаштуваннях Bluetooth</string>
     <!-- Message on Android after the user has chosen to pair the sensor box again, when the app could not remove the old pairing of the phone: the car is forgotten. %1$@ is the id of the box -->

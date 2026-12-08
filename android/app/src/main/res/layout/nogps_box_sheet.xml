@@ -17,6 +17,17 @@
   android:paddingTop="16dp"
   android:paddingBottom="24dp">
 
+  <!-- The assembly mode: the box of the bench is connected and nothing of it is kept. -->
+  <TextView
+    android:id="@+id/box_assembly_banner"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="12dp"
+    android:textColor="@color/base_red"
+    android:textSize="14sp"
+    android:textStyle="bold"
+    android:visibility="gone" />
+
   <LinearLayout
     android:id="@+id/box_main"
     android:layout_width="match_parent"
@@ -748,6 +759,19 @@
       android:text="@string/nogps_route_share_hint"
       android:textColor="?android:textColorSecondary"
       android:textSize="14sp" />
+    <!-- Only in the assembly mode, with a box connected. -->
+    <TextView
+      android:id="@+id/box_assembly_finish"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="12dp"
+      android:background="?selectableItemBackground"
+      android:gravity="center_vertical"
+      android:minHeight="48dp"
+      android:text="@string/nogps_assembly_finish"
+      android:textColor="@color/base_red"
+      android:textSize="16sp"
+      android:visibility="gone" />
   </LinearLayout>
 
   <LinearLayout

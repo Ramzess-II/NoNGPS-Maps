@@ -172,9 +172,10 @@ function show(state) {
   $('rate').textContent = state.rate + ' lines/s';
   checkboxes($('flags'), state.flags, 'flags', true);
   checkboxes($('adv'), state.adv, 'adv', state.manufacturer);
-  $('advhint').textContent = state.manufacturer
+  $('advhint').textContent = (state.manufacturer
     ? 'BlueZ advertises them, so a release build connects too.'
-    : 'CoreBluetooth can’t advertise them: a debug build of the app takes a box without them as open.';
+    : 'CoreBluetooth can’t advertise them: a debug build of the app takes a box without them as open.') +
+    ' “assembly” is the box of the bench: nothing is bonded or kept, ASSEMBLY_DONE ends it.';
   if ($('obd').childElementCount !== state.obd_states.length) {
     $('obd').textContent = '';
     for (const name of state.obd_states) $('obd').append(new Option(name, name));

@@ -205,6 +205,10 @@ typedef NS_ENUM(NSInteger, MWMNoGpsEvent) {
   MWMNoGpsEventMarkByRoughGps,
   /// The box saw the car drive without this phone: the restored place of the car is rough.
   MWMNoGpsEventRestoreCarRough,
+  /// The box has taken the end of its assembly: it restarts as a new box, the next assembly box is looked for.
+  MWMNoGpsEventAssemblyDone,
+  /// The box has not finished its assembly: MWMNoGpsStatus.assemblyError tells why.
+  MWMNoGpsEventAssemblyDoneFailed,
 } NS_SWIFT_NAME(NoGpsEvent);
 
 /// The kinds of the runs from a standing start.
@@ -439,6 +443,12 @@ NS_SWIFT_NAME(NoGpsStatus)
 @property(nonatomic, readonly) NSString * boxPairAgainId;
 /// The error of the box to the last full reset that failed: "BUSY" while another phone changes it.
 @property(nonatomic, readonly) NSString * boxResetError;
+/// The assembly mode is on (`?nogps-assembly`): the box is connected without a pairing and nothing of it is kept.
+@property(nonatomic, readonly) BOOL assemblyMode;
+/// The box connected in the assembly mode, empty until it has told its id.
+@property(nonatomic, readonly) NSString * assemblyBoxId;
+/// The error of the box to the last end of the assembly that failed.
+@property(nonatomic, readonly) NSString * assemblyError;
 
 @end
 
@@ -522,6 +532,11 @@ NS_SWIFT_NAME(NoGps)
 /// Erases all of the box: the phones, the keys, the calibration, the values of the car, the settings. Ends with
 /// MWMNoGpsEventBoxReset, or MWMNoGpsEventBoxResetFailed.
 + (void)factoryResetBox;
+/// Whether the assembly mode is on, see MWMNoGpsStatus.assemblyMode. The transport asks it when it opens the link.
++ (BOOL)isAssemblyMode;
+/// Tells the box at the bench that its assembly is over: it erases everything and restarts as a new box. Ends with
+/// MWMNoGpsEventAssemblyDone, or MWMNoGpsEventAssemblyDoneFailed.
++ (void)finishAssembly;
 /// Lets the box take a new phone with a new code for two minutes, see MWMNoGpsStatus.addPhone.
 + (void)startAddPhone;
 /// The code is not shown any more.

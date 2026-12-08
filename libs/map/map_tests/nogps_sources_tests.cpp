@@ -44,6 +44,8 @@ public:
   void OnThisPhoneRemoved() override { ++m_thisPhoneRemoved; }
   void OnBoxRefused() override { ++m_boxRefused; }
   void OnBoxFactoryReset(std::string const & error) override { m_factoryResets.push_back(error); }
+  void OnBoxAssemblyDone(std::string const & error) override { m_assemblyDones.push_back(error); }
+  bool IsAssemblyMode() const override { return m_assembly; }
   void OnPeerRoute(PeerRouteState const & state, std::string const & senderName) override
   {
     m_peerRoutes.emplace_back(state, senderName);
@@ -60,6 +62,8 @@ public:
   int m_thisPhoneRemoved = 0;
   int m_boxRefused = 0;
   std::vector<std::string> m_factoryResets;
+  bool m_assembly = false;
+  std::vector<std::string> m_assemblyDones;
 };
 
 // Answers the initialization of the adapter.
@@ -2447,5 +2451,68 @@ UNIT_TEST(NoGps_Esp32Source_RouteSwitchAndLink)
   size_t const lost = PeerRouteSent(box).size();
   box.m_clock.Advance(10'000);
   TEST_EQUAL(PeerRouteSent(box).size(), lost, ());
+}
+UNIT_TEST(NoGps_Esp32Source_AssemblyBoxNeedsNoProofAndKeepsNoKey)
+{
+  ProvedBox box;
+  box.listener.m_assembly = true;
+  // The link is made after the mode is on: the box is taken as it is.
+  box.source.OnBleState(BleState::Searching);
+  box.source.OnBleState(BleState::Connected);
+  TEST(box.source.IsBoxProven(), ());
+  box.source.OnBleBytes(BoxLine(kAuthInfo));
+  TEST_EQUAL(box.Sent("AUTH"), 0, ());
+  TEST_EQUAL(box.Sent("AUTH_SET"), 0, ());
+  TEST(box.listener.m_keys.empty(), ());
+  TEST(box.source.GetInfo(), ());
+  // The box is heard for the engine to ignore it, no list of phones is asked.
+  TEST_EQUAL(box.listener.m_heard, std::vector<std::string>{"C47D"}, ());
+  TEST_EQUAL(box.Sent("BT_LIST"), 0, ());
+  box.SendData();
+  TEST_EQUAL(box.listener.m_speeds.size(), 5, ());
+
+  // The mode off: the next link proves the box again.
+  box.listener.m_assembly = false;
+  box.source.OnBleState(BleState::Searching);
+  box.source.OnBleState(BleState::Connected);
+  TEST(!box.source.IsBoxProven(), ());
+  box.source.OnBleBytes(BoxLine(kAuthInfo));
+  TEST_EQUAL(box.Sent("AUTH_SET"), 1, ());
+}
+
+UNIT_TEST(NoGps_Esp32Source_FinishAssemblySendsAssemblyDone)
+{
+  PhonesBox box;
+  // Not at the bench: the box would answer ERR,UNKNOWN, nothing is sent.
+  box.m_source.FinishAssembly();
+  TEST_EQUAL(CountSent(box, "ASSEMBLY_DONE"), 0, ());
+
+  box.m_listener.m_assembly = true;
+  box.m_source.FinishAssembly();
+  TEST_EQUAL(CountSent(box, "ASSEMBLY_DONE"), 1, ());
+  TEST_EQUAL(box.LastCommand().second, "ASSEMBLY_DONE", ());
+  // The line is a command of the protocol, with its id and CRC.
+  TEST_EQUAL(box.m_delegate.m_esp32BleSent.back(), esp32::Command(box.LastCommand().first, "ASSEMBLY_DONE"), ());
+  // Asked once while the reply is awaited.
+  box.m_source.FinishAssembly();
+  TEST_EQUAL(CountSent(box, "ASSEMBLY_DONE"), 1, ());
+  box.Accept();
+  TEST_EQUAL(box.m_listener.m_assemblyDones, (std::vector<std::string>{""}), ());
+
+  // A refusal tells the box's error.
+  box.m_source.FinishAssembly();
+  TEST_EQUAL(CountSent(box, "ASSEMBLY_DONE"), 2, ());
+  box.Refuse("UNKNOWN");
+  TEST_EQUAL(box.m_listener.m_assemblyDones, (std::vector<std::string>{"", "UNKNOWN"}), ());
+
+  // No reply is a failure too, and so is a link lost before it.
+  box.m_source.FinishAssembly();
+  box.m_clock.Advance(Esp32Source::kCarReplyTimeoutMs + Esp32Source::kHelloIntervalMs);
+  TEST_EQUAL(box.m_listener.m_assemblyDones.back(), "NOREPLY", ());
+  box.m_source.FinishAssembly();
+  size_t const done = box.m_listener.m_assemblyDones.size();
+  box.m_source.OnBleState(BleState::Searching);
+  TEST_EQUAL(box.m_listener.m_assemblyDones.size(), done + 1, ());
+  TEST_EQUAL(box.m_listener.m_assemblyDones.back(), "NOREPLY", ());
 }
 }  // namespace nogps_sources_tests

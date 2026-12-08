@@ -107,6 +107,7 @@ Engine::Engine(Delegate & delegate, MapApi & map, Storage & storage, Clock const
   , m_calibrateTimer(scheduler)
   , m_phoneRemovedTimer(scheduler)
   , m_boxResetTimer(scheduler)
+  , m_assemblyTimer(scheduler)
   , m_boxLinkEndedMs(clock.NowMs())
 {}
 
@@ -822,6 +823,12 @@ void Engine::CheckBoxCalibration()
     m_boxCalibrationAdvicePending = false;
     return;
   }
+  // The power-ons and the calibrations of a box at the bench are not kept: they would be taken for the car's own.
+  if (m_assemblyMode)
+  {
+    m_boxCalibrationAdvicePending = false;
+    return;
+  }
 
   if (auto const calibrated = box->GetCalibratedMs(); calibrated != m_boxCalibratedMs)
   {
@@ -1137,6 +1144,14 @@ bool Engine::MoveParkedCar()
 
 void Engine::OnBoxHeard(std::string const & id, std::string const & firmware)
 {
+  // A box at the bench is no car of ours: nothing of it is kept, no values are read from or written to it.
+  if (m_assemblyMode)
+  {
+    LOG(LINFO, ("The box", id, firmware, "is heard in the assembly mode, nothing is kept"));
+    m_boxHeardId.clear();
+    m_boxCarValues.Forget();
+    return;
+  }
   auto const before = m_cars.GetCurrentCar();
   if (id != before)
   {
@@ -1218,6 +1233,14 @@ void Engine::OnBoxFactoryReset(std::string const & error)
   // The box has erased this phone with its key: the next session gives it a new one.
   m_cars.SetCarValue(car, CarStorage::kCarAuthKey, "");
   m_boxResetTimer.Start(0, [this] { m_delegate.OnEvent(Event::BoxReset); });
+}
+
+void Engine::OnBoxAssemblyDone(std::string const & error)
+{
+  m_assemblyError = error;
+  // The box this link is to is told apart: the platform has nothing to forget, it looks for the next one.
+  m_assemblyTimer.Start(0, [this, failed = !error.empty()]
+  { m_delegate.OnEvent(failed ? Event::AssemblyDoneFailed : Event::AssemblyDone); });
 }
 
 void Engine::OnThisPhoneRemoved()
@@ -1371,6 +1394,26 @@ void Engine::FactoryResetBox()
   m_boxResetError.clear();
   if (auto * box = m_inertial ? m_inertial->GetEsp32() : nullptr)
     box->FactoryReset();
+}
+
+void Engine::SetAssemblyMode(bool on)
+{
+  if (m_assemblyMode == on)
+    return;
+  LOG(LINFO, ("The assembly mode is", on ? "on" : "off"));
+  m_assemblyMode = on;
+  m_assemblyError.clear();
+  // The box connected is dropped, the platform opens the link again by the rule of the mode. What the old link has to
+  // save goes to its own car, as when the car is changed.
+  if (m_inertial && m_inertial->GetEsp32() && IsInertialNavigationEnabled())
+    m_inertial->Start();
+}
+
+void Engine::FinishAssembly()
+{
+  m_assemblyError.clear();
+  if (auto * box = m_inertial ? m_inertial->GetEsp32() : nullptr)
+    box->FinishAssembly();
 }
 
 void Engine::EndAddPhone()
@@ -1846,7 +1889,8 @@ void Engine::StartInertialNavigation()
 
 void Engine::SaveHeardBox()
 {
-  if (!m_boxSearched)
+  // A bench box is not the user's: nothing of it is kept.
+  if (!m_boxSearched || m_assemblyMode)
     return;
   auto const state = m_inertial->GetSourceState();
   if (state == SourceState::Disconnected || state == SourceState::Connecting)
@@ -2513,6 +2557,8 @@ Status Engine::GetStatus()
   status.m_inertialEnabled = IsInertialNavigationEnabled();
   status.m_esp32Source = m_storage.IsEsp32Source();
   status.m_carId = m_cars.GetCurrentCar();
+  status.m_assemblyMode = m_assemblyMode;
+  status.m_assemblyError = m_assemblyError;
   status.m_elm327Address = m_storage.Get<std::string>(Storage::kElm327Address, "");
   status.m_inertialStarted = status.m_inertialEnabled && m_inertial;
   if (status.m_inertialStarted)
@@ -2558,6 +2604,8 @@ Status Engine::GetStatus()
       if (status.m_boxPairAgain)
         status.m_boxPairAgainId = box->GetRefusedBoxId();
       status.m_boxResetError = m_boxResetError;
+      if (m_assemblyMode && box->GetInfo() && box->GetBleState() == BleState::Connected)
+        status.m_assemblyBoxId = box->GetInfo()->m_id;
       status.m_boxValues = box->GetBoxValues();
       if (auto const * firmware = FindBoxFirmware())
         status.m_bundledFirmware = firmware->m_version;

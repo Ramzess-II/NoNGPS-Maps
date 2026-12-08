@@ -203,6 +203,12 @@ struct Status
   std::string m_boxPairAgainId;
   // Why the last Event::BoxResetFailed: the error of the box, "BUSY" while another phone changes it, "NOREPLY".
   std::string m_boxResetError;
+  // The assembly mode is on, see Engine::SetAssemblyMode(). m_assemblyBoxId is the id of the box connected, empty
+  // until it has told it.
+  bool m_assemblyMode = false;
+  std::string m_assemblyBoxId;
+  // Why the last Event::AssemblyDoneFailed: the error of the box, "NOREPLY".
+  std::string m_assemblyError;
 
   // The phone that changes the box leads the place, the other one follows it: it shows the place of the leader and
   // sends its corrections. None without the ability of the box or with one phone.
@@ -511,6 +517,14 @@ public:
   /// The box answers and restarts as new: Event::BoxReset, or Event::BoxResetFailed. Only the phone that changes the
   /// box can do it.
   void FactoryResetBox();
+  /// Turns the assembly mode on or off, `?nogps-assembly` in the search bar. In it the box that advertises the assembly
+  /// flag is connected without a pairing or a proof, and nothing of it is kept: no car, no key, no values. Not saved:
+  /// the application starts without it. The link to the box is made again by the rule of the mode.
+  void SetAssemblyMode(bool on);
+  bool IsAssemblyMode() const override { return m_assemblyMode; }
+  /// Tells the box at the bench that its assembly is over, ASSEMBLY_DONE: Event::AssemblyDone, or
+  /// Event::AssemblyDoneFailed. Only in the assembly mode.
+  void FinishAssembly();
   /// Sends the firmware of Status::m_bundledFirmware to the box.
   void StartFirmwareUpdate();
   void CancelFirmwareUpdate();
@@ -544,6 +558,7 @@ private:
   void OnBoxCarValues(std::map<std::string, std::string> const & values) override;
   void OnBoxCarWritten(std::string const & key, std::string const & value, std::string const & error) override;
   void OnBoxFactoryReset(std::string const & error) override;
+  void OnBoxAssemblyDone(std::string const & error) override;
   void OnThisPhoneRemoved() override;
   void OnBoxRefused() override;
   void OnBoxStopping() override;
@@ -750,6 +765,10 @@ private:
   std::string m_boxHeardId;
   // The error of the last FACTORY_RESET that failed.
   std::string m_boxResetError;
+  // The assembly mode is on, see SetAssemblyMode(). Not saved: the app starts without it.
+  bool m_assemblyMode = false;
+  // The error of the last ASSEMBLY_DONE that failed.
+  std::string m_assemblyError;
   // The box has told that the engine of the car is stopped: it sleeps in a minute.
   bool m_boxEngineStopped = false;
   std::unique_ptr<InertialNavigator> m_inertial;
@@ -879,6 +898,7 @@ private:
   Timer m_phoneRemovedTimer;
   // Apart from the one above, so that one event does not replace the other.
   Timer m_boxResetTimer;
+  Timer m_assemblyTimer;
 
   ThreadChecker m_threadChecker;
 };
