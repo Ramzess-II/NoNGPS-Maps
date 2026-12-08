@@ -28,6 +28,10 @@ final class NoGpsBoxPage: MWMTableViewController {
     case item(Part)
     /// The switch "Share the route".
     case shareRoute
+    /// The assembly mode: the box of the bench keeps nothing here, see NoGpsStatus.assemblyMode.
+    case assemblyBanner
+    /// The box of the bench is finished, a red row at the bottom.
+    case finishAssembly
     case readOnly
     case fixHint
     case firmware
@@ -125,7 +129,10 @@ final class NoGpsBoxPage: MWMTableViewController {
     if let part {
       sections = [partSection(part)]
     } else {
-      sections = status.inertialStarted ? [Section(rows: [.readiness])] : []
+      sections = status.assemblyMode ? [Section(rows: [.assemblyBanner])] : []
+      if status.inertialStarted {
+        sections.append(Section(rows: [.readiness]))
+      }
       // The speed is learned while the box leads the car.
       let parts: [Part] = status.inertialStarted ? [.box, .obd, .car, .speed, .imu] : [.box, .obd, .car, .imu]
       sections.append(Section(rows: parts.map { .item($0) }))
@@ -133,6 +140,10 @@ final class NoGpsBoxPage: MWMTableViewController {
         shareRoute.isOn = NoGps.isRouteShared()
       }
       sections.append(Section(rows: [.shareRoute], footer: L("nogps_route_share_hint")))
+      if status.assemblyMode, !status.assemblyBoxId.isEmpty, status.bleState == .connected,
+         NoGpsBoxSheet.isBoxHeard(status) {
+        sections.append(Section(rows: [.finishAssembly]))
+      }
     }
     // Footers are not updated in place.
     let footers = sections.map(\.footer)
@@ -229,6 +240,14 @@ final class NoGpsBoxPage: MWMTableViewController {
     case .shareRoute:
       content.text = L("nogps_route_share")
       cell.accessoryView = shareRoute
+    case .assemblyBanner:
+      content.text = NoGpsBoxSheet.assemblyBannerText(status)
+      content.textProperties.color = .systemRed
+      content.textProperties.font = .systemFont(ofSize: UIFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .bold)
+    case .finishAssembly:
+      content.text = L("nogps_assembly_finish")
+      content.textProperties.color = .systemRed
+      cell.selectionStyle = .default
     case .readOnly:
       // The phone that follows the other one shows its place.
       content.text = [L("nogps_box_read_only"), NoGpsStatusBar.peerPositionText(status)].compactMap { $0 }
@@ -312,6 +331,8 @@ final class NoGpsBoxPage: MWMTableViewController {
       refresh()
     case .clearSpeed:
       Self.confirmClearSpeed(from: self) { [weak self] in self?.refresh() }
+    case .finishAssembly:
+      confirmFinishAssembly()
     case .calibration:
       navigationController?.pushViewController(NoGpsCalibrationPage(), animated: true)
     default:
@@ -375,8 +396,20 @@ final class NoGpsBoxPage: MWMTableViewController {
     return text
   }
 
+  /// The box of the bench is no car of the user: the car driven before belongs to another box.
   private var currentCar: NoGpsCar? {
-    NoGps.cars().first { $0.carId == status.carId }
+    status.assemblyMode ? nil : NoGps.cars().first { $0.carId == status.carId }
+  }
+
+  /// The box erases all it keeps and restarts as a new box of a customer, see NoGpsControls for the result.
+  private func confirmFinishAssembly() {
+    let alert = UIAlertController(title: L("nogps_assembly_finish_title"), message: L("nogps_assembly_finish_text"),
+                                  preferredStyle: .alert)
+    alert.addAction(UIAlertAction(title: L("cancel"), style: .cancel))
+    alert.addAction(UIAlertAction(title: L("nogps_assembly_finish"), style: .destructive) { _ in
+      NoGps.finishAssembly()
+    })
+    present(alert, animated: true)
   }
 
   private func missingParts() -> [String] {

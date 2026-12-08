@@ -23,6 +23,8 @@ final class NoGpsBoxSheet: MWMTableViewController, UINavigationControllerDelegat
     case gpsBlock
     case search
     case buy
+    /// The assembly mode: the box of the bench keeps nothing here, see NoGpsStatus.assemblyMode.
+    case assemblyBanner
   }
 
   private struct Section {
@@ -320,6 +322,10 @@ final class NoGpsBoxSheet: MWMTableViewController, UINavigationControllerDelegat
       // The last car is forgotten.
       sections = [gps, Section(rows: [.buy], footer: L("nogps_box_buy_text"))]
     }
+    // Over the rows of every state: the box of the bench is looked for or connected.
+    if status.assemblyMode {
+      sections.insert(Section(rows: [.assemblyBanner]), at: 0)
+    }
     // Footers are not updated in place.
     let footers = sections.map(\.footer)
     if footers != shownFooters {
@@ -331,7 +337,9 @@ final class NoGpsBoxSheet: MWMTableViewController, UINavigationControllerDelegat
 
   /// The car driven now opens its page. Without a box set up, or with an adapter that is not a box, there is no car.
   private func updateTitle() {
-    let car = status.inertialEnabled && !searching ? NoGps.cars().first { $0.carId == status.carId } : nil
+    // The box of the bench is no car of the user: the car driven before belongs to another box.
+    let car = status.inertialEnabled && !searching && !status.assemblyMode
+      ? NoGps.cars().first { $0.carId == status.carId } : nil
     let opensCar = car != nil
     let title = car.map { Self.carName($0) } ?? L("nogps_box_title")
     guard title != shownTitle || titleButton.isUserInteractionEnabled != opensCar else { return }
@@ -374,6 +382,12 @@ final class NoGpsBoxSheet: MWMTableViewController, UINavigationControllerDelegat
     guard header.frame.width != width || header.frame.height != height else { return }
     header.frame = CGRect(x: 0, y: 0, width: width, height: height)
     tableView.tableHeaderView = header
+  }
+
+  /// "Assembly mode: box C47D, nothing is saved", or that the box is looked for.
+  static func assemblyBannerText(_ status: NoGpsStatus) -> String {
+    status.assemblyBoxId.isEmpty ? L("nogps_assembly_searching")
+      : String(format: L("nogps_assembly_banner"), status.assemblyBoxId)
   }
 
   /// The box sends its data: it is connected, whatever it tells.
@@ -503,6 +517,10 @@ final class NoGpsBoxSheet: MWMTableViewController, UINavigationControllerDelegat
       return cell
     case .gpsBlock:
       content.text = L("nogps_gps_block")
+    case .assemblyBanner:
+      content.text = Self.assemblyBannerText(status)
+      content.textProperties.color = .systemRed
+      content.textProperties.font = .systemFont(ofSize: UIFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .bold)
     case .linkAction:
       content.text = Self.linkActionText(status.bleState)
       content.textProperties.color = .linkBlue
