@@ -61,6 +61,10 @@ All the following commands require an app restart:
 
 - `?nogps-crash`: Fails a `CHECK` in the core on purpose, so the app crashes. With "Send crash reports" on and a build that has a Sentry DSN (not Debug), the report arrives in Sentry on the next launch with the failed condition in its extras (`assert.message`, `assert.source`). It is how the whole path gets re-checked after a change to it, see `docs/nogps/crash-reports.md`.
 
+## Sensor box
+
+- `?nogps-assembly`: Turns the assembly mode on until the app restarts, and off again when typed a second time. For a box at the assembly bench: the app connects to the nearest box that advertises the assembly flag (bit 3 of BLE-13) without pairing and keeps nothing of it, no car, no key, no values. The Box sheet shows a banner and a **Finish assembly** row that sends `ASSEMBLY_DONE`. See `docs/nogps/esp32-firmware-spec.md`, BLE-17.
+
 ## Routing
 
 - `?debug-cam`: Force-enables speed cameras in all countries.
