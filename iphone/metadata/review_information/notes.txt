@@ -1,8 +1,8 @@
 NonGPS Maps is offline car navigation, based on Organic Maps, for places where GPS is jammed or spoofed.
 
-Hardware: the navigation without GPS needs the NonGPS sensor box, a small device in the car's OBD-II port. It reads the car's speed, has a gyroscope and an accelerometer, and sends the turns and the speed to the phone over Bluetooth LE. The app then keeps the car on the roads by dead reckoning. The box is a physical product sold outside the app (pre-order at https://non-gps.com); the app has no in-app purchases. Video about the box and how it works with the app: https://www.youtube.com/watch?v=BYbbaL3aJX4
+Hardware: the navigation without GPS needs the NonGPS sensor box, a small device in the car's OBD-II port. It reads the car's speed, has a gyroscope and an accelerometer, and sends the turns and the speed to the phone over Bluetooth LE. The app then keeps the car on the roads by dead reckoning. The box is a physical product sold outside the app (pre-order at https://non-gps.com); the app has no in-app purchases.
 
-Without the box the app works as regular offline maps with search and turn-by-turn navigation, and in the manual mode the user places the position mark on the map by hand. All of this can be reviewed without the box.
+Without the box the app works as regular offline maps with search and turn-by-turn navigation, and in the manual mode the user places the position mark on the map by hand. All of this can be reviewed without the box. The "Buy the box" row in the menu and on the box sheet opens the product page on our website. A video of the app driving with the box on an iPhone is not ready yet; we will send it if you need it for the review.
 
 Permissions:
 - Bluetooth: to connect to the sensor box.
