@@ -88,6 +88,11 @@ class Esp32BleTransport
   private static final int FLAG_PAIRING_OPEN = 1;
   private static final int FLAG_FULL = 1 << 1;
   private static final int FLAG_HAS_PHONES = 1 << 2;
+  // The box has never been paired and keeps no bond: it takes an unencrypted link (the assembly mode, see
+  // docs/nogps/esp32-firmware-spec.md, BLE-13).
+  private static final int FLAG_ASSEMBLY = 1 << 3;
+  // The nearest of the assembly boxes is taken: the others are heard in this time first.
+  private static final long ASSEMBLY_PICK_MS = 1000;
   // A line of the box fits a notification with it, the default of 23 has no room even for a command.
   private static final int MTU = 247;
   private static final long RETRY_DELAY_MS = 2000;
@@ -180,6 +185,14 @@ class Esp32BleTransport
   private BluetoothDevice mBondLostBox;
   // The user adds a car: only a box that is not of a known car is connected.
   private boolean mNewBoxOnly;
+  // The assembly mode of the core is on: only a box of the bench is connected, with no pairing, and nothing of it is
+  // kept here.
+  private boolean mAssembly;
+  // The assembly box with the strongest signal heard since the search started, it is connected after
+  // ASSEMBLY_PICK_MS.
+  @Nullable
+  private ScanResult mAssemblyBest;
+  private final Runnable mAssemblyPick = this::connectAssemblyBest;
   // The cars and the current one, as the search starts.
   private final Set<String> mCarIds = new HashSet<>();
   // The boxes seen in the scan, also while one is connected: the Box sheet offers a car whose box is awake.
@@ -259,6 +272,7 @@ class Esp32BleTransport
     releaseWake();
     cancelRearmWake();
     mOpen = true;
+    mAssembly = NoGps.nativeIsAssemblyMode();
     mRetryDelayMs = RETRY_DELAY_MS;
     mSilentConnections = 0;
     mBondLost = false;
@@ -493,6 +507,8 @@ class Esp32BleTransport
     mNearbyBoxes.clear();
     mMainHandler.removeCallbacks(mStarter);
     mMainHandler.removeCallbacks(mPairingClosedEnd);
+    mMainHandler.removeCallbacks(mAssemblyPick);
+    mAssemblyBest = null;
     mContext.unregisterReceiver(mReceiver);
     stopScan();
     closeGatt();
@@ -536,6 +552,8 @@ class Esp32BleTransport
     mMainHandler.removeCallbacks(mStarter);
     if (!mOpen)
       return;
+    mMainHandler.removeCallbacks(mAssemblyPick);
+    mAssemblyBest = null;
     if (mGatt != null)
     {
       // Android turns a long scan into one that finds nothing, as below.
@@ -679,6 +697,11 @@ class Esp32BleTransport
   {
     if (mGatt != null)
       return;
+    if (mAssembly)
+    {
+      onAssemblyBoxFound(result);
+      return;
+    }
     final BluetoothDevice device = result.getDevice();
     final boolean bonded = device.getBondState() == BluetoothDevice.BOND_BONDED;
     final String id = getBoxId(result);
@@ -719,9 +742,58 @@ class Esp32BleTransport
       mMainHandler.postDelayed(mPairingClosedEnd, PAIRING_CLOSED_TIMEOUT_MS);
       return;
     }
-    Logger.i(TAG, "Found " + device.getAddress() + " " + id + " rssi " + result.getRssi() + " bonded " + bonded);
+    connect(result, bonded, bonded && !mNewBoxOnly);
+  }
+
+  /**
+   * The box of the assembly bench is told by its flag. The nearest one is taken, so the boxes are heard for a moment
+   * first. No car, no pairing and no forgotten box matter here.
+   */
+  private void onAssemblyBoxFound(@NonNull ScanResult result)
+  {
+    final ScanRecord record = result.getScanRecord();
+    final byte[] data = record != null ? record.getManufacturerSpecificData(MANUFACTURER_ID) : null;
+    if (!isAssemblyBox(data, BuildConfig.DEBUG) || !isNearer(result.getRssi(), mAssemblyBest))
+      return;
+    if (mAssemblyBest == null)
+      mMainHandler.postDelayed(mAssemblyPick, ASSEMBLY_PICK_MS);
+    mAssemblyBest = result;
+  }
+
+  private static boolean isNearer(int rssi, @Nullable ScanResult best)
+  {
+    return best == null || rssi > best.getRssi();
+  }
+
+  private void connectAssemblyBest()
+  {
+    final ScanResult result = mAssemblyBest;
+    mAssemblyBest = null;
+    if (result != null && mOpen && mGatt == null)
+      connect(result, false /* bonded */, false /* wakes */);
+  }
+
+  /**
+   * The box is told to advertise the assembly flag. A debug build takes a box that advertises no data at all as one:
+   * the box simulator can't advertise them on macOS, see tools/python/nogps_box_sim.py.
+   */
+  @VisibleForTesting
+  static boolean isAssemblyBox(@Nullable byte[] manufacturerData, boolean debugBuild)
+  {
+    if (manufacturerData == null)
+      return debugBuild;
+    return manufacturerData.length >= 2 && (manufacturerData[1] & FLAG_ASSEMBLY) != 0;
+  }
+
+  @SuppressLint("MissingPermission")
+  private void connect(@NonNull ScanResult result, boolean bonded, boolean wakes)
+  {
+    final BluetoothDevice device = result.getDevice();
+    final String id = getBoxId(result);
+    Logger.i(TAG, "Found " + device.getAddress() + " " + id + " rssi " + result.getRssi() + " bonded " + bonded
+                      + (mAssembly ? " assembly" : ""));
     mBoxId = id;
-    mWakeBox = bonded && !mNewBoxOnly ? device : null;
+    mWakeBox = wakes ? device : null;
     mWakeBoxId = mWakeBox != null ? id : null;
     mMainHandler.removeCallbacks(mStarter);
     mMainHandler.removeCallbacks(mPairingClosedEnd);
@@ -784,12 +856,13 @@ class Esp32BleTransport
 
   /**
    * The subscription needs no encryption: bytes of a device that is not paired in the system may be a fake box's or a
-   * neighbour's. The box simulator of a debug build is taken as it is, see isSimulator().
+   * neighbour's. The box simulator of a debug build is taken as it is, see isSimulator(). So is a box of the assembly
+   * bench, which the user has asked for with the assembly mode: it has no pairing and keeps no bond.
    */
   @VisibleForTesting
-  static boolean takesLines(int bondState, boolean simulator)
+  static boolean takesLines(int bondState, boolean simulator, boolean assembly)
   {
-    return bondState == BluetoothDevice.BOND_BONDED || simulator;
+    return bondState == BluetoothDevice.BOND_BONDED || simulator || assembly;
   }
 
   /**
@@ -1249,7 +1322,7 @@ class Esp32BleTransport
   {
     mMainHandler.post(() -> {
       // The bytes of a closed connection are dropped.
-      if (gatt != mGatt || !takesLines(gatt.getDevice().getBondState(), mSimulator))
+      if (gatt != mGatt || !takesLines(gatt.getDevice().getBondState(), mSimulator, mAssembly))
         return;
       if (!mHeard)
       {
@@ -1280,7 +1353,8 @@ class Esp32BleTransport
       mWakeBoxId = mBoxId;
     }
     final Set<String> forgotten = getForgottenBoxes();
-    if (mBoxId != null && forgotten.remove(mBoxId))
+    // The box of the bench is no car: nothing of it is kept.
+    if (!mAssembly && mBoxId != null && forgotten.remove(mBoxId))
       getPrefs().edit().putStringSet(FORGOTTEN_BOXES, forgotten).apply();
     startNearbyScan();
   }
@@ -1401,7 +1475,7 @@ class Esp32BleTransport
       // A box that is not paired yet is connected after the pairing, see onBondStateChanged().
       if (enterMissedPairing(gatt))
         return;
-      if (takesLines(gatt.getDevice().getBondState(), mSimulator))
+      if (takesLines(gatt.getDevice().getBondState(), mSimulator, mAssembly))
         setState(STATE_CONNECTED);
     }
     else if (status != BluetoothGatt.GATT_INSUFFICIENT_AUTHENTICATION

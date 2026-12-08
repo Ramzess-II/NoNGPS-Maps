@@ -46392,6 +46392,48 @@ tags = android-app
 en = The box is reset, the car is forgotten
 uk = Блок скинуто, авто забуто
 
+[nogps_assembly_banner]
+comment = Banner of the Box sheet in the assembly mode (the box of the bench, `?nogps-assembly`): %1$@ is the id of the box
+tags = android-app,apple-maps
+en = Assembly mode: box %1$@, nothing is saved
+uk = Режим складання: блок %1$@, нічого не зберігається
+
+[nogps_assembly_searching]
+comment = Banner of the Box sheet in the assembly mode while no box of the bench is connected yet
+tags = android-app,apple-maps
+en = Assembly mode: looking for a box, nothing is saved
+uk = Режим складання: шукаємо блок, нічого не зберігається
+
+[nogps_assembly_finish]
+comment = Red row of the Box page in the assembly mode: the box of the bench is finished and becomes a box of a customer
+tags = android-app,apple-maps
+en = Finish assembly
+uk = Завершити складання
+
+[nogps_assembly_finish_title]
+comment = Title of the question before the assembly of the sensor box is finished
+tags = android-app,apple-maps
+en = Finish the assembly of this box?
+uk = Завершити складання цього блока?
+
+[nogps_assembly_finish_text]
+comment = Question before the assembly of the sensor box is finished: the box erases everything and restarts as a new box of a customer
+tags = android-app,apple-maps
+en = The box erases everything it keeps and restarts as a new box. The customer pairs it with the code 123456. Do it only when the box has passed its tests.
+uk = Блок стирає все, що зберігає, і перезапускається як новий. Покупець спарює його з кодом 123456. Робіть це, лише коли блок пройшов перевірки.
+
+[nogps_assembly_done]
+comment = Message: the sensor box of the bench is finished and restarts as new, the next box is looked for
+tags = android-app,apple-maps
+en = The assembly is finished. Looking for the next box
+uk = Складання завершено. Шукаємо наступний блок
+
+[nogps_assembly_failed]
+comment = Message: the sensor box of the bench has not finished its assembly
+tags = android-app,apple-maps
+en = The box did not finish the assembly
+uk = Блок не завершив складання
+
 [nogps_box_reset_unpair]
 comment = Message on Android: the sensor box is erased and the car is forgotten. The old pairing of the phone only blocks the next connection, and the app could not remove it. %1$@ is the id of the box
 tags = android-app

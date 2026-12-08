@@ -242,6 +242,8 @@ public class BoxBottomSheet extends BottomSheetDialogFragment
   private LinearLayout mPhonesRows;
   private View mPhonesReadOnly;
   private View mCarReset;
+  private TextView mAssemblyBanner;
+  private View mAssemblyFinish;
   private TextView mAddPhone;
   private ColorStateList mAddPhoneColors;
   // The texts of the phone rows shown: the rows are made again when they change.
@@ -456,6 +458,9 @@ public class BoxBottomSheet extends BottomSheetDialogFragment
     mPhonesReadOnly = view.findViewById(R.id.box_phones_read_only);
     mCarReset = view.findViewById(R.id.box_car_reset);
     mCarReset.setOnClickListener(v -> confirmFactoryReset());
+    mAssemblyBanner = view.findViewById(R.id.box_assembly_banner);
+    mAssemblyFinish = view.findViewById(R.id.box_assembly_finish);
+    mAssemblyFinish.setOnClickListener(v -> confirmFinishAssembly());
     mAddPhone = view.findViewById(R.id.box_add_phone);
     mAddPhoneColors = mAddPhone.getTextColors();
     mAddPhone.setOnClickListener(v -> addPhone());
@@ -704,6 +709,7 @@ public class BoxBottomSheet extends BottomSheetDialogFragment
       return;
     }
     updateAddPhone(status);
+    updateAssembly(status);
     mBackFromPage.setEnabled(mPage != Page.MAIN);
     for (Page page : Page.values())
     {
@@ -735,6 +741,23 @@ public class BoxBottomSheet extends BottomSheetDialogFragment
     case CALIBRATION -> updateCalibration(status);
     case SPRINT_TO_100, SPRINT_QUARTER_MILE -> updateSprintPage();
     }
+  }
+
+  /**
+   * The box of the bench keeps nothing here: the banner says so, the car pages are not reached, and the box can be
+   * finished.
+   */
+  private void updateAssembly(@NonNull NoGps.Status status)
+  {
+    mAssemblyBanner.setVisibility(status.assemblyMode ? View.VISIBLE : View.GONE);
+    if (status.assemblyMode)
+    {
+      mAssemblyBanner.setText(status.assemblyBoxId.isEmpty()
+                                  ? getString(R.string.nogps_assembly_searching)
+                                  : getString(R.string.nogps_assembly_banner, status.assemblyBoxId));
+    }
+    mAssemblyFinish.setVisibility(
+        status.assemblyMode && !status.assemblyBoxId.isEmpty() && isConnected(status) ? View.VISIBLE : View.GONE);
   }
 
   private void updateMain(@NonNull NoGps.Status status)
@@ -1039,6 +1062,19 @@ public class BoxBottomSheet extends BottomSheetDialogFragment
         .show();
   }
 
+  /**
+   * The box erases all it keeps and restarts as a new box of a customer, see MwmActivity for the result.
+   */
+  private void confirmFinishAssembly()
+  {
+    new MaterialAlertDialogBuilder(requireContext())
+        .setTitle(R.string.nogps_assembly_finish_title)
+        .setMessage(R.string.nogps_assembly_finish_text)
+        .setPositiveButton(R.string.nogps_assembly_finish, (dialog, which) -> NoGps.nativeFinishAssembly())
+        .setNegativeButton(R.string.cancel, null)
+        .show();
+  }
+
   private void confirmForgetCar(@NonNull NoGps.Car car)
   {
     final Context context = requireContext();
@@ -1337,6 +1373,9 @@ public class BoxBottomSheet extends BottomSheetDialogFragment
   @Nullable
   private static NoGps.Car currentCar(@NonNull NoGps.Status status)
   {
+    // The box connected is no car of the user: the car driven before belongs to another box.
+    if (status.assemblyMode)
+      return null;
     for (NoGps.Car car : NoGps.nativeGetCars())
     {
       if (car.id.equals(status.carId))
