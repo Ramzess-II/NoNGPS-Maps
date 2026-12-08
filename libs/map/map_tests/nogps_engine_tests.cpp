@@ -8685,6 +8685,16 @@ UNIT_TEST(NoGps_Engine_AssemblyModeKeepsNothingOfTheBox)
        ());
 }
 
+UNIT_TEST(NoGps_Engine_AssemblyModeDoesNotSaveSearchedBox)
+{
+  Env env(false /* inertial */);
+  env.m_engine.SetAssemblyMode(true);
+  env.m_engine.SetInertialNavigationEnabled(true);
+  env.ConnectBox();
+  HearBox(env, "C47D");
+  TEST(!env.m_storage.Get<bool>(Storage::kInertialEnabled, false), ());
+}
+
 UNIT_TEST(NoGps_Engine_FinishAssemblyTellsThePlatform)
 {
   Env env(true /* inertial */);

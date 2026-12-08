@@ -1889,7 +1889,8 @@ void Engine::StartInertialNavigation()
 
 void Engine::SaveHeardBox()
 {
-  if (!m_boxSearched)
+  // A bench box is not the user's: nothing of it is kept.
+  if (!m_boxSearched || m_assemblyMode)
     return;
   auto const state = m_inertial->GetSourceState();
   if (state == SourceState::Disconnected || state == SourceState::Connecting)
