@@ -1,8 +1,13 @@
-This application provides offline maps with turn-by-turn car navigation.
+NonGPS Maps is offline car navigation, based on Organic Maps, for places where GPS is jammed or spoofed.
 
-Here is a video link on footage of our app running on a physical iOS device, as requested:
+Hardware: the navigation without GPS needs the NonGPS sensor box, a small device in the car's OBD-II port. It reads the car's speed, has a gyroscope and an accelerometer, and sends the turns and the speed to the phone over Bluetooth LE. The app then keeps the car on the roads by dead reckoning. The box is a physical product sold outside the app (pre-order at https://non-gps.com); the app has no in-app purchases. Video about the box and how it works with the app: https://www.youtube.com/watch?v=BYbbaL3aJX4
 
-https://www.icloud.com/iclouddrive/07qKFUP6hrsg_GZyE2EUAxTvQ#Demo
+Without the box the app works as regular offline maps with search and turn-by-turn navigation, and in the manual mode the user places the position mark on the map by hand. All of this can be reviewed without the box.
 
-The location services are needed to display the user's position on the map (00:35) and turn-by-turn navigation (01:00). The background location services are needed for optional background track recording. This background tracking feature is optional and can be enabled/disabled by the user in Settings (see 02:00). If enabled, the user will see the last track on the map (see 04:00). We care about privacy and don't send any location and other personal data to remote servers in the foreground or the background modes.
-Audio is needed for turn-by-turn navigation to inform the user whether to turn left or right, how much distance to the turn, etc.
+Permissions:
+- Bluetooth: to connect to the sensor box.
+- Location: to show the position on the map, for navigation, and to detect when GPS is spoofed. Background location keeps navigation and the optional track recording running while the screen is off.
+- Audio: voice guidance for turn-by-turn navigation.
+- Microphone: only when the user taps the voice flag on the map to record a voice note about a test drive.
+
+No account is needed. Location and other personal data are not sent to our servers. Privacy policy: https://github.com/Ramzess-II/NoNGPS-Maps/blob/master/docs/nogps/privacy-policy.md
