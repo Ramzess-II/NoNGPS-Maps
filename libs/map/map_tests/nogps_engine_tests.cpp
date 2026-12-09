@@ -4046,6 +4046,21 @@ UNIT_TEST(NoGps_MaxCars)
   TEST_EQUAL(cars.GetCars().size(), CarStorage::kMaxCars, ());
 }
 
+UNIT_TEST(NoGps_Engine_ForgetsOtherCarWithoutItsBox)
+{
+  Env env(true /* inertial */);
+  HearBox(env, "C47D");
+  HearBox(env, "42FD");
+  TEST_EQUAL(env.m_engine.GetStatus().m_carId, "42FD", ());
+
+  // The old car is forgotten from the list while the box of the car driven now leads it.
+  env.m_engine.ForgetCar("C47D");
+  TEST_EQUAL(CarIds(env.m_engine.GetCars()), std::vector<std::string>({"42FD"}), ());
+  TEST_EQUAL(env.m_engine.GetStatus().m_carId, "42FD", ());
+  TEST(env.m_engine.GetStatus().m_inertialEnabled, ());
+  TEST(env.m_delegate.m_esp32BleOpen, ());
+}
+
 UNIT_TEST(NoGps_Engine_KeepsCalibrationForEachCar)
 {
   // The roads have told the speedometer is 5% low at 30-40 km/h, before the cars.
