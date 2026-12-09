@@ -34,6 +34,7 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ListView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import androidx.activity.ComponentDialog;
@@ -921,7 +922,8 @@ public class BoxBottomSheet extends BottomSheetDialogFragment
   }
 
   /**
-   * The cars over the title of the car page: picking one drives it and the page shows it, the last entry adds a car.
+   * The cars over the title of the car page: picking one drives it and the page shows it, a long press forgets it,
+   * the last entry adds a car.
    */
   private void showCarMenu(@NonNull View anchor)
   {
@@ -951,6 +953,17 @@ public class BoxBottomSheet extends BottomSheetDialogFragment
       }
     });
     menu.show();
+    // A long press forgets a car without driving it: the box of an old car may never be near again.
+    final ListView list = menu.getListView();
+    if (list != null)
+      list.setOnItemLongClickListener((parent, view, position, id) -> {
+        final NoGps.Car car = entries.get(position).car();
+        if (car == null)
+          return false;
+        menu.dismiss();
+        confirmForgetCar(car);
+        return true;
+      });
   }
 
   /**
@@ -1083,12 +1096,15 @@ public class BoxBottomSheet extends BottomSheetDialogFragment
         .setMessage(R.string.nogps_car_forget_text)
         .setPositiveButton(R.string.nogps_car_forget,
                            (dialog, which) -> {
+                             final boolean current = car.id.equals(NoGps.getStatus().carId);
                              MwmApplication.from(context).getLocationHelper().forgetCar(car.id);
                              // The last car: the box is not looked for, the sheet offers to buy one.
                              if (!NoGps.getStatus().inertialEnabled)
                                dismiss();
-                             else
+                             else if (current)
                                showPage(Page.MAIN);
+                             else
+                               update();
                            })
         .setNegativeButton(R.string.cancel, null)
         .show();
