@@ -479,10 +479,10 @@ void NotifyTTSStatus()
   MWMTextToSpeech * tts = gTTS;
   if (!tts)
   {
-    // The first launch enables the voice. -initTTS applies both switches when it is first needed.
+    // What -setActive: would do, without reading the voices: -initTTS restores the switch from kIsTTSActive.
     [ud setBool:enabled forKey:kIsTTSEnabled];
-    if (enabled)
-      [ud setBool:YES forKey:kIsTTSActive];
+    [ud setBool:enabled forKey:kIsTTSActive];
+    [MWMRouter enableTurnNotifications:enabled];
     NotifyTTSStatus();
     return;
   }
