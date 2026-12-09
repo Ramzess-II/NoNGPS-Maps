@@ -8744,6 +8744,18 @@ UNIT_TEST(NoGps_Engine_AssemblyModeKeepsGpsChoiceAndCurrentCar)
   TEST(env.m_engine.GetStatus().m_gpsDisabled, ());
 }
 
+UNIT_TEST(NoGps_Engine_AssemblyModeKeepsAdapterValuesOffBoxCar)
+{
+  TestStorage storage;
+  storage.Set(Storage::kElm327Address, std::string("00:11:22:33:44:55"));
+  storage.Set(Storage::kCurrentCar, std::string("C47D"));
+  CarStorage cars(storage);
+  cars.SetAssembly(true);
+  cars.SetString(Storage::kSpeedFactor, "adapter");
+  TEST_EQUAL(storage.Get<std::string>(Storage::kSpeedFactor, ""), "adapter", ());
+  TEST(!storage.GetString(CarStorage::GetCarKey("C47D", Storage::kSpeedFactor)), ());
+}
+
 UNIT_TEST(NoGps_Engine_FinishAssemblyTellsThePlatform)
 {
   Env env(true /* inertial */);
