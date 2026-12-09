@@ -395,7 +395,8 @@ using namespace osm_auth_ios;
 
 - (void)enableTTSForTheFirstTime
 {
-  if (![MWMTextToSpeech savedLanguage].length)
+  // Not by an empty saved language: it is saved only once the voice is first used.
+  if ([FirstSession isFirstSession])
     [MWMTextToSpeech setTTSEnabled:YES];
 }
 
