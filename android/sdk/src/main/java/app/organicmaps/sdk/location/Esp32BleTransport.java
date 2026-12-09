@@ -356,6 +356,8 @@ class Esp32BleTransport
     final Set<String> forgotten = getForgottenBoxes();
     if (forgotten.add(id))
       getPrefs().edit().putStringSet(FORGOTTEN_BOXES, forgotten).apply();
+    // Under the limit at once: the box of a new car is taken before the next scan.
+    mCarIds.remove(id);
     if (id.equals(mWakeBoxId))
     {
       mWakeBox = null;
