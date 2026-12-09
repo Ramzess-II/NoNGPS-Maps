@@ -8695,6 +8695,55 @@ UNIT_TEST(NoGps_Engine_AssemblyModeDoesNotSaveSearchedBox)
   TEST(!env.m_storage.Get<bool>(Storage::kInertialEnabled, false), ());
 }
 
+UNIT_TEST(NoGps_Engine_AssemblyModeStartsNoTripFile)
+{
+  Env env(true /* inertial */);
+  env.m_clock.Advance(Engine::kTripFileLinkGapMs);
+  env.m_engine.SetAssemblyMode(true);
+  env.m_engine.OnEsp32BleState(BleState::Searching);
+  env.m_clock.Advance(Engine::kTripFileLinkGapMs);
+  env.ConnectBox();
+  TEST_EQUAL(TripsStarted(env), 0, ());
+  // The mode off: the box of the user is a trip again.
+  env.m_engine.SetAssemblyMode(false);
+  env.m_engine.OnEsp32BleState(BleState::Searching);
+  env.m_clock.Advance(Engine::kTripFileLinkGapMs);
+  env.ConnectBox();
+  TEST_EQUAL(TripsStarted(env), 1, ());
+}
+
+UNIT_TEST(NoGps_Engine_AssemblyModeOpensBoxSourceUnsaved)
+{
+  // A fresh install: no box chosen, and the phone is the source of the adapter.
+  Env env(false /* inertial */, nullptr,
+          [](TestStorage & storage) { storage.Set(Storage::kElm327Address, std::string("00:11:22:33:44:55")); });
+  int const opens = env.m_delegate.m_esp32BleOpens;
+  env.m_engine.SetAssemblyMode(true);
+  TEST_EQUAL(env.m_delegate.m_esp32BleOpens, opens + 1, ());
+  TEST(env.m_engine.GetStatus().m_esp32Source, ());
+  TEST(env.m_engine.GetStatus().m_inertialEnabled, ());
+  TEST(!env.m_storage.Get<bool>(Storage::kInertialEnabled, false), ());
+  TEST(!env.m_storage.Get<bool>(Storage::kEsp32Source, false), ());
+
+  env.m_engine.SetAssemblyMode(false);
+  TEST(!env.m_engine.GetStatus().m_esp32Source, ());
+  TEST(!env.m_engine.GetStatus().m_inertialEnabled, ());
+}
+
+UNIT_TEST(NoGps_Engine_AssemblyModeKeepsGpsChoiceAndCurrentCar)
+{
+  Env env(false /* inertial */, nullptr, [](TestStorage & storage)
+  {
+    storage.Set(Storage::kElm327Address, std::string("00:11:22:33:44:55"));
+    storage.Set(Storage::kCurrentCar, std::string("C47D"));
+  });
+  env.m_engine.SetGpsDisabled(true);
+  env.m_engine.SetAssemblyMode(true);
+  env.m_engine.SetAssemblyMode(false);
+  TEST(env.m_storage.Get<bool>(Storage::kGpsDisabled, false), ());
+  TEST(env.m_engine.GetStatus().m_gpsDisabled, ());
+}
+
 UNIT_TEST(NoGps_Engine_FinishAssemblyTellsThePlatform)
 {
   Env env(true /* inertial */);

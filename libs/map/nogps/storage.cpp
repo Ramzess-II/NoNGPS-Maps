@@ -160,7 +160,8 @@ std::vector<Car> CarStorage::GetCars() const
 std::string CarStorage::GetCurrentCar() const
 {
   // The adapter is not a box: the car it is in is not known.
-  if (!m_storage.IsEsp32Source())
+  // Its own answer: the assembly mode is set on this storage, not on the one it wraps.
+  if (!IsEsp32Source())
     return {};
   return m_storage.Get<std::string>(kCurrentCar, "");
 }
