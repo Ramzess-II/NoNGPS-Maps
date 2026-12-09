@@ -148,6 +148,22 @@ MWMTTSVoice * VoiceFromSpeechVoice(AVSpeechSynthesisVoice * voice)
 
 using Observer = id<MWMTextToSpeechObserver>;
 using Observers = NSHashTable<Observer>;
+
+// Made on first use, never during launch: its init reads the installed voices, and on a fresh device the
+// speech service takes longer to list them than the launch watchdog allows.
+MWMTextToSpeech * gTTS = nil;
+
+Observers * TTSObservers()
+{
+  static Observers * observers = [Observers weakObjectsHashTable];
+  return observers;
+}
+
+void NotifyTTSStatus()
+{
+  for (Observer observer in TTSObservers())
+    [observer onTTSStatusUpdated];
+}
 }  // namespace
 
 @interface MWMTTSLanguage ()
@@ -317,8 +333,6 @@ using Observers = NSHashTable<Observer>;
 @property(nonatomic, copy) void (^previewCompletion)(void);
 @property(nonatomic) AVAudioPlayer * audioPlayer;
 
-@property(nonatomic) Observers * observers;
-
 - (void)invalidateVoiceCatalog;
 
 @end
@@ -328,14 +342,14 @@ using Observers = NSHashTable<Observer>;
 + (MWMTextToSpeech *)tts
 {
   static dispatch_once_t onceToken;
-  static MWMTextToSpeech * tts = nil;
-  dispatch_once(&onceToken, ^{ tts = [[self alloc] initTTS]; });
-  return tts;
+  dispatch_once(&onceToken, ^{ gTTS = [[self alloc] initTTS]; });
+  return gTTS;
 }
 
 + (void)applicationDidBecomeActive
 {
-  [[self tts] invalidateVoiceCatalog];
+  // Nothing to invalidate before the first use, and making it here would read the voices during launch.
+  [gTTS invalidateVoiceCatalog];
 }
 
 - (void)invalidateVoiceCatalog
@@ -401,7 +415,6 @@ using Observers = NSHashTable<Observer>;
   self = [super init];
   if (self)
   {
-    _observers = [Observers weakObjectsHashTable];
     if (@available(iOS 17.0, *))
     {
       [NSNotificationCenter.defaultCenter addObserver:self
@@ -462,10 +475,19 @@ using Observers = NSHashTable<Observer>;
 {
   if ([self isTTSEnabled] == enabled)
     return;
-  auto tts = [self tts];
+  NSUserDefaults * ud = NSUserDefaults.standardUserDefaults;
+  MWMTextToSpeech * tts = gTTS;
+  if (!tts)
+  {
+    // The first launch enables the voice. -initTTS applies both switches when it is first needed.
+    [ud setBool:enabled forKey:kIsTTSEnabled];
+    if (enabled)
+      [ud setBool:YES forKey:kIsTTSActive];
+    NotifyTTSStatus();
+    return;
+  }
   if (!enabled)
     [tts setActive:NO];
-  NSUserDefaults * ud = NSUserDefaults.standardUserDefaults;
   [ud setBool:enabled forKey:kIsTTSEnabled];
 
   [tts onTTSStatusUpdated];
@@ -813,20 +835,19 @@ using Observers = NSHashTable<Observer>;
 
 - (void)onTTSStatusUpdated
 {
-  for (Observer observer in self.observers)
-    [observer onTTSStatusUpdated];
+  NotifyTTSStatus();
 }
 
 #pragma mark - Add/Remove Observers
 
 + (void)addObserver:(id<MWMTextToSpeechObserver>)observer
 {
-  [[self tts].observers addObject:observer];
+  [TTSObservers() addObject:observer];
 }
 
 + (void)removeObserver:(id<MWMTextToSpeechObserver>)observer
 {
-  [[self tts].observers removeObject:observer];
+  [TTSObservers() removeObject:observer];
 }
 
 @end
