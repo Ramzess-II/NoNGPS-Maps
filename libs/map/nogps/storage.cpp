@@ -63,7 +63,8 @@ bool CarStorage::IsCarValue(std::string_view key) const
 
 std::string CarStorage::MapKey(std::string_view key) const
 {
-  if (IsCarValue(key))
+  // What the adapter learns is not a box car's: the assembly mode does not move it onto the car's keys.
+  if (IsCarValue(key) && m_storage.IsEsp32Source())
     if (auto const car = GetCurrentCar(); !car.empty())
       return GetCarKey(car, key);
   return std::string(key);
@@ -160,7 +161,8 @@ std::vector<Car> CarStorage::GetCars() const
 std::string CarStorage::GetCurrentCar() const
 {
   // The adapter is not a box: the car it is in is not known.
-  if (!m_storage.IsEsp32Source())
+  // Its own answer: the assembly mode is set on this storage, not on the one it wraps.
+  if (!IsEsp32Source())
     return {};
   return m_storage.Get<std::string>(kCurrentCar, "");
 }

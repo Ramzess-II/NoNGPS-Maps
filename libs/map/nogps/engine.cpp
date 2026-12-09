@@ -411,6 +411,9 @@ void Engine::OnEsp32BleState(BleState state, bool bondLost, std::string const & 
 
 void Engine::OnBoxLink(bool linked)
 {
+  // A box at the bench is nobody's trip: the phone writes no file for it and has nothing to calibrate.
+  if (m_assemblyMode)
+    linked = false;
   if (linked == m_boxLinked)
     return;
   m_boxLinked = linked;
@@ -1403,10 +1406,18 @@ void Engine::SetAssemblyMode(bool on)
   LOG(LINFO, ("The assembly mode is", on ? "on" : "off"));
   m_assemblyMode = on;
   m_assemblyError.clear();
+  // The mode needs the box source on, and the choice of the user is not touched.
+  m_storage.SetAssembly(on);
   // The box connected is dropped, the platform opens the link again by the rule of the mode. What the old link has to
   // save goes to its own car, as when the car is changed.
-  if (m_inertial && m_inertial->GetEsp32() && IsInertialNavigationEnabled())
-    m_inertial->Start();
+  if (IsInertialNavigationEnabled())
+  {
+    StartInertialNavigation();
+    return;
+  }
+  // The box was on for the mode only. The mode never ignored GPS, so the choice of the user stays.
+  if (m_inertial)
+    m_inertial->Stop();
 }
 
 void Engine::FinishAssembly()
@@ -1498,7 +1509,7 @@ void Engine::StartInertialAtMark(double distanceSinceFixM, double accuracyM)
 
 bool Engine::IsInertialNavigationEnabled() const
 {
-  return m_boxSearched || m_storage.IsInertialEnabled();
+  return m_assemblyMode || m_boxSearched || m_storage.IsInertialEnabled();
 }
 
 void Engine::SetInertialNavigationEnabled(bool enabled)

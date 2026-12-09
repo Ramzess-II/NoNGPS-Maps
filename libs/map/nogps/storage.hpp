@@ -86,7 +86,16 @@ public:
                                            GetString(kBoxPowerOnTime));
   }
   // Who has chosen the ELM327 adapter, when the phone was the default source, keeps the phone.
-  bool IsEsp32Source() const { return Get<bool>(kEsp32Source, Get<std::string>(kElm327Address, "").empty()); }
+  bool IsEsp32Source() const
+  {
+    return m_assembly || Get<bool>(kEsp32Source, Get<std::string>(kElm327Address, "").empty());
+  }
+  // The assembly mode needs the box source whatever the user has chosen. Not saved: it only overrides the answer
+  // above, and the choice of the user comes back with the mode off.
+  void SetAssembly(bool on) { m_assembly = on; }
+
+private:
+  bool m_assembly = false;
 };
 
 /// The storage in the settings of the app.
