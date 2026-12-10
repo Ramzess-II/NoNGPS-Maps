@@ -57,6 +57,8 @@ const MIN_FREE_GB = 15
 // The box tester repo is private, a Flutter app, default branch main. It has no submodules and no gitignored inputs
 // the build needs, but its worktree needs `flutter pub get` (the package config is generated); its gate runs
 // `flutter analyze` and `flutter test`, and where Flutter is missing nothing was tested.
+// The tester's main has no pubspec.yaml until the PR that creates the Flutter project lands: `flutter pub get` exits 1 there.
+const PUB_GET = `{ [ ! -f pubspec.yaml ] || flutter pub get; }`
 const REPOS = {
   [APP_REPO]: { dir: APP, base: 'master', suffix: '', tag: '', what: 'the app' },
   [FW_REPO]: { dir: FIRMWARE, base: 'main', suffix: '-fw', tag: 'fw', what: 'the box firmware' },
@@ -91,7 +93,7 @@ ln -sfn ${FIRMWARE}/keys ${WT(name)}/keys && cp ${FIRMWARE}/sdkconfig ${WT(name)
 (cd ${WT(name)} && npm ci)`
       : isBt(pr)
         ? `git -C ${TESTER} worktree add --no-track -b feature/${name} ${WT(name)} origin/main && \
-(cd ${WT(name)} && flutter pub get)`
+(cd ${WT(name)} && ${PUB_GET})`
         : `${APP}/tools/unix/nogps_worktree.sh add ${name}`
 // The gate's worktree is made at launch and can be removed under a running train. Its branch outlives the directory:
 // prune the stale registration and reuse the branch, as `add -b` fails on one that exists.
@@ -107,7 +109,7 @@ grep -qx 'worktree ${wt}' || rm -rf ${wt})`
 git -C ${SERVER} worktree add ${wt} feature/${name}) && (cd ${wt} && npm ci)`
   if (isBt(pr))
     return `${clear} && (git -C ${TESTER} worktree add --no-track -b feature/${name} ${wt} origin/main || \
-git -C ${TESTER} worktree add ${wt} feature/${name}) && (cd ${wt} && flutter pub get)`
+git -C ${TESTER} worktree add ${wt} feature/${name}) && (cd ${wt} && ${PUB_GET})`
   return isFw(pr)
     ? `${clear} && (git -C ${FIRMWARE} worktree add --no-track -b feature/${name} ${wt} origin/main || \
 git -C ${FIRMWARE} worktree add ${wt} feature/${name}) && ln -sfn ${FIRMWARE}/keys ${wt}/keys && \
@@ -335,7 +337,7 @@ ${SUFFIXES.map((s) =>
 origin/main && (cd ${WT(GATE + s)} && npm ci) (node_modules is gitignored there: the tests and the type check need it)`
     : s === '-bt'
     ? `   - ${WT(GATE + s)}: git -C ${TESTER} worktree add --no-track -b feature/${GATE + s} ${WT(GATE + s)} \
-origin/main && (cd ${WT(GATE + s)} && flutter pub get) (the package config is generated there: analyze and the tests need it)`
+origin/main && (cd ${WT(GATE + s)} && ${PUB_GET}) (the package config is generated there: analyze and the tests need it; a main with no pubspec.yaml yet has nothing to get)`
     : s
     ? `   - ${WT(GATE + s)}: git -C ${FIRMWARE} worktree add --no-track -b feature/${GATE + s} ${WT(GATE + s)} \
 origin/main && ln -sfn ${FIRMWARE}/keys ${WT(GATE + s)}/keys && cp ${FIRMWARE}/sdkconfig \

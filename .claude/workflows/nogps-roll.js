@@ -57,7 +57,7 @@ ${APP}/tools/unix/nogps_worktree.sh remove <path> (it refuses uncommitted change
 git -C ${FW} worktree remove <path> for firmware. Server worktree: git -C ${SRV} fetch -q origin && git -C ${SRV} \
 worktree add --no-track -b feature/<name> ${WS}/worktrees/srv-<name> origin/main, then npm ci in it; remove it with \
 git -C ${SRV} worktree remove <path>. Box tester worktree: git -C ${BT} fetch -q origin && git -C ${BT} worktree add \
---no-track -b feature/<name> ${WS}/worktrees/bt-<name> origin/main, then flutter pub get in it; remove it with git -C ${BT} \
+--no-track -b feature/<name> ${WS}/worktrees/bt-<name> origin/main, then flutter pub get in it when pubspec.yaml exists (main has none before the Flutter project lands); remove it with git -C ${BT} \
 worktree remove <path>.`
 
 // Replay on macOS: the skill passes args.maps and args.settings only when this machine has them.
