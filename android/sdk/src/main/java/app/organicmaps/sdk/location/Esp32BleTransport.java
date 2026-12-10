@@ -356,6 +356,8 @@ class Esp32BleTransport
     final Set<String> forgotten = getForgottenBoxes();
     if (forgotten.add(id))
       getPrefs().edit().putStringSet(FORGOTTEN_BOXES, forgotten).apply();
+    // Under the limit at once: the box of a new car is taken before the next scan.
+    mCarIds.remove(id);
     if (id.equals(mWakeBoxId))
     {
       mWakeBox = null;
@@ -705,6 +707,9 @@ class Esp32BleTransport
     final BluetoothDevice device = result.getDevice();
     final boolean bonded = device.getBondState() == BluetoothDevice.BOND_BONDED;
     final String id = getBoxId(result);
+    // A forgotten box never connects: it must not ask the user to forget a car either.
+    if (id != null && !mNewBoxOnly && !mCarIds.isEmpty() && getForgottenBoxes().contains(id))
+      return;
     // A paired box without its name may be of a car: not while a new one is added.
     if (id != null ? isOverCarLimit(id) : !bonded && isOverCarLimit(null))
     {
