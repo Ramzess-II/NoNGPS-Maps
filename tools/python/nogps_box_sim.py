@@ -59,7 +59,8 @@ What it doesn't simulate, and why:
 - HW_REV,<rev> (assembly mode only, else ERR,UNKNOWN): R and 1-2 digits, else ERR,VALUE. It sets NGI field 14, answers
   OK and sends NGI. The revision survives the panel's "Full reset" and ASSEMBLY_DONE, as the NVS namespace nogps_hw
   does on the box; only a restart of the program, which stands for erase and flash, brings back R1;
-- IMU_TEST: OK and, for 10 s, an NGT line at 10 Hz to the phone that asked, droppable like NGD (BLE-8): the gravity on
+- GET,imu_odr: OK,400. Any other GET key is not simulated (ERR,UNKNOWN);
+- IMU_TEST: OK and, for 10 s, an NGT line at 10 Hz to every phone that listens, as one window for the box, droppable like NGD (BLE-8): the gravity on
   the sensor's Z axis plus noise that grows with the panel's shake, no turning, no temperature drift. Each repeat
   extends the window to 10 s from now. A box whose IMU_OK flag is off answers ERR,IMU. The axes of a box on its
   other faces are not simulated;
@@ -152,6 +153,7 @@ SILENT_GONE_S = 60.0
 DATA_PERIOD_S = 0.02
 # IMU_TEST (section 9.5): the NGT lines come this often, for this long after the last command; gravity in mm/s^2.
 IMU_TEST_PERIOD_S = 0.1
+IMU_ODR_HZ = 400
 IMU_TEST_WINDOW_S = 10.0
 GRAVITY_MMS2 = 9807
 HW_REVISION = re.compile(r'R[0-9]{1,2}\Z')
@@ -523,9 +525,6 @@ class Phone:
         self.pending = b''
         self.sent = 0
         self.dropped = 0
-        # IMU_TEST: the window of the NGT lines, and when the next one is due; 0 when there is none.
-        self.imu_test_until = 0.0
-        self.imu_test_next = 0.0
 
     def in_session(self, now):
         """Section 9.2: a HELLO has started a session and a command has come within the timeout."""
@@ -570,6 +569,9 @@ class Box:
         self.dropping_at = {}
         # When the panel's Shut down takes the program down, see tick.
         self.quit_at = None
+        # IMU_TEST: one window for the whole box, as on the firmware; when the next NGT is due. 0 when there is none.
+        self.imu_test_until = 0.0
+        self.imu_test_next = 0.0
         # When FACTORY_RESET erases the box: after its OK.
         self.reset_at = None
         # When the radio goes off after the panel's "radio off": a second after its event WIFI_OFF.
@@ -680,7 +682,11 @@ class Box:
                 self.queue(phone, self.state.info())
             return
         if name == 'IMU_TEST':
-            self.queue(phone, line('NGA,%s,%s' % (command_id, self.imu_test(phone))))
+            self.queue(phone, line('NGA,%s,%s' % (command_id, self.imu_test())))
+            return
+        if name == 'GET' and rest == ['imu_odr']:
+            # Only the key the Box tester reads (section 12): the IMU runs at 400 Hz. The others are not simulated.
+            self.queue(phone, line('NGA,%s,OK,%d' % (command_id, IMU_ODR_HZ)))
             return
         if name == 'AUTH_SET':
             self.queue(phone, line('NGA,%s,%s' % (command_id, self.auth_set(phone, rest))))
@@ -850,14 +856,14 @@ class Box:
         self.state.revision = rest[0]
         return 'OK'
 
-    def imu_test(self, phone):
+    def imu_test(self):
         """IMU_TEST, the answer after 'NGA,<n>,': opens the window of the NGT lines, or extends the open one."""
         if not self.state.flags.get('IMU_OK'):
             return 'ERR,IMU'
         now = self.clock()
-        if now >= phone.imu_test_until:
-            phone.imu_test_next = now
-        phone.imu_test_until = now + IMU_TEST_WINDOW_S
+        if now >= self.imu_test_until:
+            self.imu_test_next = now
+        self.imu_test_until = now + IMU_TEST_WINDOW_S
         return 'OK'
 
     def assembly_done(self):
@@ -988,10 +994,11 @@ class Box:
                         self.note(True, data.decode('ascii').strip(), phone)
                     else:
                         phone.dropped += 1
-            for phone in ready:
-                if now < phone.imu_test_until and now >= phone.imu_test_next:
-                    phone.imu_test_next = max(phone.imu_test_next + IMU_TEST_PERIOD_S, now - IMU_TEST_PERIOD_S)
-                    self.send_line(phone, self.state.raw(self.rng, self.time_ms()), drop=True)
+            if ready and now < self.imu_test_until and now >= self.imu_test_next:
+                self.imu_test_next = max(self.imu_test_next + IMU_TEST_PERIOD_S, now - IMU_TEST_PERIOD_S)
+                raw = self.state.raw(self.rng, self.time_ms())
+                for phone in ready:
+                    self.send_line(phone, raw, drop=True)
             if now - self.rate_at >= 1.0:
                 self.rate = self.rate_sent
                 self.rate_at, self.rate_sent = now, 0

@@ -802,6 +802,30 @@ class BenchTester(unittest.TestCase):
         # The gravity is on Z, within the noise of a box that lies still.
         self.assertTrue(all(abs(int(g[8]) - sim.GRAVITY_MMS2) < 500 and abs(int(g[6])) < 500 for g in got))
 
+    def test_the_window_ends_for_a_phone_that_keeps_talking(self):
+        # The tester sends HELLO every second: the session doesn't run out, only the window does.
+        for _ in range(14):
+            self.made.on_event('write', PHONE, command(5, 'HELLO'))
+            self.run_s(1)
+        got = len(self.raw_lines())
+        self.assertAlmostEqual(got, 100, delta=3)
+        self.assertGreater(len(self.radio.lines('NGD')), 600)
+
+    def test_every_listening_phone_gets_the_ngt(self):
+        connect(self.made)
+        self.made.on_event('connect', OTHER, 'Other')
+        self.made.on_event('subscribe', OTHER, 182)
+        self.made.on_event('write', OTHER, command(1, 'HELLO,Other,1794680000'))
+        self.radio.sent.clear()
+        self.run_s(2)
+        to = {who for who, data in self.radio.sent if data.startswith(b'$NGT')}
+        self.assertEqual(to, {PHONE, OTHER})
+
+    def test_get_imu_odr(self):
+        self.made.on_event('write', PHONE, command(4, 'GET,imu_odr'))
+        self.made.tick()
+        self.assertIn(['NGA', '4', 'OK', '400'], [fields(raw) for raw in self.radio.lines('NGA')])
+
     def test_a_repeat_extends_the_window(self):
         self.run_s(8)
         self.made.on_event('write', PHONE, command(3, 'IMU_TEST'))
