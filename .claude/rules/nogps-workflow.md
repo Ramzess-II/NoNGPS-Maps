@@ -226,6 +226,12 @@ a cap, an error — touches the spec in this repo, and the simulator changes in 
 A test in `tools/python/nogps_box_sim_test.py` comes with it. A firmware change that leaves the protocol alone — a
 driver, OBD, the power rules — doesn't touch the simulator.
 
+The Box tester, the internal Flutter app for the assembly bench in the private repo `koloboid/NoNGPS-BoxTester`
+(branch `main`, cloned to `<ws>/box-tester/`), follows the same protocol. A change to the protocol goes into the spec
+and the simulator in this repo first; the tester follows in its own PR, which links the PR of the spec. Its rules are
+in its own `CLAUDE.md`: English only, a change goes through a PR, and the author check before a merge is the one in
+"Flow of a change". The tester is not in the stores and takes no part in the maps app's releases.
+
 The server's API, the OpenAPI document generated from its Zod schemas in `koloboid/NoNGPS-Server`, is a shared
 interface too: a change that breaks it changes the server and the app (the bridge and the code that calls it) in
 step. The PR of one links the PR or issue of the other, and neither lands alone while the other is red.

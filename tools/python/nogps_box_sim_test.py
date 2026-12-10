@@ -772,6 +772,138 @@ class Assembly(unittest.TestCase):
         self.assertFalse(made.state.adv['assembly'])
 
 
+class BenchTester(unittest.TestCase):
+    """What the Box tester asks of the box on the bench: IMU_TEST and HW_REV (section 9.5)."""
+
+    def setUp(self):
+        self.made, self.radio, self.clock = box()
+        self.made.panel_set({'adv': {'assembly': True}})
+        connect(self.made)
+        self.made.tick()
+        self.made.on_event('write', PHONE, command(2, 'IMU_TEST'))
+
+    def run_s(self, seconds):
+        for _ in range(int(round(seconds / sim.DATA_PERIOD_S))):
+            self.clock.pass_s(sim.DATA_PERIOD_S)
+            self.made.tick()
+
+    def raw_lines(self):
+        return [fields(raw) for raw in self.radio.lines('NGT')]
+
+    def test_imu_test_sends_ngt_at_10_hz_for_10_s(self):
+        self.run_s(12)
+        got = self.raw_lines()
+        self.assertIn(['NGA', '2', 'OK'], [fields(raw) for raw in self.radio.lines('NGA')])
+        self.assertAlmostEqual(len(got), 100, delta=3)
+        # NGT, version, t_ms, gyro x y z in mdps, accel x y z in mm/s^2.
+        self.assertEqual(len(got[0]), 9)
+        times = [int(g[2]) for g in got]
+        self.assertAlmostEqual((times[-1] - times[0]) / (len(times) - 1), 100, delta=5)
+        # The gravity is on Z, within the noise of a box that lies still.
+        self.assertTrue(all(abs(int(g[8]) - sim.GRAVITY_MMS2) < 500 and abs(int(g[6])) < 500 for g in got))
+
+    def test_the_window_ends_for_a_phone_that_keeps_talking(self):
+        # The tester sends HELLO every second: the session doesn't run out, only the window does.
+        for _ in range(14):
+            self.made.on_event('write', PHONE, command(5, 'HELLO'))
+            self.run_s(1)
+        got = len(self.raw_lines())
+        self.assertAlmostEqual(got, 100, delta=3)
+        self.assertGreater(len(self.radio.lines('NGD')), 600)
+
+    def test_every_listening_phone_gets_the_ngt(self):
+        connect(self.made)
+        self.made.on_event('connect', OTHER, 'Other')
+        self.made.on_event('subscribe', OTHER, 182)
+        self.made.on_event('write', OTHER, command(1, 'HELLO,Other,1794680000'))
+        self.radio.sent.clear()
+        self.run_s(2)
+        to = {who for who, data in self.radio.sent if data.startswith(b'$NGT')}
+        self.assertEqual(to, {PHONE, OTHER})
+
+    def test_get_imu_odr(self):
+        self.made.on_event('write', PHONE, command(4, 'GET,imu_odr'))
+        self.made.tick()
+        self.assertIn(['NGA', '4', 'OK', '400'], [fields(raw) for raw in self.radio.lines('NGA')])
+
+    def test_a_repeat_extends_the_window(self):
+        self.run_s(8)
+        self.made.on_event('write', PHONE, command(3, 'IMU_TEST'))
+        self.run_s(8)
+        # 16 s after the first command, 8 s after the second: still going.
+        self.assertGreater(len(self.raw_lines()), 140)
+        # It ends 10 s after the second command, at 18 s, and not at 10 s after the first.
+        self.run_s(3)
+        before = len(self.raw_lines())
+        self.assertAlmostEqual(before, 180, delta=3)
+        self.run_s(3)
+        self.assertEqual(len(self.raw_lines()), before)
+
+    def test_the_shake_adds_noise(self):
+        def spread():
+            values = [int(g[8]) for g in self.raw_lines()]
+            mean = sum(values) / len(values)
+            return (sum((v - mean) ** 2 for v in values) / len(values)) ** 0.5
+
+        self.run_s(5)
+        calm = spread()
+        self.radio.sent.clear()
+        self.made.panel_set({'shake_pct': 100})
+        self.made.on_event('write', PHONE, command(3, 'IMU_TEST'))
+        self.run_s(5)
+        self.assertGreater(spread(), 5 * calm)
+
+    def test_no_imu_is_an_error(self):
+        made, radio, _ = box()
+        made.panel_set({'flags': {'IMU_OK': False}})
+        connect(made)
+        made.on_event('write', PHONE, command(2, 'IMU_TEST'))
+        made.tick()
+        self.assertEqual([fields(raw)[2:] for raw in radio.lines('NGA')], [['ERR', 'IMU']])
+        self.assertEqual(radio.lines('NGT'), [])
+
+    def test_hw_rev_sets_ngi_field_14(self):
+        self.radio.sent.clear()
+        self.made.on_event('write', PHONE, command(3, 'HW_REV,R2'))
+        self.made.tick()
+        self.assertEqual(fields(self.radio.lines('NGA')[0])[2:], ['OK'])
+        info = fields(self.radio.lines('NGI')[0])
+        self.assertEqual(info[-1], 'R2')
+        # The answer goes before the NGI.
+        text = b''.join(data for _, data in self.radio.sent).decode('ascii')
+        self.assertLess(text.index('$NGA,3,OK'), text.index('$NGI'))
+
+    def test_hw_rev_refuses_a_bad_value(self):
+        values = ['HW_REV', 'HW_REV,R', 'HW_REV,2', 'HW_REV,R123', 'HW_REV,r2', 'HW_REV,R2,3']
+        self.radio.sent.clear()
+        for number, value in enumerate(values, 3):
+            self.made.on_event('write', PHONE, command(number, value))
+        self.made.tick()
+        answers = [fields(raw)[2:] for raw in self.radio.lines('NGA')]
+        self.assertEqual(answers[1:], [['ERR', 'VALUE']] * 6)
+        self.assertEqual(self.made.state.revision, 'R1')
+
+    def test_hw_rev_is_unknown_outside_the_mode(self):
+        made, radio, _ = box()
+        connect(made)
+        made.on_event('write', PHONE, command(2, 'HW_REV,R2'))
+        made.tick()
+        self.assertEqual([fields(raw)[2:] for raw in radio.lines('NGA')], [['ERR', 'UNKNOWN']])
+        self.assertEqual(made.state.revision, 'R1')
+
+    def test_the_revision_survives_a_full_reset_and_assembly_done(self):
+        self.made.on_event('write', PHONE, command(3, 'HW_REV,R2'))
+        self.made.panel_action('factory_reset', '')
+        self.assertEqual(self.made.state.revision, 'R2')
+        self.assertEqual(fields(self.made.state.info().decode('ascii').strip())[-1], 'R2')
+        self.made.panel_set({'adv': {'assembly': True}})
+        self.made.on_event('write', PHONE, command(4, 'ASSEMBLY_DONE'))
+        self.clock.pass_s(sim.FORGET_DROP_S + 0.1)
+        self.made.tick()
+        self.assertFalse(self.made.state.adv['assembly'])
+        self.assertEqual(self.made.state.revision, 'R2')
+
+
 class Session(unittest.TestCase):
     def test_no_data_before_a_hello(self):
         made, radio, _ = box()
