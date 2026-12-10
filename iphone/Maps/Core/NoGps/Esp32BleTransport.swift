@@ -750,7 +750,8 @@ extension Esp32BleTransport: CBCentralManagerDelegate {
       return
     }
     let known = knownBoxes.contains(peripheral.identifier.uuidString)
-    if isCarLimitReached, id.map({ !carIds.contains($0) }) ?? !known {
+    // The box of a forgotten car is skipped silently: forgetting another car would not take it either.
+    if isCarLimitReached, id.map({ !carIds.contains($0) && !forgottenBoxes.contains($0) }) ?? !known {
       onBoxSkipped(.carLimit)
       return
     }
