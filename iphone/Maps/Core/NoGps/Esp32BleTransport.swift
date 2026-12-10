@@ -234,6 +234,8 @@ final class Esp32BleTransport: NSObject {
   /// The user has forgotten the car: its box, still paired, is not connected until the car is added again.
   @objc
   func forgetBox(_ carId: String) {
+    // Under the limit at once: the box of a new car is taken before the next scan.
+    carIds.remove(carId)
     guard forgottenBoxes.insert(carId).inserted else { return }
     UserDefaults.standard.set(Array(forgottenBoxes), forKey: Constants.forgottenBoxesKey)
   }
@@ -748,7 +750,8 @@ extension Esp32BleTransport: CBCentralManagerDelegate {
       return
     }
     let known = knownBoxes.contains(peripheral.identifier.uuidString)
-    if isCarLimitReached, id.map({ !carIds.contains($0) }) ?? !known {
+    // The box of a forgotten car is skipped silently: forgetting another car would not take it either.
+    if isCarLimitReached, id.map({ !carIds.contains($0) && !forgottenBoxes.contains($0) }) ?? !known {
       onBoxSkipped(.carLimit)
       return
     }

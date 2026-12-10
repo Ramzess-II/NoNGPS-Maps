@@ -193,8 +193,9 @@ final class NoGpsBoxSheet: MWMTableViewController, UINavigationControllerDelegat
     tableView.register(UITableViewCell.self, forCellReuseIdentifier: Constants.cellId)
     tableView.tableHeaderView = header
     searchView.onAction = { [weak self] in
-      Self.onLinkAction()
-      self?.refresh()
+      guard let self else { return }
+      Self.onLinkAction(from: self)
+      refresh()
     }
     header.box.addTarget(self, action: #selector(openBox), for: .touchUpInside)
     header.gps.addTarget(self, action: #selector(openGps), for: .touchUpInside)
@@ -418,6 +419,8 @@ final class NoGpsBoxSheet: MWMTableViewController, UINavigationControllerDelegat
     switch ble {
     case .noPermission: L("nogps_box_allow")
     case .pairingFailed, .bondLost: L("nogps_box_try_again")
+    // The box is of no car of the phone, and the phone has the most cars.
+    case .carLimit: L("nogps_car_forget")
     default: nil
     }
   }
@@ -475,14 +478,48 @@ final class NoGpsBoxSheet: MWMTableViewController, UINavigationControllerDelegat
     UIApplication.shared.open(NoGpsLinks.shop)
   }
 
-  static func onLinkAction() {
-    guard NoGps.status().bleState == .noPermission else {
+  static func onLinkAction(from controller: UIViewController) {
+    let ble = NoGps.status().bleState
+    if ble == .carLimit {
+      pickCarToForget(from: controller)
+      return
+    }
+    guard ble == .noPermission else {
       NoGps.retryBox()
       return
     }
     if let url = URL(string: UIApplication.openSettingsURLString) {
       UIApplication.shared.open(url)
     }
+  }
+
+  /// The car to forget for the box of a new one. The search for the first box has no car page to forget it on.
+  static func pickCarToForget(from controller: UIViewController) {
+    let sheet = UIAlertController(title: L("nogps_car_forget"), message: nil, preferredStyle: .actionSheet)
+    for car in NoGps.cars() {
+      sheet.addAction(UIAlertAction(title: carName(car), style: .destructive) { [weak controller] _ in
+        guard let controller else { return }
+        confirmForget(car, from: controller) { _ in }
+      })
+    }
+    sheet.addAction(UIAlertAction(title: L("cancel"), style: .cancel))
+    sheet.popoverPresentationController?.sourceView = controller.view
+    sheet.popoverPresentationController?.sourceRect = controller.view.bounds
+    controller.present(sheet, animated: true)
+  }
+
+  /// Asks, then forgets the car. onForgotten tells whether it was the car driven now.
+  static func confirmForget(_ car: NoGpsCar, from controller: UIViewController,
+                            onForgotten: @escaping (_ wasCurrent: Bool) -> Void) {
+    let alert = UIAlertController(title: carName(car), message: L("nogps_car_forget_text"), preferredStyle: .alert)
+    alert.addAction(UIAlertAction(title: L("cancel"), style: .cancel))
+    alert.addAction(UIAlertAction(title: L("nogps_car_forget"), style: .destructive) { _ in
+      let wasCurrent = car.carId == NoGps.status().carId
+      NoGps.forgetCar(car.carId)
+      NoGpsStatusBar.update(NoGps.status())
+      onForgotten(wasCurrent)
+    })
+    controller.present(alert, animated: true)
   }
 
   // MARK: - UITableViewDataSource
@@ -542,7 +579,7 @@ final class NoGpsBoxSheet: MWMTableViewController, UINavigationControllerDelegat
     tableView.deselectRow(at: indexPath, animated: true)
     switch sections[indexPath.section].rows[indexPath.row] {
     case .linkAction:
-      Self.onLinkAction()
+      Self.onLinkAction(from: self)
       refresh()
     case .buy:
       Self.openShop()
@@ -781,8 +818,9 @@ private final class AddCarViewController: MWMTableViewController {
     tableView.register(UITableViewCell.self, forCellReuseIdentifier: Constants.cellId)
     tableView.register(UITableViewCell.self, forCellReuseIdentifier: Constants.buyCellId)
     searchView.onAction = { [weak self] in
-      NoGpsBoxSheet.onLinkAction()
-      self?.refresh()
+      guard let self else { return }
+      NoGpsBoxSheet.onLinkAction(from: self)
+      refresh()
     }
     NoGps.searchNewBox(true)
     NoGpsStatusBar.update(NoGps.status())
@@ -988,7 +1026,8 @@ final class CarPageViewController: MWMTableViewController {
     return texts.isEmpty ? nil : texts.joined(separator: "\n\n")
   }
 
-  /// Every car with its state: picking one drives it, Add a car looks for the box of a new one.
+  /// Every car with its state: picking one drives it, Add a car looks for the box of a new one, and the last entry
+  /// forgets a car without driving it: the box of an old car may never be near again. A UIMenu entry has no long press.
   private func carActions() -> [UIMenuElement] {
     // Taken again: the drop-down is opened long after the last refresh.
     let shown = NoGps.status()
@@ -996,6 +1035,13 @@ final class CarPageViewController: MWMTableViewController {
     let entries = NoGpsCarMenu.entries(cars: NoGpsCarMenu.cars(NoGps.cars()), currentId: shown.carId,
                                        connected: connected, nearby: { NoGps.isBoxNearby($0) },
                                        maxCars: NoGps.maxCars())
+    let forgetCars = NoGps.cars().map { car in
+      UIAction(title: NoGpsBoxSheet.carName(car), attributes: .destructive) { [weak self] _ in
+        self?.forget(car)
+      }
+    }
+    let forget = UIMenu(title: L("nogps_car_forget"), image: UIImage(systemName: "trash"),
+                        options: .destructive, children: forgetCars)
     return entries.map { entry -> UIMenuElement in
       switch entry {
       case .car(let carId, let name, let state):
@@ -1016,7 +1062,7 @@ final class CarPageViewController: MWMTableViewController {
           self?.navigationController?.pushViewController(AddCarViewController(style: .insetGrouped), animated: true)
         }
       }
-    }
+    } + (forgetCars.count > 1 ? [forget] : [])
   }
 
   private func updateTitle(_ car: NoGpsCar) {
@@ -1130,7 +1176,7 @@ final class CarPageViewController: MWMTableViewController {
     case .box:
       navigationController?.pushViewController(NoGpsBoxPage(), animated: true)
     case .forget:
-      confirmForget(car)
+      forget(car)
     case .reset:
       confirmReset()
     case .phone(let address):
@@ -1159,21 +1205,17 @@ final class CarPageViewController: MWMTableViewController {
     present(alert, animated: true)
   }
 
-  private func confirmForget(_ car: NoGpsCar) {
-    let alert = UIAlertController(title: NoGpsBoxSheet.carName(car), message: L("nogps_car_forget_text"),
-                                  preferredStyle: .alert)
-    alert.addAction(UIAlertAction(title: L("cancel"), style: .cancel))
-    alert.addAction(UIAlertAction(title: L("nogps_car_forget"), style: .destructive) { [weak self] _ in
-      NoGps.forgetCar(car.carId)
-      NoGpsStatusBar.update(NoGps.status())
+  private func forget(_ car: NoGpsCar) {
+    NoGpsBoxSheet.confirmForget(car, from: self) { [weak self] wasCurrent in
       // The last car: the box is not looked for, the sheet offers to buy one.
       if !NoGps.status().inertialEnabled {
         self?.navigationController?.dismiss(animated: true)
-      } else {
+      } else if wasCurrent {
         self?.navigationController?.popViewController(animated: true)
+      } else {
+        self?.refresh()
       }
-    })
-    present(alert, animated: true)
+    }
   }
 
   private static func phoneName(_ phone: NoGpsPhone) -> String {
