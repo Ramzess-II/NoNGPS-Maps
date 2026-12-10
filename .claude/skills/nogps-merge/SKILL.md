@@ -24,10 +24,11 @@ into the branch, so every push is a fast-forward. Step 2 still leaves out a bran
 train doesn't push commits under the session working there.
 
 1. **Roll first.** Unless `--no-roll` or PR numbers were given, invoke the `nogps-roll` skill and follow it to the
-   end; the PRs it opens join the queue. Then `git -C <ws>/app fetch -q origin` and
-   `git -C <ws>/firmware fetch -q origin` and `git -C <ws>/server fetch -q origin`. `ws` is the folder that holds
-   `app/`, `firmware/` and `server/`.
-2. **Queue.** Open PRs of all three repos, oldest first. First `Ramzess-II/NoNGPS-Maps`:
+   end; the PRs it opens join the queue. Then `git -C <ws>/app fetch -q origin`,
+   `git -C <ws>/firmware fetch -q origin`, `git -C <ws>/server fetch -q origin` and
+   `git -C <ws>/box-tester fetch -q origin`. `ws` is the folder that holds `app/`, `firmware/`, `server/` and
+   `box-tester/`.
+2. **Queue.** Open PRs of all four repos, oldest first. First `Ramzess-II/NoNGPS-Maps`:
 
    ```bash
    gh pr list -R Ramzess-II/NoNGPS-Maps --state open --limit 100 \
@@ -66,6 +67,10 @@ train doesn't push commits under the session working there.
    Then `koloboid/NoNGPS-Server`, the backend: the same two commands with `-R koloboid/NoNGPS-Server`, `koloboid`
    as the owner to compare against, and `git -C <ws>/server worktree list --porcelain`. Its `repo` field is
    `koloboid/NoNGPS-Server`.
+
+   Last `koloboid/NoNGPS-BoxTester`, the Flutter box tester: the same two commands with `-R koloboid/NoNGPS-BoxTester`,
+   `koloboid` as the owner to compare against, and `git -C <ws>/box-tester worktree list --porcelain`. Its `repo`
+   field is `koloboid/NoNGPS-BoxTester`.
 3. **Two sets.** For each PR left: `gh pr view <n> -R <its repo> --json files,additions,deletions,body`. Files
    and dependencies are compared only within one repo: a path of the app and the same path of the firmware are
    different files, and no repo's history reaches another's. An API change of the server and the app PR that follows
@@ -92,7 +97,7 @@ train doesn't push commits under the session working there.
    `Workflow({scriptPath: "<ws>/app/.claude/workflows/nogps-merge.js", args: {ws, parallel, serial, rounds, slots,
    maxReviews}})`, with `parallel` and `serial` as JSON arrays of the PR objects of step 3, each carrying its `repo`
    and `reviews`, not strings.
-   The script refuses a `repo` that is none of the three before any agent runs. Up to `slots` workers each prep one
+   The script refuses a `repo` that is none of the four before any agent runs. Up to `slots` workers each prep one
    PR of the parallel set in their own worktree `<ws>/worktrees/merge-<slot>` -- its default branch merged in,
    reviewed by Opus, fixed by Sonnet, pushed -- so the PRs' checks run together. A PR whose first review found
    nothing is read once more by Fable before it goes to the gate, and that confirmation spends none of its rounds.
@@ -118,13 +123,18 @@ train doesn't push commits under the session working there.
    image build; the gate runs `npm run typecheck` and `npm test` on the PR merged into `main` and waits for the CI
    like for any PR. The tests start PostGIS through testcontainers: where Docker doesn't run the PR is reported
    `blocked` with `not tested: <why>` and is not merged.
+
+   A box tester PR is prepped in a worktree of `<ws>/box-tester` whose name ends in `-bt`, made by plain
+   `git worktree add` from `origin/main` with `flutter pub get` run in it. The gate waits for the CI of the repo and
+   runs `flutter analyze` and `flutter test` on the PR merged into `main`. Where Flutter is missing the PR is reported
+   `blocked` with `not tested: <why>` and is not merged. The same author rule holds as in the other repos.
 5. **Report.** Print the table it returns: PR → merged (with the merge commit) / open (with the reason) / blocked,
    with its set, the rounds it took, its train reviews in all (`reviews`) and the number of findings; name the PRs
    stopped by a review/fix cycle or by the review limit, the PRs that went back for another round
    because master moved under them (`staleRounds`), and any whose core tests failed only once merged into master
-   (`combinedTest`). Name the repo of each row: the two repos number their PRs apart. Then
+   (`combinedTest`). Name the repo of each row: the repos number their PRs apart. Then
    `git -C <ws>/app log origin/master --oneline -<merged count>` and, when a firmware PR landed,
-   `git -C <ws>/firmware log origin/main --oneline -<count>` (and the same in `<ws>/server`) for what landed. Then
-   `<ws>/app/tools/unix/nogps_worktree.sh list`, `git -C <ws>/firmware worktree list` and
-   `git -C <ws>/server worktree list`: name a worktree the train
+   `git -C <ws>/firmware log origin/main --oneline -<count>` (and the same in `<ws>/server` and `<ws>/box-tester`) for what landed. Then
+   `<ws>/app/tools/unix/nogps_worktree.sh list`, `git -C <ws>/firmware worktree list`,
+   `git -C <ws>/server worktree list` and `git -C <ws>/box-tester worktree list`: name a worktree the train
    left behind and don't remove it, it may hold work. Last, the PRs left out in step 2 and who has to act on them.
