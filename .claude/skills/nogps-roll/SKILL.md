@@ -9,21 +9,21 @@ argument-hint: "[count | <issue numbers>] [--dry]"
 Input, all optional:
 - `count` (default 4): how many issues go into implementation. Issues that triage closes, skips or postpones don't
   count, so their slot takes the next issue.
-- Issue numbers instead of a count, e.g. `341 338 ELMandIMU#5 NoNGPS-Server#7`: roll only these, in this order.
+- Issue numbers instead of a count, e.g. `341 338 ELMandIMU#5 NoNGPS-Server#7 NoNGPS-BoxTester#2`: roll only these, in this order.
 - `--dry`: triage only. Nothing is written to GitHub and no worktree is made. `count` is then the number of issues
   triaged.
 
 The user started the run, so it publishes without asking: comments, closes, labels, pushes and PRs. Don't ask for
 confirmation at any step.
 
-1. **Paths.** `ws` is the folder that holds `app/`, `firmware/` and `server/`. Run `git -C <ws>/app fetch -q origin`,
-   `git -C <ws>/firmware fetch -q origin` and `git -C <ws>/server fetch -q origin`.
-2. **Queue.** Issues by koloboid or Ramzess-II, open, oldest first, in all three repos. Leave out issues labeled
-   `postponed`, firmware and server issues whose last comment is a roller postpone, and
+1. **Paths.** `ws` is the folder that holds `app/`, `firmware/`, `server/` and `box-tester/`. Run `git -C <ws>/app fetch -q origin`,
+   `git -C <ws>/firmware fetch -q origin`, `git -C <ws>/server fetch -q origin` and `git -C <ws>/box-tester fetch -q origin`.
+2. **Queue.** Issues by koloboid or Ramzess-II, open, oldest first, in all four repos. Leave out issues labeled
+   `postponed`, firmware, server and box tester issues whose last comment is a roller postpone, and
    issues that an open PR fixes:
 
    ```bash
-   for r in Ramzess-II/NoNGPS-Maps Ramzess-II/ELMandIMU koloboid/NoNGPS-Server; do
+   for r in Ramzess-II/NoNGPS-Maps Ramzess-II/ELMandIMU koloboid/NoNGPS-Server koloboid/NoNGPS-BoxTester; do
      gh pr list -R $r --state open --limit 200 --json closingIssuesReferences \
        --jq "{repo: \"$r\", fixed: [.[].closingIssuesReferences[].number]}"
      gh issue list -R $r --state open --limit 300 --json number,title,labels,author,createdAt,comments --jq '[.[]
@@ -55,8 +55,8 @@ confirmation at any step.
    removes the worktree.
 6. **Report.** Print the table it returns: issue → PR / closed / postponed / skipped, with the reason and links,
    and the number of issues not taken. Then run
-   `<ws>/app/tools/unix/nogps_worktree.sh list` and `git -C <ws>/firmware worktree list` and `git -C <ws>/server worktree list`. Name any worktree a
+   `<ws>/app/tools/unix/nogps_worktree.sh list` and `git -C <ws>/firmware worktree list` `git -C <ws>/server worktree list` and `git -C <ws>/box-tester worktree list`. Name any worktree a
    failed agent left behind, and don't remove it: it may hold work.
 
-A postponed issue comes back to the queue when someone removes its `postponed` label, or, in `ELMandIMU` and `NoNGPS-Server`, adds a
+A postponed issue comes back to the queue when someone removes its `postponed` label, or, in `ELMandIMU`, `NoNGPS-Server` and `NoNGPS-BoxTester`, adds a
 comment after the roller's.

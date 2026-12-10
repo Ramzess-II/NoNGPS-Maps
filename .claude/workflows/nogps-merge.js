@@ -28,9 +28,11 @@ if (!WS) throw new Error('args.ws is required: the folder that holds app/')
 const APP = `${WS}/app`
 const FIRMWARE = `${WS}/firmware`
 const SERVER = `${WS}/server`
+const TESTER = `${WS}/box-tester`
 const APP_REPO = 'Ramzess-II/NoNGPS-Maps'
 const FW_REPO = 'Ramzess-II/ELMandIMU'
 const SRV_REPO = 'koloboid/NoNGPS-Server'
+const BT_REPO = 'koloboid/NoNGPS-BoxTester'
 const GATE = 'merge-train'
 const ROUNDS = A.rounds ?? 3
 // --rounds bounds one run; this bounds a PR over all runs. Every review is Opus or Fable, and a PR that keeps
@@ -39,7 +41,7 @@ const ROUNDS = A.rounds ?? 3
 const MAX_REVIEWS = A.maxReviews ?? 5
 const MIN_FREE_GB = 15
 
-// The train lands the PRs of three repos. Each one has its own checkout, its own default branch -- the firmware repo
+// The train lands the PRs of four repos. Each one has its own checkout, its own default branch -- the firmware repo
 // has no master, its default branch is main -- and its own way of being built and checked: a firmware PR gets the S3
 // and C3 builds of `.github/workflows/build.yml`, and the gate's local build stays as well, it is not optional: it
 // is the only one that uses the chip-specific sdkconfig of the main checkout.
@@ -52,26 +54,33 @@ const MIN_FREE_GB = 15
 // The server repo is private, TypeScript, default branch main as well. It has no submodules and no gitignored
 // inputs the build needs, but its worktree needs `npm ci` (node_modules is gitignored); its CI runs format check,
 // lint, tsc, vitest (PostGIS through testcontainers, so Docker) and an image build.
+// The box tester repo is private, a Flutter app, default branch main. It has no submodules and no gitignored inputs
+// the build needs, but its worktree needs `flutter pub get` (the package config is generated); its gate runs
+// `flutter analyze` and `flutter test`, and where Flutter is missing nothing was tested.
+// The tester's main has no pubspec.yaml until the PR that creates the Flutter project lands: `flutter pub get` exits 1 there.
+const PUB_GET = `{ [ ! -f pubspec.yaml ] || flutter pub get; }`
 const REPOS = {
   [APP_REPO]: { dir: APP, base: 'master', suffix: '', tag: '', what: 'the app' },
   [FW_REPO]: { dir: FIRMWARE, base: 'main', suffix: '-fw', tag: 'fw', what: 'the box firmware' },
   [SRV_REPO]: { dir: SERVER, base: 'main', suffix: '-srv', tag: 'srv', what: 'the backend' },
+  [BT_REPO]: { dir: TESTER, base: 'main', suffix: '-bt', tag: 'bt', what: 'the Flutter box tester' },
 }
 const repoName = (pr) => pr.repo || APP_REPO
 const R = (pr) => {
   const r = REPOS[repoName(pr)]
-  if (!r) throw new Error(`PR #${pr.number}: unknown repo ${pr.repo}, not ${APP_REPO}, ${FW_REPO} or ${SRV_REPO}`)
+  if (!r) throw new Error(`PR #${pr.number}: unknown repo ${pr.repo}, not ${APP_REPO}, ${FW_REPO}, ${SRV_REPO} or ${BT_REPO}`)
   return r
 }
 const isFw = (pr) => R(pr).suffix === '-fw'
 const isSrv = (pr) => R(pr).suffix === '-srv'
+const isBt = (pr) => R(pr).suffix === '-bt'
 const DIR_OF = (suffix) => Object.values(REPOS).find((r) => r.suffix === suffix).dir
 
 const WT = (name) => `${WS}/worktrees/${name}`
 const BUILD = (name) => `${WT(name)}/build-${name}` // absolute, for cmake -B
 const BUILD_REL = (name) => `build-${name}` // relative, `just test` takes the dir name
 const slotName = (i) => `merge-${i}`
-// A worktree belongs to one repo, so a slot that takes a firmware or server PR gets another one next to its app worktree.
+// A worktree belongs to one repo, so a slot that takes a firmware, server or box tester PR gets another one next to its app worktree.
 const wtName = (slot, pr) => `${slot}${R(pr).suffix}`
 // The app's worktrees come from the helper, which clones the submodules from the main checkout with no network and
 // links the gitignored inputs. The firmware repo has no submodules, so plain git plus the keys/ link is enough.
@@ -82,7 +91,10 @@ ln -sfn ${FIRMWARE}/keys ${WT(name)}/keys && cp ${FIRMWARE}/sdkconfig ${WT(name)
     : isSrv(pr)
       ? `git -C ${SERVER} worktree add --no-track -b feature/${name} ${WT(name)} origin/main && \
 (cd ${WT(name)} && npm ci)`
-      : `${APP}/tools/unix/nogps_worktree.sh add ${name}`
+      : isBt(pr)
+        ? `git -C ${TESTER} worktree add --no-track -b feature/${name} ${WT(name)} origin/main && \
+(cd ${WT(name)} && ${PUB_GET})`
+        : `${APP}/tools/unix/nogps_worktree.sh add ${name}`
 // The gate's worktree is made at launch and can be removed under a running train. Its branch outlives the directory:
 // prune the stale registration and reuse the branch, as `add -b` fails on one that exists.
 const REMAKE_GATE = (pr, wt) => {
@@ -95,6 +107,9 @@ grep -qx 'worktree ${wt}' || rm -rf ${wt})`
   if (isSrv(pr))
     return `${clear} && (git -C ${SERVER} worktree add --no-track -b feature/${name} ${wt} origin/main || \
 git -C ${SERVER} worktree add ${wt} feature/${name}) && (cd ${wt} && npm ci)`
+  if (isBt(pr))
+    return `${clear} && (git -C ${TESTER} worktree add --no-track -b feature/${name} ${wt} origin/main || \
+git -C ${TESTER} worktree add ${wt} feature/${name}) && (cd ${wt} && ${PUB_GET})`
   return isFw(pr)
     ? `${clear} && (git -C ${FIRMWARE} worktree add --no-track -b feature/${name} ${wt} origin/main || \
 git -C ${FIRMWARE} worktree add ${wt} feature/${name}) && ln -sfn ${FIRMWARE}/keys ${wt}/keys && \
@@ -113,7 +128,9 @@ const RM_WT = (name) =>
     ? `git -C ${FIRMWARE} worktree remove --force ${WT(name)}`
     : name.endsWith('-srv')
       ? `git -C ${SERVER} worktree remove --force ${WT(name)}`
-      : `${APP}/tools/unix/nogps_worktree.sh remove ${WT(name)}`
+      : name.endsWith('-bt')
+        ? `git -C ${TESTER} worktree remove --force ${WT(name)}`
+        : `${APP}/tools/unix/nogps_worktree.sh remove ${WT(name)}`
 // The firmware build of the PR merged into main: the only build that uses the main checkout's sdkconfig. A missing toolchain or
 // signing key is not a test failure: nothing was built, so the gate refuses to merge the PR ("blocked") and says why.
 // Relative to the worktree (or its android/ for the gradle calls): the main checkout may not have the script on its branch.
@@ -126,6 +143,10 @@ const FW_BUILD = (name) => `cd ${WT(name)} && . ~/esp/esp-idf/export.sh >/dev/nu
 const SRV_CHECKS = (name) =>
   `cd ${WT(name)} && ${FW_QUIET} npm ci && ${FW_QUIET} npm run format:check && ${FW_QUIET} npm run lint && ${FW_QUIET} npm run typecheck && \
 ${FW_QUIET} npm test`
+// The box tester's checks, as its CI runs them. A machine without Flutter has not tested the PR, which is "not tested",
+// not a failure. The quiet script is the app's.
+const BT_CHECKS = (name) =>
+  `cd ${WT(name)} && ${FW_QUIET} flutter pub get && ${FW_QUIET} flutter analyze && ${FW_QUIET} flutter test`
 // Why every build and test command below goes through QUIET: it prints the tail on success and the error lines plus the
 // tail on failure, so a build log doesn't fill the agent's context. The full output is in the log file it names.
 
@@ -159,11 +180,11 @@ const SUFFIXES = [...new Set(QUEUE.map((pr) => R(pr).suffix))]
 const NAMES = SUFFIXES.flatMap((s) => [GATE + s, ...Array.from({ length: SLOTS }, (_, i) => slotName(i + 1) + s)])
 
 const ENV = `NonGPS Maps workspace: ${WS}. ${APP_REPO} (the app) in ${APP}, ${FW_REPO} (the box firmware) in \
-${FIRMWARE}, ${SRV_REPO} (the backend, TypeScript, private) in ${SERVER}. Each PR says which of the three it belongs \
-to; the default branch of the firmware and the server repos is main, not master.
-Don't change any main checkout (${APP}, ${FIRMWARE}, ${SERVER}): another session works in them. Every step of the \
+${FIRMWARE}, ${SRV_REPO} (the backend, TypeScript, private) in ${SERVER}. ${BT_REPO} (the Flutter box tester, private) in ${TESTER}. Each PR says which of the four it belongs \
+to; the default branch of the firmware, the server and the box tester repos is main, not master.
+Don't change any main checkout (${APP}, ${FIRMWARE}, ${SERVER}, ${TESTER}): another session works in them. Every step of the \
 train works in the worktree the step names, under ${WS}/worktrees/ (the firmware's worktrees end in -fw, the \
-server's in -srv). The shell's \
+server's in -srv, the box tester's in -bt). The shell's \
 working directory can reset between commands: use absolute paths, git -C <path>, or "cd <path> && ..." in each \
 command.
 You are one step of the merge train (/nogps-merge), which runs up to ${STEPS} ${STEPS === 1 ? 'step' : 'steps'} \
@@ -304,16 +325,19 @@ function setupPrompt() {
 Prepare the worktrees of the train: ${NAMES.join(', ')} under ${WS}/worktrees/. ${SUFFIXES.map((s) => GATE + s).join(' and ')} \
 ${SUFFIXES.length > 1 ? 'are the merge gates, one per repo' : 'is the merge gate'}, which merges every PR and preps \
 the ones the train takes one at a time; the others are the prep slots, one PR at a time in each. A name ending in \
--fw belongs to ${FW_REPO} in ${FIRMWARE}, one ending in -srv to ${SRV_REPO} in ${SERVER}, the others to ${APP_REPO} \
+-fw belongs to ${FW_REPO} in ${FIRMWARE}, one ending in -srv to ${SRV_REPO} in ${SERVER}, one ending in -bt to ${BT_REPO} in ${TESTER}, the others to ${APP_REPO} \
 in ${APP}.
 1. git -C ${APP} fetch -q origin${SUFFIXES.includes('-fw') ? ` && git -C ${FIRMWARE} fetch -q origin` : ''}${
     SUFFIXES.includes('-srv') ? ` && git -C ${SERVER} fetch -q origin` : ''
-  }.
+  }${SUFFIXES.includes('-bt') ? ` && git -C ${TESTER} fetch -q origin` : ''}.
 2. Make the gate worktree of each repo in the queue, the ones that don't exist yet:
 ${SUFFIXES.map((s) =>
   s === '-srv'
     ? `   - ${WT(GATE + s)}: git -C ${SERVER} worktree add --no-track -b feature/${GATE + s} ${WT(GATE + s)} \
 origin/main && (cd ${WT(GATE + s)} && npm ci) (node_modules is gitignored there: the tests and the type check need it)`
+    : s === '-bt'
+    ? `   - ${WT(GATE + s)}: git -C ${TESTER} worktree add --no-track -b feature/${GATE + s} ${WT(GATE + s)} \
+origin/main && (cd ${WT(GATE + s)} && ${PUB_GET}) (the package config is generated there: analyze and the tests need it; a main with no pubspec.yaml yet has nothing to get)`
     : s
     ? `   - ${WT(GATE + s)}: git -C ${FIRMWARE} worktree add --no-track -b feature/${GATE + s} ${WT(GATE + s)} \
 origin/main && ln -sfn ${FIRMWARE}/keys ${WT(GATE + s)}/keys && cp ${FIRMWARE}/sdkconfig \
@@ -402,6 +426,10 @@ something of ${base}.${
 (see "Shared interface" in ${APP}/.claude/rules/nogps-workflow.md). Report a change that breaks the contract with \
 the app with no linked PR or issue in ${APP_REPO} for the app side, a migration of the repo edited after it landed on \
 main, a route outside /v1 other than /healthz, a test that mocks the database, and stored data that joins hits into a route.`
+      : isBt(pr)
+      ? ` This is a box tester PR: the box protocol it speaks is ${APP}/docs/nogps/esp32-firmware-spec.md in the app \
+repo, which is not in this worktree -- read it there (don't change it) and report a tester change that the spec \
+doesn't describe, or that contradicts it.`
       : isFw(pr)
       ? ` This is a firmware PR: the box protocol it follows is \
 ${APP}/docs/nogps/esp32-firmware-spec.md in the app repo, which is not in this worktree -- read it there (don't \
@@ -414,7 +442,9 @@ formatting, lint, translation keys, the other-platform check.${
       ? ' The CI of that repo only builds the firmware for S3 and C3, so nothing else of this PR is gated elsewhere.'
       : isSrv(pr)
         ? ' The CI of that repo runs format check, lint, tsc and the tests: leave those out.'
-        : ''
+        : isBt(pr)
+          ? ' The CI of that repo runs flutter analyze and flutter test: leave those out.'
+          : ''
   }
 Give every finding a file, a line and a concrete failing scenario. Say nothing about the PR that isn't a finding.
 Then post exactly one comment on the PR: gh pr comment ${pr.number} -R ${repo} --body-file - with a first line \
@@ -438,9 +468,9 @@ open an issue as "Work you don't do now goes to an issue" in .claude/rules/nogps
 one first, label it, assign it, name the PR), and report its link.
 2. Keep the PR's scope: fix the finding, no refactors and no new features. A behavior change gets a unit test.
 3. Commit each fix with git commit -s and the "Commit messages" format of ${
-    isFw(pr) ? `${FIRMWARE}/CLAUDE.md` : isSrv(pr) ? `${SERVER}/CLAUDE.md` : 'CLAUDE.md'
+    isFw(pr) ? `${FIRMWARE}/CLAUDE.md` : isSrv(pr) ? `${SERVER}/CLAUDE.md` : isBt(pr) ? `${TESTER}/CLAUDE.md (when it has one)` : 'CLAUDE.md'
   }.${
-    isFw(pr) || isSrv(pr)
+    isFw(pr) || isSrv(pr) || isBt(pr)
       ? ''
       : ` Run the formatters CI gates for the files you changed: clang-format 23 \
 (uvx --from clang-format==23.1.3 clang-format -i <files>), swiftformat <files>, tools/unix/ktlint_format.sh.`
@@ -449,6 +479,10 @@ one first, label it, assign it, name the PR), and report its link.
     isSrv(pr)
       ? `A fix that breaks the API (the OpenAPI document) also changes the app, which you can't commit from here: \
 report what the app needs in your reply and open an issue for it in ${APP_REPO} (look for an open one first).`
+      : isBt(pr)
+      ? `A fix that changes what the tester expects of the box protocol also changes \
+${APP}/docs/nogps/esp32-firmware-spec.md, the box simulator in the app repo and the firmware. You can't commit those \
+from here: report what they need in your reply and open an issue for it.`
       : isFw(pr)
       ? `A fix that changes the box protocol -- a line, a field, a command, a flag, a cap, an error -- also \
 changes ${APP}/docs/nogps/esp32-firmware-spec.md and the box simulator in the app repo. You can't commit those \
@@ -463,6 +497,10 @@ simulator. A fix to a behavior both apps show is made on both platforms.`
    The tests need Docker (PostGIS through testcontainers). When Docker doesn't run, run the other three and say so \
 in the reply: that is not a failure. A check that runs and fails: up to 3 attempts, then report "failed" with the \
 output and push nothing.`
+      : isBt(pr)
+      ? `${BT_CHECKS(name)}
+   Where Flutter is missing, say so in the reply: that is not a failure. A check that runs and fails: up to 3 \
+attempts, then report "failed" with the output and push nothing.`
       : isFw(pr)
       ? `build the firmware, as the CI of this repo does for S3 and C3: ${FW_BUILD(name)}
    A build that can't run at all (no ~/esp/esp-idf/export.sh, no keys/) is not a failure: say so in the reply and \
@@ -530,6 +568,12 @@ changed the lockfile since the setup). The tests start PostGIS through testconta
 they pick the right image themselves. When Docker doesn't run, nothing was tested: that is not a failure of the PR \
 but not a test either, and the CI run does not stand in for the pair, so don't merge it. Report "blocked" with \
 "not tested: <why>" in reason and combinedTest, and stop; the PR stays open.`
+    : isBt(pr)
+    ? `   - The box tester, whatever the diff touches: ${BT_CHECKS(GATE + suffix)}
+     (pub get, analyze and the tests, as the CI of this repo runs them; pub get comes first, as main may have \
+changed pubspec.lock since the setup). Where Flutter isn't installed, nothing was tested: that is not a failure of \
+the PR but not a test either, and the CI run does not stand in for the pair, so don't merge it. Report "blocked" \
+with "not tested: <why>" in reason and combinedTest, and stop; the PR stays open.`
     : isFw(pr)
     ? `   - The firmware, whatever the diff touches: ${FW_BUILD(GATE + suffix)}
      The CI of this repo builds S3 and C3 from its own config, not from the main checkout's sdkconfig, so this build is not optional. The worktree needs \
@@ -575,7 +619,7 @@ function cleanPrompt(left) {
 
 The train is done. Take its worktrees away: ${NAMES.join(', ')} under ${WS}/worktrees/ -- the ones that exist, as \
 a prep slot is made only when a PR needed it. A name ending in -fw is a worktree of ${FIRMWARE}, one ending in \
--srv of ${SERVER}, the others of ${APP}; the default branch is main in the first two and master here.
+-srv of ${SERVER}, one ending in -bt of ${TESTER}, the others of ${APP}; the default branch is main in the first three and master here.
 1. In each: git -C <path> status --short and git -C <path> log --oneline origin/<its default branch>..HEAD. A \
 commit nobody pushed belongs to a PR the train left open (${left || 'none'}): push it to its PR's branch first \
 (git -C <path> push <that PR's remote> HEAD:refs/heads/<branch>: origin for a PR opened from a branch of the repo, \
@@ -586,6 +630,7 @@ away with the branch.
 git -C <path> clean -fdx (the build dir goes with the worktree anyway), then remove it:
    - a worktree whose name ends in -fw: git -C ${FIRMWARE} worktree remove --force <path>
    - a worktree whose name ends in -srv: git -C ${SERVER} worktree remove --force <path>
+   - a worktree whose name ends in -bt: git -C ${TESTER} worktree remove --force <path>
    - the others: ${APP}/tools/unix/nogps_worktree.sh remove <path>
    The keys/ symlink of a firmware worktree points into ${FIRMWARE}: clean -fdx removes the link, never its target.
 3. Delete the train's local branches, after the worktrees are gone, by the exact names below and no others: \
@@ -593,8 +638,8 @@ git -C <repo> branch -D <names> for those that exist. Never glob refs/heads/trai
 repo at the same time has branches of that shape too.
 ${TRAIN_BRANCHES}
    ${APP}/tools/unix/nogps_worktree.sh remove deletes the feature/<name> branch of an app worktree itself; \
-git worktree remove doesn't, so delete those of the firmware and server worktrees by name\
-${NAMES.some((n) => /-(fw|srv)$/.test(n)) ? ` (${NAMES.filter((n) => /-(fw|srv)$/.test(n)).map((n) => 'feature/' + n).join(', ')})` : ''}, \
+git worktree remove doesn't, so delete those of the firmware, server and box tester worktrees by name\
+${NAMES.some((n) => /-(fw|srv|bt)$/.test(n)) ? ` (${NAMES.filter((n) => /-(fw|srv|bt)$/.test(n)).map((n) => 'feature/' + n).join(', ')})` : ''}, \
 and nothing else: another session's branch may also start with feature/merge-.
 4. A worktree that refuses to go: leave it, and report its path and what is in it. It may hold work.
 The closed list: this step touches only the paths of ${NAMES.join(', ')} that exist and the branches named in step \
