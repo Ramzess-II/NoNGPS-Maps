@@ -787,5 +787,43 @@ for (const kind of ['undo', 'again']) {
   check('a PR of an unknown repo is refused', await runScript({ args: { ws: '/ws', parallel: [pr(1, { repo: 'x/y' })] }, reply: base }).then(() => false, () => true))
 }
 
+// --- 37. a box tester PR: its own repo, main branch, flutter worktree and checks ---
+{
+  const prompts = {}
+  const BT = 'koloboid/NoNGPS-BoxTester'
+  const r = await runScript({
+    args: { ws: '/ws', parallel: [pr(1), pr(9, { repo: BT, files: ['lib/main.dart'] })], slots: 2 },
+    reply: (label, opts, prompt) => {
+      prompts[label] = prompt
+      return base(label)
+    },
+  })
+  console.log('37. one app PR and one box tester PR')
+  check('both merged', r.out.merged === 2, r.out.results.map((x) => [x.pr, x.repo, x.outcome]))
+  check('the repo is in the report', r.out.results.find((x) => x.pr === 9).repo === BT)
+  check('the tester steps are labelled apart', 'update:bt#9' in prompts, Object.keys(prompts))
+  const u = prompts['update:bt#9']
+  check('it works in the -bt worktree', /\/ws\/worktrees\/merge-\d-bt/.test(u), u.slice(0, 400))
+  check('main, not master', /origin\/main/.test(u) && !/origin\/master/.test(u), u.slice(0, 600))
+  check('the worktree is plain git with flutter pub get', /git -C \/ws\/box-tester worktree add/.test(u) && /flutter pub get/.test(u), u)
+  check('no firmware keys or npm for the tester', !/sdkconfig|keys\/|npm ci/.test(u), u)
+  check('gh is pointed at the tester repo', /-R koloboid\/NoNGPS-BoxTester/.test(u) && !/-R Ramzess-II/.test(u), u)
+  const g = prompts['merge:bt#9']
+  check('the gate runs analyze and test', /flutter analyze/.test(g) && /flutter test/.test(g) && !/idf\.py|npm test/.test(g), g)
+  check('an untested tester PR is refused', /"blocked"\s+with\s+"not tested/.test(g.replace(/\\\n/g, '')) && /don't merge it/.test(g), g)
+  check('the author rule holds', /koloboid and Ramzess-II/.test(g), g)
+  check('the gate waits for its checks', /gh pr checks 9 -R koloboid\/NoNGPS-BoxTester/.test(g), g)
+  check('the gate remakes a missing worktree with pub get', /worktree add[^\n]*merge-train-bt/.test(g) && /flutter pub get/.test(g), g.slice(0, 1500))
+  let clean = ''
+  await runScript({
+    args: { ws: '/ws', parallel: [pr(9, { repo: BT })], slots: 1 },
+    reply: (label, opts, prompt) => {
+      if (label === 'clean') clean = prompt
+      return base(label)
+    },
+  })
+  check('clean removes the tester worktree with git and names its branches', /git -C \/ws\/box-tester worktree remove --force/.test(clean) && /\/box-tester: train\/9, train\/gate/.test(clean), clean)
+}
+
 console.log(failures ? `\n${failures} check(s) FAILED` : '\nall checks passed')
 process.exit(failures ? 1 : 0)
