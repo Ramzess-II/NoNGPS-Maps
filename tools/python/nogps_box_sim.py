@@ -56,6 +56,13 @@ What it doesn't simulate, and why:
   isn't simulated: the unencrypted GATT table (the radio has one table), the LED pattern, the first normal pairing
   that ends the mode on a real box (a phone is bonded here at its first HELLO, so the panel clears the flag), and the
   restart of the box -- the program keeps its panel state;
+- HW_REV,<rev> (assembly mode only, else ERR,UNKNOWN): R and 1-2 digits, else ERR,VALUE. It sets NGI field 14, answers
+  OK and sends NGI. The revision survives the panel's "Full reset" and ASSEMBLY_DONE, as the NVS namespace nogps_hw
+  does on the box; only a restart of the program, which stands for erase and flash, brings back R1;
+- IMU_TEST: OK and, for 10 s, an NGT line at 10 Hz to the phone that asked, droppable like NGD (BLE-8): the gravity on
+  the sensor's Z axis plus noise that grows with the panel's shake, no turning, no temperature drift. Each repeat
+  extends the window to 10 s from now. A box whose IMU_OK flag is off answers ERR,IMU. The axes of a box on its
+  other faces are not simulated;
 - FACTORY_RESET: the leader gets OK, and half a second later the box is new -- no bond, no key, the pairing window
   open, every link dropped. The other phone gets ERR,BUSY. The box doesn't restart: the program keeps its panel
   state.
@@ -112,6 +119,8 @@ import hmac
 import importlib
 import json
 import os
+import random
+import re
 import sys
 import threading
 import time
@@ -141,6 +150,11 @@ HELLO_TIMEOUT_S = 10.0
 SILENT_GONE_S = 60.0
 # Section 9.3: NGD 50 times a second, 9.4: NGS once a second and at once on a change.
 DATA_PERIOD_S = 0.02
+# IMU_TEST (section 9.5): the NGT lines come this often, for this long after the last command; gravity in mm/s^2.
+IMU_TEST_PERIOD_S = 0.1
+IMU_TEST_WINDOW_S = 10.0
+GRAVITY_MMS2 = 9807
+HW_REVISION = re.compile(r'R[0-9]{1,2}\Z')
 STATUS_PERIOD_S = 1.0
 # BLE-8: NGA, NGO, NGI, NGE and NGS wait in a queue of 12 lines and go before NGD, which is dropped instead.
 QUEUE_LINES = 12
@@ -449,6 +463,15 @@ class State:
             0, self.temp_dc, 0, self.imu_state, self.imu_chip_id, OBD_ERRORS.get(self.obd, 'NONE'),
             38400 if found else 0, self.bias_up_mdps))
 
+    def raw(self, rng, time_ms):
+        """Section 9.5, IMU_TEST: an NGT line of a box that lies flat. The panel's shake adds noise."""
+        gyro_sigma = 20 + 10 * self.shake_pct
+        acc_sigma = 10 + 5 * self.shake_pct
+        gyro = [round(rng.gauss(0, gyro_sigma)) for _ in range(3)]
+        acc = [round(rng.gauss(0, acc_sigma)), round(rng.gauss(0, acc_sigma)),
+               round(GRAVITY_MMS2 + rng.gauss(0, acc_sigma))]
+        return line('NGT,%d,%d,%s' % (VERSION, time_ms, ','.join(str(v) for v in gyro + acc)))
+
     def info(self):
         """Section 9.6."""
         return line('NGI,%d,%s,%s,%s,%s,%s,4096,2031616,ota_0,VALID,%s,0,%s' % (
@@ -500,6 +523,9 @@ class Phone:
         self.pending = b''
         self.sent = 0
         self.dropped = 0
+        # IMU_TEST: the window of the NGT lines, and when the next one is due; 0 when there is none.
+        self.imu_test_until = 0.0
+        self.imu_test_next = 0.0
 
     def in_session(self, now):
         """Section 9.2: a HELLO has started a session and a command has come within the timeout."""
@@ -552,6 +578,8 @@ class Box:
         self.event_number = 0
         # The second phone of the panel, see the top.
         self.sim_phone = SimPhone()
+        # The noise of the NGT lines: the same run after run, so a test can count on it.
+        self.rng = random.Random(1)
 
     def time_ms(self):
         """Section 9.3: the time of the box since it started, which overflows in 49 days."""
@@ -644,6 +672,15 @@ class Box:
             return
         if name == 'ASSEMBLY_DONE':
             self.queue(phone, line('NGA,%s,%s' % (command_id, self.assembly_done())))
+            return
+        if name == 'HW_REV' and self.state.adv['assembly']:
+            answer = self.hw_rev(rest)
+            self.queue(phone, line('NGA,%s,%s' % (command_id, answer)))
+            if answer == 'OK':
+                self.queue(phone, self.state.info())
+            return
+        if name == 'IMU_TEST':
+            self.queue(phone, line('NGA,%s,%s' % (command_id, self.imu_test(phone))))
             return
         if name == 'AUTH_SET':
             self.queue(phone, line('NGA,%s,%s' % (command_id, self.auth_set(phone, rest))))
@@ -806,6 +843,23 @@ class Box:
         self.sync_adv()
         self.save_keys()
 
+    def hw_rev(self, rest):
+        """HW_REV,<rev>, the answer after 'NGA,<n>,': R and 1-2 digits. Only the assembly mode takes it."""
+        if len(rest) != 1 or not HW_REVISION.match(rest[0]):
+            return 'ERR,VALUE'
+        self.state.revision = rest[0]
+        return 'OK'
+
+    def imu_test(self, phone):
+        """IMU_TEST, the answer after 'NGA,<n>,': opens the window of the NGT lines, or extends the open one."""
+        if not self.state.flags.get('IMU_OK'):
+            return 'ERR,IMU'
+        now = self.clock()
+        if now >= phone.imu_test_until:
+            phone.imu_test_next = now
+        phone.imu_test_until = now + IMU_TEST_WINDOW_S
+        return 'OK'
+
     def assembly_done(self):
         """ASSEMBLY_DONE, the answer after 'NGA,<n>,': only a box in the assembly mode knows it. It answers OK and
         half a second later is erased like FACTORY_RESET, and it is a box of a customer from then on."""
@@ -934,6 +988,10 @@ class Box:
                         self.note(True, data.decode('ascii').strip(), phone)
                     else:
                         phone.dropped += 1
+            for phone in ready:
+                if now < phone.imu_test_until and now >= phone.imu_test_next:
+                    phone.imu_test_next = max(phone.imu_test_next + IMU_TEST_PERIOD_S, now - IMU_TEST_PERIOD_S)
+                    self.send_line(phone, self.state.raw(self.rng, self.time_ms()), drop=True)
             if now - self.rate_at >= 1.0:
                 self.rate = self.rate_sent
                 self.rate_at, self.rate_sent = now, 0
