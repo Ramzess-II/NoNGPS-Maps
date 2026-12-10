@@ -738,6 +738,45 @@ class Assembly(unittest.TestCase):
             made.panel_set({'adv': {'assembly': False}})
             self.assertEqual(made.ram_keys, {})
 
+    def test_hw_rev_is_unknown_outside_the_mode(self):
+        made, radio, _ = box()
+        connect(made)
+        made.on_event('write', PHONE, command(2, 'HW_REV,R2'))
+        self.assertEqual(self.answers(made, radio), [['ERR', 'UNKNOWN']])
+        self.assertEqual(made.state.revision, 'R1')
+
+    def test_hw_rev_is_taken_and_sent_in_the_ngi(self):
+        made, radio, _ = box()
+        made.panel_set({'adv': {'assembly': True}})
+        connect(made)
+        made.tick()
+        made.on_event('write', PHONE, command(2, 'HW_REV,R2'))
+        made.tick()
+        self.assertEqual([fields(raw)[2:] for raw in radio.lines('NGA')], [['OK']])
+        self.assertEqual(fields(radio.lines('NGI')[-1])[-1], 'R2')
+
+    def test_hw_rev_refuses_a_bad_value(self):
+        made, radio, _ = box()
+        made.panel_set({'adv': {'assembly': True}})
+        connect(made)
+        for number, bad in enumerate(['HW_REV', 'HW_REV,', 'HW_REV,2', 'HW_REV,R', 'HW_REV,R123', 'HW_REV,r2', 'HW_REV,R2x'], 2):
+            made.on_event('write', PHONE, command(number, bad))
+        made.tick()
+        self.assertEqual([fields(raw)[2:] for raw in radio.lines('NGA')], [['ERR', 'VALUE']] * 7)
+        self.assertEqual(made.state.revision, 'R1')
+
+    def test_hw_rev_stays_over_assembly_done_and_factory_reset(self):
+        made, radio, clock = box()
+        made.panel_set({'adv': {'assembly': True}})
+        connect(made)
+        made.on_event('write', PHONE, command(2, 'HW_REV,R2'))
+        made.on_event('write', PHONE, command(3, 'ASSEMBLY_DONE'))
+        clock.pass_s(sim.FORGET_DROP_S + 0.1)
+        made.tick()
+        self.assertEqual(made.state.revision, 'R2')
+        made.factory_reset()
+        self.assertEqual(made.state.revision, 'R2')
+
     def test_assembly_done_is_unknown_outside_the_mode(self):
         made, radio, _ = box()
         connect(made)

@@ -56,6 +56,9 @@ What it doesn't simulate, and why:
   isn't simulated: the unencrypted GATT table (the radio has one table), the LED pattern, the first normal pairing
   that ends the mode on a real box (a phone is bonded here at its first HELLO, so the panel clears the flag), and the
   restart of the box -- the program keeps its panel state;
+- HW_REV,<rev> (BLE-17): in the assembly mode the box answers OK and sends the NGI with the new field 14; <rev> that
+  is not R and 1-2 digits gets ERR,VALUE, a box outside the mode ERR,UNKNOWN. The revision survives FACTORY_RESET and
+  ASSEMBLY_DONE, as in NVS. The failed write (ERR,NVS) can't be simulated;
 - FACTORY_RESET: the leader gets OK, and half a second later the box is new -- no bond, no key, the pairing window
   open, every link dropped. The other phone gets ERR,BUSY. The box doesn't restart: the program keeps its panel
   state.
@@ -112,6 +115,7 @@ import hmac
 import importlib
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -645,6 +649,12 @@ class Box:
         if name == 'ASSEMBLY_DONE':
             self.queue(phone, line('NGA,%s,%s' % (command_id, self.assembly_done())))
             return
+        if name == 'HW_REV':
+            answer = self.hw_rev(rest)
+            self.queue(phone, line('NGA,%s,%s' % (command_id, answer)))
+            if answer == 'OK':
+                self.queue(phone, self.state.info())
+            return
         if name == 'AUTH_SET':
             self.queue(phone, line('NGA,%s,%s' % (command_id, self.auth_set(phone, rest))))
             return
@@ -812,6 +822,18 @@ class Box:
         if not self.state.adv['assembly']:
             return 'ERR,UNKNOWN'
         self.reset_at = self.clock() + FORGET_DROP_S
+        return 'OK'
+
+    def hw_rev(self, rest):
+        """HW_REV,<rev>, the answer after 'NGA,<n>,': the board revision, taken in the assembly mode only. <rev> is R
+        and 1-2 digits. The box keeps it over FACTORY_RESET and ASSEMBLY_DONE, and so does this one: factory_reset()
+        leaves state.revision alone. The NVS write that fails (ERR,NVS) isn't simulated."""
+        if not self.state.adv['assembly']:
+            return 'ERR,UNKNOWN'
+        value = rest[0] if rest else ''
+        if not re.fullmatch(r'R[0-9]{1,2}', value):
+            return 'ERR,VALUE'
+        self.state.revision = value
         return 'OK'
 
     def factory_reset(self):
