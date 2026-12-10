@@ -234,6 +234,8 @@ final class Esp32BleTransport: NSObject {
   /// The user has forgotten the car: its box, still paired, is not connected until the car is added again.
   @objc
   func forgetBox(_ carId: String) {
+    // Under the limit at once: the box of a new car is taken before the next scan.
+    carIds.remove(carId)
     guard forgottenBoxes.insert(carId).inserted else { return }
     UserDefaults.standard.set(Array(forgottenBoxes), forKey: Constants.forgottenBoxesKey)
   }

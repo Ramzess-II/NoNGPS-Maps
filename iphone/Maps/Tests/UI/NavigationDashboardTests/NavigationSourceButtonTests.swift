@@ -149,7 +149,7 @@ extension NavigationSourceButtonTests {
       (.pairingClosed, L("nogps_box_bt_pairing_closed"), nil),
       (.pairingByPhone, L("nogps_box_bt_pairing_by_phone"), nil),
       (.pairingFull, L("nogps_box_bt_pairing_full"), nil),
-      (.carLimit, L("nogps_box_bt_car_limit"), nil),
+      (.carLimit, L("nogps_box_bt_car_limit"), L("nogps_car_forget")),
       (.pairing, L("nogps_box_bt_pairing"), nil),
       (.pairingFailed, L("nogps_box_bt_pairing_failed"), L("nogps_box_try_again")),
       (.bondLost, L("nogps_box_bt_bond_lost"), L("nogps_box_try_again")),
