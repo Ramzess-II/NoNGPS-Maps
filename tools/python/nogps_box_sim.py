@@ -56,6 +56,10 @@ What it doesn't simulate, and why:
   isn't simulated: the unencrypted GATT table (the radio has one table), the LED pattern, the first normal pairing
   that ends the mode on a real box (a phone is bonded here at its first HELLO, so the panel clears the flag), and the
   restart of the box -- the program keeps its panel state;
+- ASSEMBLY_RESET: the way back into the assembly mode for the Box tester. Outside the mode only the leader gets OK,
+  the other phone ERR,BUSY; in the mode any phone gets OK. Half a second later the box is erased as by FACTORY_RESET
+  and comes back in the assembly mode (bit 3), the revision of HW_REV kept. The pairing that a real box asks for
+  before it takes a command is not simulated, as above;
 - HW_REV,<rev> (assembly mode only, else ERR,UNKNOWN): R and 1-2 digits, else ERR,VALUE. It sets NGI field 14, answers
   OK and sends NGI. The revision survives the panel's "Full reset" and ASSEMBLY_DONE, as the NVS namespace nogps_hw
   does on the box; only a restart of the program, which stands for erase and flash, brings back R1;
@@ -574,6 +578,8 @@ class Box:
         self.imu_test_next = 0.0
         # When FACTORY_RESET erases the box: after its OK.
         self.reset_at = None
+        # The erase at reset_at leaves the box in the assembly mode: it was ASSEMBLY_RESET.
+        self.reset_to_assembly = False
         # When the radio goes off after the panel's "radio off": a second after its event WIFI_OFF.
         self.radio_off_at = None
         # The number of the next event of the journal that is sent, see event().
@@ -674,6 +680,9 @@ class Box:
             return
         if name == 'ASSEMBLY_DONE':
             self.queue(phone, line('NGA,%s,%s' % (command_id, self.assembly_done())))
+            return
+        if name == 'ASSEMBLY_RESET':
+            self.queue(phone, line('NGA,%s,%s' % (command_id, self.assembly_reset(phone))))
             return
         if name == 'HW_REV' and self.state.adv['assembly']:
             answer = self.hw_rev(rest)
@@ -817,6 +826,7 @@ class Box:
             return 'ERR,BUSY'
         if name == 'FACTORY_RESET':
             self.reset_at = self.clock() + FORGET_DROP_S
+            self.reset_to_assembly = False
             return 'OK'
         if name == 'BT_PAIR':
             # The code is the app's: the window of a bare BT_PAIR is gone, 123456 is of the windows of the box itself.
@@ -872,13 +882,25 @@ class Box:
         if not self.state.adv['assembly']:
             return 'ERR,UNKNOWN'
         self.reset_at = self.clock() + FORGET_DROP_S
+        self.reset_to_assembly = False
+        return 'OK'
+
+    def assembly_reset(self, phone):
+        """ASSEMBLY_RESET, the answer after 'NGA,<n>,': the box goes back to the bench. A box of a customer takes it from
+        the leader only, a box in the assembly mode from any phone. It answers OK and half a second later is erased like
+        FACTORY_RESET, but comes back in the assembly mode."""
+        if not self.state.adv['assembly'] and self.changer() is not phone:
+            return 'ERR,BUSY'
+        self.reset_at = self.clock() + FORGET_DROP_S
+        self.reset_to_assembly = True
         return 'OK'
 
     def factory_reset(self):
         """Everything the box keeps in NVS is erased and it starts as new: no phone, no key, every link dropped, the
         pairing window open as after a power-on of a box with no phones. The assembly mode ends: a full reset of a
-        customer's box must not put it back into it."""
-        self.state.adv['assembly'] = False
+        customer's box must not put it back into it, only ASSEMBLY_RESET does."""
+        self.state.adv['assembly'] = self.reset_to_assembly
+        self.reset_to_assembly = False
         self.ram_keys.clear()
         self.bonds.clear()
         self.sim_phone.on = False

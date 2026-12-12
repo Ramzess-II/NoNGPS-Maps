@@ -765,6 +765,53 @@ class Assembly(unittest.TestCase):
         made.on_event('write', OTHER, command(1, 'HELLO,Customer,1'))
         self.assertEqual(len(made.bonds), 1)
 
+    def test_assembly_reset_brings_a_box_of_a_customer_back_to_the_bench(self):
+        made, radio, clock = box()
+        connect(made)
+        self.assertEqual(len(made.bonds), 1)
+        made.on_event('write', PHONE, command(2, 'ASSEMBLY_RESET'))
+        self.assertEqual(self.answers(made, radio), [['OK']])
+        # The answer goes first: the box is erased half a second later.
+        self.assertFalse(made.state.adv['assembly'])
+        clock.pass_s(sim.FORGET_DROP_S + 0.1)
+        made.tick()
+        self.assertEqual(radio.disconnected, [PHONE])
+        self.assertEqual(made.bonds, {})
+        self.assertEqual(made.state.adv,
+                         {'pairing_open': True, 'full': False, 'has_phones': False, 'assembly': True})
+        self.assertEqual(made.state.manufacturer()[3] & 8, 8)
+
+    def test_assembly_reset_is_refused_to_the_other_phone(self):
+        made, radio, _ = box()
+        connect(made)
+        made.on_event('connect', OTHER, 'Other')
+        made.on_event('subscribe', OTHER, 182)
+        made.on_event('write', OTHER, command(1, 'HELLO,Other,1'))
+        made.on_event('write', OTHER, command(2, 'ASSEMBLY_RESET'))
+        made.tick()
+        self.assertEqual([fields(raw)[2:] for raw in radio.lines('NGA')], [['ERR', 'BUSY']])
+        self.assertIsNone(made.reset_at)
+
+    def test_assembly_reset_in_the_mode_keeps_the_mode(self):
+        made, radio, clock = box()
+        made.panel_set({'adv': {'assembly': True}})
+        connect(made)
+        made.on_event('write', PHONE, command(2, 'ASSEMBLY_RESET'))
+        self.assertEqual(self.answers(made, radio), [['OK']])
+        clock.pass_s(sim.FORGET_DROP_S + 0.1)
+        made.tick()
+        self.assertTrue(made.state.adv['assembly'])
+
+    def test_a_full_reset_after_assembly_reset_leaves_a_normal_box(self):
+        made, radio, clock = box()
+        connect(made)
+        made.on_event('write', PHONE, command(2, 'ASSEMBLY_RESET'))
+        made.on_event('write', PHONE, command(3, 'FACTORY_RESET'))
+        self.assertEqual(self.answers(made, radio), [['OK'], ['OK']])
+        clock.pass_s(sim.FORGET_DROP_S + 0.1)
+        made.tick()
+        self.assertFalse(made.state.adv['assembly'])
+
     def test_a_full_reset_of_the_box_leaves_the_mode(self):
         made, _, _ = box()
         made.panel_set({'adv': {'assembly': True}})
@@ -901,6 +948,14 @@ class BenchTester(unittest.TestCase):
         self.clock.pass_s(sim.FORGET_DROP_S + 0.1)
         self.made.tick()
         self.assertFalse(self.made.state.adv['assembly'])
+        self.assertEqual(self.made.state.revision, 'R2')
+        # The box dropped the link at the erase: the phone comes back, bonds and sends ASSEMBLY_RESET.
+        self.made.on_event('disconnect', PHONE, None)
+        connect(self.made)
+        self.made.on_event('write', PHONE, command(5, 'ASSEMBLY_RESET'))
+        self.clock.pass_s(sim.FORGET_DROP_S + 0.1)
+        self.made.tick()
+        self.assertTrue(self.made.state.adv['assembly'])
         self.assertEqual(self.made.state.revision, 'R2')
 
 
