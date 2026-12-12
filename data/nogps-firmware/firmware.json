@@ -1,21 +1,21 @@
 {
-  "version": "0.6.3",
+  "version": "0.6.4",
   "files": [
     {
-      "file": "nogps-esp32s3-s3zero-0.6.3.bin",
-      "version": "0.6.3",
+      "file": "nogps-esp32s3-s3zero-0.6.4.bin",
+      "version": "0.6.4",
       "chip": "esp32s3",
       "board": "s3zero",
       "size": 790528,
-      "sha256": "ba48abee4812c6bf1304341718eb319490d63434372e8cbc8424ab0c7669f9df"
+      "sha256": "7c319f82c542a2150d87595497fed7dfe762fb5865718bd1ac407474517c3d82"
     },
     {
-      "file": "nogps-esp32c3-c3supermini-0.6.3.bin",
-      "version": "0.6.3",
+      "file": "nogps-esp32c3-c3supermini-0.6.4.bin",
+      "version": "0.6.4",
       "chip": "esp32c3",
       "board": "c3supermini",
       "size": 790528,
-      "sha256": "a2586d567a54b9ef99348410246ac56f8e0a150724578bbd6eb814b4b7481753"
+      "sha256": "fe632f1559efd1d6f79165003ba0bfd3c27debda14e58bc8531ef10e18d0baea"
     }
   ]
 }
