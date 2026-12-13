@@ -7,6 +7,7 @@
 #include <CoreApi/Logger.h>
 
 #include "map/gps_tracker.hpp"
+#include "map/share.hpp"
 
 namespace
 {
@@ -42,6 +43,20 @@ NSString * const kUDDidShowICloudSynchronizationEnablingAlert = @"kUDDidShowIClo
 + (void)setAutoDownloadEnabled:(BOOL)autoDownloadEnabled
 {
   settings::Set(kAutoDownloadEnabledKey, static_cast<bool>(autoDownloadEnabled));
+}
+
++ (NSNumber *)shareLinkProviderChoice
+{
+  auto const provider = share::GetRememberedProvider();
+  return provider ? @(static_cast<NSUInteger>(*provider)) : nil;
+}
+
++ (void)setShareLinkProviderChoice:(NSNumber *)choice
+{
+  std::optional<share::LinkProvider> provider;
+  if (choice != nil && choice.unsignedIntegerValue <= static_cast<NSUInteger>(share::LinkProvider::OpenStreetMap))
+    provider = static_cast<share::LinkProvider>(choice.unsignedIntegerValue);
+  share::SetRememberedProvider(provider);
 }
 
 + (MWMUnits)measurementUnits

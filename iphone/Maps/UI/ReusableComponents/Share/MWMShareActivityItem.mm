@@ -51,20 +51,22 @@
 @implementation MWMShareActivityItem
 
 - (instancetype)initForMyPositionAtLocation:(CLLocationCoordinate2D const &)location
+                                   provider:(MWMShareLinkProvider)provider
 {
   self = [super init];
   if (self)
-    [self fillFrom:GetFramework().GetShareDataForMyPosition(ms::LatLon(location.latitude, location.longitude))];
+    [self fillFrom:GetFramework().GetShareDataForMyPosition(ms::LatLon(location.latitude, location.longitude),
+                                                            static_cast<share::LinkProvider>(provider))];
   return self;
 }
 
-- (instancetype)initForCurrentPlacePage
+- (instancetype)initForCurrentPlacePageWithProvider:(MWMShareLinkProvider)provider
 {
   self = [super init];
   if (self)
   {
     auto & f = GetFramework();
-    [self fillFrom:f.GetShareData(f.GetCurrentPlacePageInfo())];
+    [self fillFrom:f.GetShareData(f.GetCurrentPlacePageInfo(), static_cast<share::LinkProvider>(provider))];
   }
   return self;
 }

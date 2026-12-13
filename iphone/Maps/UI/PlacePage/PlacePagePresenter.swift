@@ -52,8 +52,11 @@ extension PlacePagePresenter: PlacePagePresenterProtocol {
   func showShareSheet(for placePageData: PlacePageData, from sourceView: UIView) {
     switch placePageData.objectType {
     case .POI, .bookmark:
-      let shareViewController = ActivityViewController.shareForCurrentPlacePage()
-      shareViewController.present(inParentViewController: mapViewController, anchorView: sourceView)
+      ShareLinkPicker.pick(from: mapViewController) { [weak mapViewController] provider in
+        guard let mapViewController else { return }
+        let shareViewController = ActivityViewController.shareForCurrentPlacePage(with: provider)
+        shareViewController.present(inParentViewController: mapViewController, anchorView: sourceView)
+      }
     case .track:
       headerView.showShareTrackMenu()
     default:
@@ -61,8 +64,11 @@ extension PlacePagePresenter: PlacePagePresenterProtocol {
         view?.showAlert(UIAlertController.unknownCurrentPosition())
         return
       }
-      let activity = ActivityViewController.share(forMyPosition: coordinates)
-      activity.present(inParentViewController: mapViewController, anchorView: sourceView)
+      ShareLinkPicker.pick(from: mapViewController) { [weak mapViewController] provider in
+        guard let mapViewController else { return }
+        let activity = ActivityViewController.share(forMyPosition: coordinates, provider: provider)
+        activity.present(inParentViewController: mapViewController, anchorView: sourceView)
+      }
     }
   }
 

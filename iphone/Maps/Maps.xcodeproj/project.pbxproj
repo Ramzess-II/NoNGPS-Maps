@@ -7,6 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		5CA11A0000000000000000A1 /* ShareLinkPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CA11A0000000000000000B1 /* ShareLinkPicker.swift */; };
+		5CA11A0000000000000000A3 /* ShareLinkSettingsModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CA11A0000000000000000B3 /* ShareLinkSettingsModels.swift */; };
+		5CA11A0000000000000000A4 /* ShareLinkSettingsInteractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CA11A0000000000000000B4 /* ShareLinkSettingsInteractor.swift */; };
+		5CA11A0000000000000000A5 /* ShareLinkSettingsPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CA11A0000000000000000B5 /* ShareLinkSettingsPresenter.swift */; };
+		5CA11A0000000000000000A6 /* ShareLinkPickerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CA11A0000000000000000B6 /* ShareLinkPickerTests.swift */; };
 		5E0A00000000000000000001 /* CrashReporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E0A00000000000000000002 /* CrashReporter.swift */; };
 		5E0A00000000000000000004 /* CrashReporterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E0A00000000000000000005 /* CrashReporterTests.swift */; };
 		5E0A00000000000000000009 /* Sentry in Frameworks */ = {isa = PBXBuildFile; productRef = 5E0A00000000000000000008 /* Sentry */; };
@@ -853,6 +858,12 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		5CA11A0000000000000000B1 /* ShareLinkPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareLinkPicker.swift; sourceTree = "<group>"; };
+		5CA11A0000000000000000B2 /* MWMShareLinkProvider.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MWMShareLinkProvider.h; sourceTree = "<group>"; };
+		5CA11A0000000000000000B3 /* ShareLinkSettingsModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareLinkSettingsModels.swift; sourceTree = "<group>"; };
+		5CA11A0000000000000000B4 /* ShareLinkSettingsInteractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareLinkSettingsInteractor.swift; sourceTree = "<group>"; };
+		5CA11A0000000000000000B5 /* ShareLinkSettingsPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareLinkSettingsPresenter.swift; sourceTree = "<group>"; };
+		5CA11A0000000000000000B6 /* ShareLinkPickerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareLinkPickerTests.swift; sourceTree = "<group>"; };
 		5E0A00000000000000000002 /* CrashReporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrashReporter.swift; sourceTree = "<group>"; };
 		5E0A00000000000000000005 /* CrashReporterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrashReporterTests.swift; sourceTree = "<group>"; };
 		N0GPS3B00000000000000007 /* NoGpsGlobeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoGpsGlobeTests.swift; sourceTree = "<group>"; };
@@ -2087,6 +2098,16 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		5CA11A0000000000000000C1 /* ShareLink */ = {
+			isa = PBXGroup;
+			children = (
+				5CA11A0000000000000000B3 /* ShareLinkSettingsModels.swift */,
+				5CA11A0000000000000000B4 /* ShareLinkSettingsInteractor.swift */,
+				5CA11A0000000000000000B5 /* ShareLinkSettingsPresenter.swift */,
+			);
+			path = ShareLink;
+			sourceTree = "<group>";
+		};
 		19C28FACFE9D520D11CA2CBB /* Products */ = {
 			isa = PBXGroup;
 			children = (
@@ -2471,6 +2492,7 @@
 				1A4D381982BD4FCD9308F4D1 /* RoutePointCollectionViewCellTests.swift */,
 				269EA85AB77A3B550B66E5E2 /* MapPanelDraggerTests.swift */,
 				0E779A1A71BDFB9F9F1BA779 /* NoGpsFlagsTests.swift */,
+				5CA11A0000000000000000B6 /* ShareLinkPickerTests.swift */,
 				5B4A00000000000000000F01 /* NoGpsBarColorsTests.swift */,
 				N0GPS3B00000000000000007 /* NoGpsGlobeTests.swift */,
 				N0GPS3B000000000000AB02 /* NoGpsAboutLayoutTests.swift */,
@@ -3603,6 +3625,8 @@
 				ED82C48A2F90180300FA103D /* MWMEditorViralActivityItem.mm */,
 				ED82C48B2F90180300FA103D /* MWMShareActivityItem.h */,
 				ED82C48C2F90180300FA103D /* MWMShareActivityItem.mm */,
+				5CA11A0000000000000000B1 /* ShareLinkPicker.swift */,
+				5CA11A0000000000000000B2 /* MWMShareLinkProvider.h */,
 			);
 			path = Share;
 			sourceTree = "<group>";
@@ -3781,6 +3805,7 @@
 				A10000000000000000000034 /* BookmarksTextPlacement */,
 				A1000000000000000000003E /* Appearance */,
 				A1000000000000000000004B /* Units */,
+				5CA11A0000000000000000C1 /* ShareLink */,
 				A1000000000000000000004C /* PowerManagement */,
 				A10000000000000000000053 /* TextToSpeech */,
 			);
@@ -5380,6 +5405,7 @@
 				ED82C5E32F90180300FA103D /* MWMActivityViewController.mm in Sources */,
 				ED82C5E42F90180300FA103D /* MWMEditorViralActivityItem.mm in Sources */,
 				ED82C5E52F90180300FA103D /* MWMShareActivityItem.mm in Sources */,
+				5CA11A0000000000000000A1 /* ShareLinkPicker.swift in Sources */,
 				ED82C5E62F90180300FA103D /* TabView.swift in Sources */,
 				ED82C5E72F90180300FA103D /* TabViewController.swift in Sources */,
 				ED82C5E82F90180300FA103D /* Toast.swift in Sources */,
@@ -5495,6 +5521,9 @@
 				A10000000000000000000039 /* AppearanceSettingsModels.swift in Sources */,
 				A1000000000000000000003A /* AppearanceSettingsPresenter.swift in Sources */,
 				A1000000000000000000003F /* UnitsSettingsInteractor.swift in Sources */,
+				5CA11A0000000000000000A3 /* ShareLinkSettingsModels.swift in Sources */,
+				5CA11A0000000000000000A4 /* ShareLinkSettingsInteractor.swift in Sources */,
+				5CA11A0000000000000000A5 /* ShareLinkSettingsPresenter.swift in Sources */,
 				A10000000000000000000040 /* UnitsSettingsModels.swift in Sources */,
 				A10000000000000000000041 /* UnitsSettingsPresenter.swift in Sources */,
 				A10000000000000000000045 /* PowerManagementSettingsInteractor.swift in Sources */,
@@ -5531,6 +5560,7 @@
 				5A07CF7460A24F6BBCA9F174 /* RoutePointCollectionViewCellTests.swift in Sources */,
 				D51CECE188BA883AE1DC41E8 /* MapPanelDraggerTests.swift in Sources */,
 				D560CC6FC73D20258FF65C5E /* NoGpsFlagsTests.swift in Sources */,
+				5CA11A0000000000000000A6 /* ShareLinkPickerTests.swift in Sources */,
 				5B4A00000000000000000B01 /* NoGpsBarColorsTests.swift in Sources */,
 				N0GPS3B00000000000000008 /* NoGpsGlobeTests.swift in Sources */,
 				N0GPS3B000000000000AB01 /* NoGpsAboutLayoutTests.swift in Sources */,

@@ -1,3 +1,5 @@
+#import "MWMShareLinkProvider.h"
+
 @protocol PromoManager <NSObject>
 
 + (BOOL)canShowCrowdfundingPromo;
@@ -24,6 +26,10 @@ NS_SWIFT_NAME(Settings)
 
 + (MWMUnits)measurementUnits;
 + (void)setMeasurementUnits:(MWMUnits)measurementUnits;
+
+// The map of the shared link that the user asked to remember (a MWMShareLinkProvider), nil to ask every time.
++ (nullable NSNumber *)shareLinkProviderChoice;
++ (void)setShareLinkProviderChoice:(nullable NSNumber *)choice;
 
 + (MWMPlacement)bookmarksTextPlacement;
 + (void)setBookmarksTextPlacement:(MWMPlacement)placement;

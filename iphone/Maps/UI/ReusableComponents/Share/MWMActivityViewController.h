@@ -1,3 +1,5 @@
+#import "MWMShareLinkProvider.h"
+
 NS_ASSUME_NONNULL_BEGIN
 
 NS_SWIFT_NAME(ActivityViewController)
@@ -5,9 +7,9 @@ NS_SWIFT_NAME(ActivityViewController)
 
 + (instancetype)shareControllerForEditorViral;
 
-+ (instancetype)shareControllerForMyPosition:(CLLocationCoordinate2D)location;
++ (instancetype)shareControllerForMyPosition:(CLLocationCoordinate2D)location provider:(MWMShareLinkProvider)provider;
 
-+ (instancetype)shareControllerForCurrentPlacePage;
++ (instancetype)shareControllerForCurrentPlacePageWithProvider:(MWMShareLinkProvider)provider;
 
 + (instancetype)shareControllerForURL:(nullable NSURL *)url
                               message:(NSString *)message

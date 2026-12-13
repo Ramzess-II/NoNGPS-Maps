@@ -80,15 +80,15 @@
   return self;
 }
 
-+ (instancetype)shareControllerForMyPosition:(CLLocationCoordinate2D)location
++ (instancetype)shareControllerForMyPosition:(CLLocationCoordinate2D)location provider:(MWMShareLinkProvider)provider
 {
-  MWMShareActivityItem * item = [[MWMShareActivityItem alloc] initForMyPositionAtLocation:location];
+  MWMShareActivityItem * item = [[MWMShareActivityItem alloc] initForMyPositionAtLocation:location provider:provider];
   return [[self alloc] initWithActivityItems:item.activityItems];
 }
 
-+ (instancetype)shareControllerForCurrentPlacePage
++ (instancetype)shareControllerForCurrentPlacePageWithProvider:(MWMShareLinkProvider)provider
 {
-  MWMShareActivityItem * item = [[MWMShareActivityItem alloc] initForCurrentPlacePage];
+  MWMShareActivityItem * item = [[MWMShareActivityItem alloc] initForCurrentPlacePageWithProvider:provider];
   return [[self alloc] initWithActivityItems:item.activityItems];
 }
 
