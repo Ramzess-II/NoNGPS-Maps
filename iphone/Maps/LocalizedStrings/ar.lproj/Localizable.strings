@@ -178,7 +178,7 @@
 "unknown_current_position" = "لم يتم تحديد موقعك بعد";
 
 /* Text shown before a shared "my position" link, and the email subject when sharing the current location. */
-"share_my_position" = "أنا هنا على Organic Maps";
+"share_my_position" = "أنا هنا على NonGPS Maps";
 
 /* Email subject when sharing a place. %1$@ is the place name or address. */
 "share_place_subject" = "%1$@ على NonGPS Maps";
@@ -186,11 +186,11 @@
 /* Email subject when sharing a place that has no name or address. */
 "share_place_subject_default" = "مكان على NonGPS Maps";
 
-/* Shared email link text; opens the shared place in Organic Maps or in a web browser. */
-"share_open_in_om_or_browser" = "افتح في Organic Maps أو في المتصفح";
+/* Shared email link text; opens the shared place in a web browser. */
+"share_open_in_om_or_browser" = "افتح في المتصفح";
 
-/* Shared email link text; leads to the Organic Maps download page. */
-"share_get_om" = "احصل على Organic Maps";
+/* Shared email link text; leads to the NonGPS Maps download page. */
+"share_get_om" = "احصل على NonGPS Maps";
 
 /* Title for the "Open in Another App" button on the PlacePage; also shared email link text: opens the shared place in another (geo:) maps app. */
 "open_in_app" = "فتح في تطبيق آخر";
