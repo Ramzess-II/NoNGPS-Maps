@@ -4,8 +4,6 @@
     <!-- SECTION: Other translations -->
     <!-- Text shown before a shared "my position" link, and the email subject when sharing the current location. -->
     <string name="share_my_position">NonGPS Mapsでここにいます</string>
-    <!-- Shared email link text; opens the shared place in a web browser. -->
-    <string name="share_open_in_om_or_browser">ブラウザーで開く</string>
     <!-- Shared email link text; leads to the NonGPS Maps download page. -->
     <string name="share_get_om">NonGPS Mapsを入手</string>
     <!-- Title for the "Open in Another App" button on the PlacePage; also shared email link text: opens the shared place in another (geo:) maps app. -->

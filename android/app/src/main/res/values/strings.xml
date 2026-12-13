@@ -172,6 +172,14 @@
     <string name="downloading_is_active">Map download is in progress now.</string>
     <!-- Share button text which opens menu with more buttons, like Message, EMail, Facebook etc. -->
     <string name="share">Share</string>
+    <!-- Title of the sheet shown before sharing a place: the user picks the map app that the shared link opens -->
+    <string name="share_link_picker_title">Share a link to</string>
+    <!-- Switch of the sheet where the user picks the map of a shared link: later shares skip the sheet -->
+    <string name="share_link_remember">Remember my choice</string>
+    <!-- Settings row: the map that the link in a shared place opens -->
+    <string name="pref_share_link_provider">Map links in shared places</string>
+    <!-- Settings value: the app asks which map to link every time the user shares a place -->
+    <string name="share_link_ask">Ask every time</string>
     <!-- Email subject when sharing a place. %1$@ is the place name or address. -->
     <string name="share_place_subject">%1$s on NonGPS Maps</string>
     <!-- Email subject when sharing a place that has no name or address. -->
