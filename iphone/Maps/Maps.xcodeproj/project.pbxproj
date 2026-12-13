@@ -21,6 +21,7 @@
 		11E2F6F34E5F12298C3E2AC0 /* NoGpsBoxPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB3EB65C13D5083F5AFA02C8 /* NoGpsBoxPage.swift */; };
 		A1B2C3D4E5F60718293A4B5D /* NoGpsFirmwareUpdateAlert.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5C /* NoGpsFirmwareUpdateAlert.swift */; };
 		15CCDA1EC17F04F7D89CA086 /* ActionBarViewControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8C536FD39F5842BE26742A9 /* ActionBarViewControllerTests.swift */; };
+		67961842C8830475B35BA004 /* OpenInApplicationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0884D3EFFAC076032633A62D /* OpenInApplicationTests.swift */; };
 		165953742CB1D85500CFED7C /* fonts in Resources */ = {isa = PBXBuildFile; fileRef = 165953732CB1D83700CFED7C /* fonts */; };
 		165953942CB44B5600CFED7C /* symbols in Resources */ = {isa = PBXBuildFile; fileRef = 165953932CB44B3B00CFED7C /* symbols */; };
 		16CDB3FB2F15B0C30040FC4F /* libtimezone.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 16CDB3FA2F15B0C30040FC4F /* libtimezone.a */; };
@@ -1121,6 +1122,7 @@
 		DEDD326F4ADB7172946DC118 /* NoGpsFlags.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoGpsFlags.swift; sourceTree = "<group>"; };
 		E2E451EF3E241FD635D03706 /* is */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = is; path = is.lproj/Localizable.strings; sourceTree = "<group>"; };
 		E8C536FD39F5842BE26742A9 /* ActionBarViewControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActionBarViewControllerTests.swift; sourceTree = "<group>"; };
+		0884D3EFFAC076032633A62D /* OpenInApplicationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenInApplicationTests.swift; sourceTree = "<group>"; };
 		E91F5D787DD7EEF2ABC52E42 /* ast */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ast; path = ast.lproj/Localizable.strings; sourceTree = "<group>"; };
 		EC2AC3F235F3BA4C5537EEDC /* NoGpsControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoGpsControls.swift; sourceTree = "<group>"; };
 		ED097E762BB80C320006ED01 /* OMapsTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = OMapsTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -2359,6 +2361,7 @@
 			isa = PBXGroup;
 			children = (
 				E8C536FD39F5842BE26742A9 /* ActionBarViewControllerTests.swift */,
+				0884D3EFFAC076032633A62D /* OpenInApplicationTests.swift */,
 				ED1A0C0F2E9B10A400C0FFEE /* OpeningHoursTests.swift */,
 				4584F20AAF794B9683B14087 /* PlacePageUserDescriptionWebViewTests.swift */,
 			);
@@ -5542,6 +5545,7 @@
 				B26883EF0814407A8B1D73AF /* PlacePageUserDescriptionWebViewTests.swift in Sources */,
 				ED1A0C102E9B10A400C0FFEE /* OpeningHoursTests.swift in Sources */,
 				15CCDA1EC17F04F7D89CA086 /* ActionBarViewControllerTests.swift in Sources */,
+				67961842C8830475B35BA004 /* OpenInApplicationTests.swift in Sources */,
 				EDF838C12C00B9D6007E4E67 /* iCloudDirectoryMonitorTests.swift in Sources */,
 				EDF838C02C00B9D0007E4E67 /* DefaultLocalDirectoryMonitorTests.swift in Sources */,
 				ED1ADA332BC6B1B40029209F /* CarPlayServiceTests.swift in Sources */,
