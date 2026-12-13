@@ -2,6 +2,8 @@
 
 #include "ge0/url_generator.hpp"
 
+#include "coding/url.hpp"
+
 #include "indexer/map_object.hpp"
 
 #include "platform/measurement_utils.hpp"
@@ -28,6 +30,16 @@ std::string GenerateOsmUrl(ms::LatLon const & ll, int zoom)
   oss << std::fixed << std::setprecision(6) << "https://www.openstreetmap.org/?mlat=" << ll.m_lat
       << "&mlon=" << ll.m_lon << "#map=" << std::clamp(zoom, 1, kMaxOsmZoom) << '/' << ll.m_lat << '/' << ll.m_lon;
   return oss.str();
+}
+
+// Opens the point in Apple Maps on iPhone, iPad and Mac, and in a browser elsewhere. |label| names the pin;
+// without it the coordinates do, as Apple Maps drops no pin for ll alone.
+std::string GenerateAppleMapsUrl(ms::LatLon const & ll, std::string_view label)
+{
+  std::ostringstream oss;
+  oss << std::fixed << std::setprecision(6) << ll.m_lat << ',' << ll.m_lon;
+  std::string const coords = oss.str();
+  return "https://maps.apple.com/?ll=" + coords + "&q=" + (label.empty() ? coords : url::UrlEncode(label));
 }
 
 std::string EscapeHtml(std::string_view s)
@@ -151,6 +163,7 @@ Result Build(Place const & place, Strings const & strings)
   result.m_url = GenerateOsmUrl(place.m_ll, place.m_zoom);
 
   std::string const geoUri = ge0::GenerateGeoUri(place.m_ll.m_lat, place.m_ll.m_lon, place.m_zoom, place.m_name);
+  std::string const appleMapsUrl = GenerateAppleMapsUrl(place.m_ll, place.m_name);
   std::string const coords = measurement_utils::FormatLatLon(place.m_ll.m_lat, place.m_ll.m_lon, true /* withComma */);
 
   // The heading is the place name, or a "current position" phrase when sharing my position.
@@ -167,8 +180,9 @@ Result Build(Place const & place, Strings const & strings)
   if (typeLabel == coords)
     typeLabel = {};
 
-  // Plain body (messengers): heading, address, coordinates, link.
-  for (std::string_view const line : {heading, address, std::string_view{coords}, std::string_view{result.m_url}})
+  // Plain body (messengers): heading, address, coordinates, links.
+  for (std::string_view const line :
+       {heading, address, std::string_view{coords}, std::string_view{result.m_url}, std::string_view{appleMapsUrl}})
   {
     if (line.empty())
       continue;
@@ -196,6 +210,8 @@ Result Build(Place const & place, Strings const & strings)
   if (!html.empty())
     html += "<br>\n";
   AppendAnchor(html, result.m_url, strings.m_openInOmOrBrowser);
+  // A brand name, the same in every language.
+  AppendAnchor(html, appleMapsUrl, "Apple Maps");
   AppendAnchor(html, geoUri, strings.m_openInMapsApp);
   html += "<br>\n";
   AppendText(html, coords);
