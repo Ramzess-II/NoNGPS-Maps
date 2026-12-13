@@ -127,13 +127,13 @@ public class Framework
 
   public static native String nativeGetGeoUri(double lat, double lon, double zoomLevel, String name);
 
-  // Built by the core share::Build. Requires an open place page.
+  // Built by the core share::Build. Requires an open place page. |provider| is the ordinal of ShareLinkProvider.
   @NonNull
-  public static native ShareData nativeGetShareData();
+  public static native ShareData nativeGetShareData(int provider);
   @NonNull
-  public static native ShareData nativeGetShareDataForMyPosition(double lat, double lon);
+  public static native ShareData nativeGetShareDataForMyPosition(double lat, double lon, int provider);
   @NonNull
-  public static native ShareData nativeGetShareDataForBookmark(long bookmarkId);
+  public static native ShareData nativeGetShareDataForBookmark(long bookmarkId, int provider);
 
   public static native String nativeGetAddress(double lat, double lon);
 

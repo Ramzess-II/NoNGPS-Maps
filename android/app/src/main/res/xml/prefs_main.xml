@@ -28,6 +28,14 @@
       android:entries="@array/measument_units"
       android:entryValues="@array/measument_units_values"
       android:order="1" />
+    <ListPreference
+      android:key="@string/pref_share_link_provider_key"
+      android:title="@string/pref_share_link_provider"
+      app:singleLineTitle="false"
+      app:useSimpleSummaryProvider="true"
+      android:entries="@array/share_link_providers"
+      android:entryValues="@array/share_link_providers_values"
+      android:order="2" />
     <SwitchPreferenceCompat
       android:key="@string/pref_3d_buildings"
       android:title="@string/pref_map_3d_buildings_title"

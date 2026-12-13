@@ -1,9 +1,26 @@
 #include "app/organicmaps/sdk/Framework.hpp"
 #include "app/organicmaps/sdk/core/jni_helper.hpp"
+#include "map/share.hpp"
+
 #include "platform/settings.hpp"
 
 extern "C"
 {
+JNIEXPORT jint Java_app_organicmaps_sdk_util_Config_nativeGetShareLinkProvider(JNIEnv *, jclass)
+{
+  auto const provider = share::GetRememberedProvider();
+  return provider ? static_cast<jint>(*provider) : -1;
+}
+
+JNIEXPORT void Java_app_organicmaps_sdk_util_Config_nativeSetShareLinkProvider(JNIEnv *, jclass, jint provider)
+{
+  // Anything but a known provider drops the choice.
+  std::optional<share::LinkProvider> value;
+  if (provider >= 0 && provider <= static_cast<jint>(share::LinkProvider::OpenStreetMap))
+    value = static_cast<share::LinkProvider>(provider);
+  share::SetRememberedProvider(value);
+}
+
 JNIEXPORT jboolean Java_app_organicmaps_sdk_util_Config_nativeHasConfigValue(JNIEnv * env, jclass thiz, jstring name)
 {
   std::string value;

@@ -35,6 +35,7 @@ import app.organicmaps.sdk.settings.UnitLocale;
 import app.organicmaps.sdk.util.Config;
 import app.organicmaps.sdk.util.NetworkPolicy;
 import app.organicmaps.sdk.util.PowerManagment;
+import app.organicmaps.sdk.util.ShareLinkProvider;
 import app.organicmaps.sdk.util.SharedPropertiesUtils;
 import app.organicmaps.sdk.util.log.LogsManager;
 import app.organicmaps.util.ThemeSwitcher;
@@ -59,6 +60,7 @@ public class SettingsPrefsFragment extends BaseXmlSettingsFragment implements La
 
     initStoragePrefCallbacks();
     initMeasureUnitsPrefsCallbacks();
+    initShareLinkProviderPrefsCallbacks();
     initMapStylePrefsCallbacks();
     initAutoDownloadPrefsCallbacks();
     initLargeFontSizePrefsCallbacks();
@@ -541,6 +543,18 @@ public class SettingsPrefsFragment extends BaseXmlSettingsFragment implements La
     ((ListPreference) pref).setValue(String.valueOf(UnitLocale.getUnits()));
     pref.setOnPreferenceChangeListener((preference, newValue) -> {
       UnitLocale.setUnits(Integer.parseInt((String) newValue));
+      return true;
+    });
+  }
+
+  private void initShareLinkProviderPrefsCallbacks()
+  {
+    final ListPreference pref = (ListPreference) getPreference(getString(R.string.pref_share_link_provider_key));
+
+    // The core keeps the choice, the list only shows it.
+    pref.setValue(String.valueOf(ShareLinkProvider.toInt(Config.getShareLinkProvider())));
+    pref.setOnPreferenceChangeListener((preference, newValue) -> {
+      Config.setShareLinkProvider(ShareLinkProvider.fromInt(Integer.parseInt((String) newValue)));
       return true;
     });
   }

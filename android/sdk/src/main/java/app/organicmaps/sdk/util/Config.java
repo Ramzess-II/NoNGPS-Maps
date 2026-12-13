@@ -511,6 +511,18 @@ public final class Config
     setBool(KEY_PREF_SEARCH_HISTORY, enabled);
   }
 
+  // The map of the link in a shared place that the user asked to remember; null asks every time.
+  @Nullable
+  public static ShareLinkProvider getShareLinkProvider()
+  {
+    return ShareLinkProvider.fromInt(nativeGetShareLinkProvider());
+  }
+
+  public static void setShareLinkProvider(@Nullable ShareLinkProvider provider)
+  {
+    nativeSetShareLinkProvider(ShareLinkProvider.toInt(provider));
+  }
+
   public static boolean isNoGpsSharePositionEnabled()
   {
     return getBool(KEY_PREF_NOGPS_SHARE_POSITION, false);
@@ -596,6 +608,8 @@ public final class Config
   private static native void nativeSetDouble(String name, double value);
   private static native String nativeGetString(String name, String defaultValue);
   private static native void nativeSetString(String name, String value);
+  private static native int nativeGetShareLinkProvider();
+  private static native void nativeSetShareLinkProvider(int provider);
   private static native boolean nativeGetLargeFontsSize();
   private static native void nativeSetLargeFontsSize(boolean value);
   private static native boolean nativeGetTransliteration();

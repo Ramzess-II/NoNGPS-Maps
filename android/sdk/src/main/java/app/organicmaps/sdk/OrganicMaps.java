@@ -236,7 +236,6 @@ public final class OrganicMaps implements DefaultLifecycleObserver
     nativeAddLocalization("postal_code", mContext.getString(R.string.postal_code));
     nativeAddLocalization("wifi", mContext.getString(R.string.category_wifi));
     nativeAddLocalization("share_my_position", mContext.getString(R.string.share_my_position));
-    nativeAddLocalization("share_open_in_om_or_browser", mContext.getString(R.string.share_open_in_om_or_browser));
     nativeAddLocalization("share_get_om", mContext.getString(R.string.share_get_om));
   }
 
