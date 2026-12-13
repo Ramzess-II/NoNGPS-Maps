@@ -201,7 +201,7 @@
 <message id="share_my_position">
 <extracomment>Text shown before a shared &quot;my position&quot; link, and the email subject when sharing the current location.</extracomment>
 <source>I am here on NonGPS Maps</source>
-<translation>Itt vagyok az NonGPS Mapsben</translation>
+<translation>Itt vagyok a NonGPS Mapsben</translation>
 </message>
 <message id="share_place_subject">
 <extracomment>Email subject when sharing a place. %1$@ is the place name or address.</extracomment>

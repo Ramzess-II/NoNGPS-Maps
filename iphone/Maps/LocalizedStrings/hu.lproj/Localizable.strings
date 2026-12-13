@@ -178,7 +178,7 @@
 "unknown_current_position" = "Az Ön tartózkodási helye még nincs meghatározva";
 
 /* Text shown before a shared "my position" link, and the email subject when sharing the current location. */
-"share_my_position" = "Itt vagyok az NonGPS Mapsben";
+"share_my_position" = "Itt vagyok a NonGPS Mapsben";
 
 /* Email subject when sharing a place. %1$@ is the place name or address. */
 "share_place_subject" = "%1$@ a NonGPS Mapsben";

@@ -3,7 +3,7 @@
 
     <!-- SECTION: Other translations -->
     <!-- Text shown before a shared "my position" link, and the email subject when sharing the current location. -->
-    <string name="share_my_position">Itt vagyok az NonGPS Mapsben</string>
+    <string name="share_my_position">Itt vagyok a NonGPS Mapsben</string>
     <!-- Shared email link text; opens the shared place in a web browser. -->
     <string name="share_open_in_om_or_browser">Megnyitás böngészőben</string>
     <!-- Shared email link text; leads to the NonGPS Maps download page. -->
