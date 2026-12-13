@@ -180,4 +180,15 @@ UNIT_TEST(Share_Build_HtmlEscaping)
            std::string::npos,
        (r.m_text));
 }
+// Non-ASCII names are UTF-8: every byte is encoded as two hex digits.
+UNIT_TEST(Share_Build_AppleMapsNonAsciiName)
+{
+  Place place;
+  place.m_name = "Кафе";
+  place.m_ll = {50.45, 30.52};
+  place.m_zoom = 15;
+
+  Result const r = Build(place, TestStrings());
+  TEST(r.m_text.ends_with("\nhttps://maps.apple.com/?ll=50.450000,30.520000&q=%D0%9A%D0%B0%D1%84%D0%B5"), (r.m_text));
+}
 }  // namespace share_tests
