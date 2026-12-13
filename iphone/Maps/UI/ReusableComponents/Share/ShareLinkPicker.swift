@@ -65,7 +65,7 @@ enum ShareLinkPicker {
     let picker = ShareLinkPickerViewController(model: model, completion: completion)
     picker.modalPresentationStyle = .pageSheet
     // An action sheet can't hold a switch.
-    picker.sheetPresentationController?.detents = [.medium()]
+    picker.sheetPresentationController?.detents = [.medium(), .large()]
     parent.present(picker, animated: true)
   }
 }
@@ -107,11 +107,22 @@ final class ShareLinkPickerViewController: UIViewController {
     stack.addArrangedSubview(makeRememberRow())
     stack.addArrangedSubview(makeShareButton())
     stack.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(stack)
+    // Large text can make the content taller than the sheet: scroll it.
+    let scrollView = UIScrollView()
+    scrollView.translatesAutoresizingMaskIntoConstraints = false
+    scrollView.addSubview(stack)
+    view.addSubview(scrollView)
+    let content = scrollView.contentLayoutGuide
     NSLayoutConstraint.activate([
-      stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 24),
-      stack.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
-      stack.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),
+      scrollView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+      scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+      scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+      scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 24),
+      stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -16),
+      stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 16),
+      stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -16),
+      stack.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor, constant: -32),
     ])
     updateRows()
   }
