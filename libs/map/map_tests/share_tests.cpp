@@ -13,8 +13,7 @@ using feature::Metadata;
 
 Strings TestStrings()
 {
-  return {"I am here on Organic Maps", "Open in Organic Maps or in a browser", "Open in Another App",
-          "Get Organic Maps"};
+  return {"I am here on NonGPS Maps", "Open in a browser", "Open in Another App", "Get NonGPS Maps"};
 }
 
 // Counts non-overlapping occurrences of |what| in |where|.
@@ -63,7 +62,7 @@ UNIT_TEST(Share_Build_Poi)
   TEST(r.m_html.find("<a href=\"https://toureiffel.paris\">toureiffel.paris</a>") != std::string::npos, (r.m_html));
   TEST(r.m_html.find("<a href=\"https://menu.toureiffel.paris\">menu.toureiffel.paris</a>") != std::string::npos,
        (r.m_html));
-  TEST(r.m_html.find("Open in Organic Maps or in a browser") != std::string::npos, (r.m_html));
+  TEST(r.m_html.find("Open in a browser") != std::string::npos, (r.m_html));
   TEST(r.m_html.find("<a href=\"geo:") != std::string::npos, (r.m_html));
   TEST(r.m_html.find("<a href=\"https://maps.apple.com/?ll=48.858093,2.294694&amp;q=Eiffel%20Tower\">Apple Maps</a>") !=
            std::string::npos,
@@ -86,13 +85,13 @@ UNIT_TEST(Share_Build_MyPosition)
   // No name, so the subject basis falls back to the address.
   TEST_EQUAL(r.m_subjectBasis, "5 Av. Anatole France", ());
   TEST_EQUAL(r.m_text,
-             "I am here on Organic Maps\n5 Av. Anatole France\n"
+             "I am here on NonGPS Maps\n5 Av. Anatole France\n"
              "48.858093, 2.294694\nhttps://www.openstreetmap.org/?mlat=48.858093&mlon=2.294694"
              "#map=17/48.858093/2.294694\n"
              // No name: the coordinates label the pin.
              "https://maps.apple.com/?ll=48.858093,2.294694&q=48.858093,2.294694",
              ());
-  TEST(r.m_html.find("<b>I am here on Organic Maps</b>") != std::string::npos, (r.m_html));
+  TEST(r.m_html.find("<b>I am here on NonGPS Maps</b>") != std::string::npos, (r.m_html));
   TEST(r.m_isMyPosition, ());
 }
 
