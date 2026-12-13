@@ -7,7 +7,9 @@
 #include "indexer/map_object.hpp"
 
 #include "platform/measurement_utils.hpp"
+#include "platform/settings.hpp"
 
+#include "base/assert.hpp"
 #include "base/string_utils.hpp"
 
 #include <algorithm>
@@ -40,6 +42,38 @@ std::string GenerateAppleMapsUrl(ms::LatLon const & ll, std::string_view label)
   oss << std::fixed << std::setprecision(6) << ll.m_lat << ',' << ll.m_lon;
   std::string const coords = oss.str();
   return "https://maps.apple.com/?ll=" + coords + "&q=" + (label.empty() ? coords : url::UrlEncode(label));
+}
+
+// A name in the query would make Google search for it instead of pinning the point.
+std::string GenerateGoogleMapsUrl(ms::LatLon const & ll)
+{
+  std::ostringstream oss;
+  oss << std::fixed << std::setprecision(6) << "https://www.google.com/maps/search/?api=1&query=" << ll.m_lat << ','
+      << ll.m_lon;
+  return oss.str();
+}
+
+// A brand name, the same in every language.
+std::string_view ProviderName(LinkProvider provider)
+{
+  switch (provider)
+  {
+  case LinkProvider::AppleMaps: return "Apple Maps";
+  case LinkProvider::GoogleMaps: return "Google Maps";
+  case LinkProvider::OpenStreetMap: return "OpenStreetMap";
+  }
+  UNREACHABLE();
+}
+
+std::string GenerateUrl(LinkProvider provider, Place const & place)
+{
+  switch (provider)
+  {
+  case LinkProvider::AppleMaps: return GenerateAppleMapsUrl(place.m_ll, place.m_name);
+  case LinkProvider::GoogleMaps: return GenerateGoogleMapsUrl(place.m_ll);
+  case LinkProvider::OpenStreetMap: return GenerateOsmUrl(place.m_ll, place.m_zoom);
+  }
+  UNREACHABLE();
 }
 
 std::string EscapeHtml(std::string_view s)
@@ -136,6 +170,41 @@ void AppendHtmlField(std::string & html, Metadata::EType type, std::string const
 }
 }  // namespace
 
+std::string_view ToSettingValue(LinkProvider provider)
+{
+  switch (provider)
+  {
+  case LinkProvider::AppleMaps: return "apple";
+  case LinkProvider::GoogleMaps: return "google";
+  case LinkProvider::OpenStreetMap: return "osm";
+  }
+  UNREACHABLE();
+}
+
+std::optional<LinkProvider> ParseSettingValue(std::string_view value)
+{
+  for (auto const provider : {LinkProvider::AppleMaps, LinkProvider::GoogleMaps, LinkProvider::OpenStreetMap})
+    if (value == ToSettingValue(provider))
+      return provider;
+  return std::nullopt;
+}
+
+std::optional<LinkProvider> GetRememberedProvider()
+{
+  std::string value;
+  if (!settings::Get(settings::kShareLinkProvider, value))
+    return std::nullopt;
+  return ParseSettingValue(value);
+}
+
+void SetRememberedProvider(std::optional<LinkProvider> provider)
+{
+  if (provider)
+    settings::Set(settings::kShareLinkProvider, std::string{ToSettingValue(*provider)});
+  else
+    settings::Delete(settings::kShareLinkProvider);
+}
+
 void FillMetadata(Place & place, osm::MapObject const & obj)
 {
   // The order AppendHtmlField renders them in.
@@ -153,17 +222,15 @@ void FillMetadata(Place & place, osm::MapObject const & obj)
   }
 }
 
-Result Build(Place const & place, Strings const & strings)
+Result Build(Place const & place, Strings const & strings, LinkProvider provider)
 {
   Result result;
   result.m_isMyPosition = place.m_isMyPosition;
   result.m_subjectBasis = !place.m_name.empty() ? place.m_name : place.m_address;
 
-  // omaps.app links open Organic Maps or its web page, not NonGPS Maps.
-  result.m_url = GenerateOsmUrl(place.m_ll, place.m_zoom);
+  result.m_url = GenerateUrl(provider, place);
 
   std::string const geoUri = ge0::GenerateGeoUri(place.m_ll.m_lat, place.m_ll.m_lon, place.m_zoom, place.m_name);
-  std::string const appleMapsUrl = GenerateAppleMapsUrl(place.m_ll, place.m_name);
   std::string const coords = measurement_utils::FormatLatLon(place.m_ll.m_lat, place.m_ll.m_lon, true /* withComma */);
 
   // The heading is the place name, or a "current position" phrase when sharing my position.
@@ -181,8 +248,7 @@ Result Build(Place const & place, Strings const & strings)
     typeLabel = {};
 
   // Plain body (messengers): heading, address, coordinates, links.
-  for (std::string_view const line :
-       {heading, address, std::string_view{coords}, std::string_view{result.m_url}, std::string_view{appleMapsUrl}})
+  for (std::string_view const line : {heading, address, std::string_view{coords}, std::string_view{result.m_url}})
   {
     if (line.empty())
       continue;
@@ -209,9 +275,7 @@ Result Build(Place const & place, Strings const & strings)
   // A bare map point with no address has nothing above the links - do not open the mail with an empty line.
   if (!html.empty())
     html += "<br>\n";
-  AppendAnchor(html, result.m_url, strings.m_openInOmOrBrowser);
-  // A brand name, the same in every language.
-  AppendAnchor(html, appleMapsUrl, "Apple Maps");
+  AppendAnchor(html, result.m_url, ProviderName(provider));
   AppendAnchor(html, geoUri, strings.m_openInMapsApp);
   html += "<br>\n";
   AppendText(html, coords);
