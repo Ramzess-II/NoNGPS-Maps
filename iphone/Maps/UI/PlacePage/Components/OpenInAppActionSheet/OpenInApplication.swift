@@ -14,11 +14,15 @@ enum OpenInApplication: Int, CaseIterable {
 
 extension OpenInApplication {
   static var availableApps: [OpenInApplication] {
-    // OSM should always be first in the list.
-    let sortedApps: [OpenInApplication] = [.osm] + allCases.filter { $0 != .osm }.sorted {
+    sorted(allCases).filter { UIApplication.shared.canOpenURL(URL(string: $0.scheme)!) }
+  }
+
+  /// Apple Maps, the built-in maps app, comes first (App Review asks for it), then OSM, then the rest by name.
+  static func sorted(_ apps: [OpenInApplication]) -> [OpenInApplication] {
+    let leading: [OpenInApplication] = [.appleMaps, .osm]
+    return leading.filter(apps.contains) + apps.filter { !leading.contains($0) }.sorted {
       $0.name.localizedStandardCompare($1.name) == .orderedAscending
     }
-    return sortedApps.filter { UIApplication.shared.canOpenURL(URL(string: $0.scheme)!) }
   }
 
   var name: String {
@@ -85,8 +89,10 @@ extension OpenInApplication {
     case .googleMaps:
       return "\(scheme)?&q=\(latitude),\(longitude)&z=\(zoomLevel)"
     case .appleMaps:
-      if let destinationName {
-        return "\(scheme)?q=\(destinationName)&ll=\(latitude),\(longitude)&z=\(zoomLevel)"
+      // The name is a query value: an & or # in it would cut it short.
+      let queryValue = CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&+=#?"))
+      if let name = destinationName?.addingPercentEncoding(withAllowedCharacters: queryValue) {
+        return "\(scheme)?q=\(name)&ll=\(latitude),\(longitude)&z=\(zoomLevel)"
       }
       return "\(scheme)?ll=\(latitude),\(longitude)&z=\(zoomLevel)"
     case .osmAnd:

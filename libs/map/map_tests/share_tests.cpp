@@ -45,11 +45,12 @@ UNIT_TEST(Share_Build_Poi)
   TEST_EQUAL(r.m_subjectBasis, "Eiffel Tower", ());
   TEST(!r.m_isMyPosition, ());
 
-  // Plain body: name, address, coordinates, link (no metadata, no geo:).
+  // Plain body: name, address, coordinates, links (no metadata, no geo:).
   TEST_EQUAL(r.m_text,
              "Eiffel Tower\nChamp de Mars, 5 Av. Anatole France\n"
              "48.858093, 2.294694\nhttps://www.openstreetmap.org/?mlat=48.858093&mlon=2.294694"
-             "#map=16/48.858093/2.294694",
+             "#map=16/48.858093/2.294694\n"
+             "https://maps.apple.com/?ll=48.858093,2.294694&q=Eiffel%20Tower",
              ());
 
   // HTML body: heading, type, address, metadata (multiple phones), action links, coordinates.
@@ -64,6 +65,9 @@ UNIT_TEST(Share_Build_Poi)
        (r.m_html));
   TEST(r.m_html.find("Open in Organic Maps or in a browser") != std::string::npos, (r.m_html));
   TEST(r.m_html.find("<a href=\"geo:") != std::string::npos, (r.m_html));
+  TEST(r.m_html.find("<a href=\"https://maps.apple.com/?ll=48.858093,2.294694&amp;q=Eiffel%20Tower\">Apple Maps</a>") !=
+           std::string::npos,
+       (r.m_html));
   TEST(r.m_html.find("https://github.com/Ramzess-II/NoNGPS-Maps") != std::string::npos, (r.m_html));
 }
 
@@ -84,7 +88,9 @@ UNIT_TEST(Share_Build_MyPosition)
   TEST_EQUAL(r.m_text,
              "I am here on Organic Maps\n5 Av. Anatole France\n"
              "48.858093, 2.294694\nhttps://www.openstreetmap.org/?mlat=48.858093&mlon=2.294694"
-             "#map=17/48.858093/2.294694",
+             "#map=17/48.858093/2.294694\n"
+             // No name: the coordinates label the pin.
+             "https://maps.apple.com/?ll=48.858093,2.294694&q=48.858093,2.294694",
              ());
   TEST(r.m_html.find("<b>I am here on Organic Maps</b>") != std::string::npos, (r.m_html));
   TEST(r.m_isMyPosition, ());
@@ -103,7 +109,8 @@ UNIT_TEST(Share_Build_UnnamedBuilding)
   Result const r = Build(place, TestStrings());
   TEST_EQUAL(r.m_text,
              "5 Avenue Anatole France\n48.858093, 2.294694\nhttps://www.openstreetmap.org/?mlat=48.858093&mlon=2.294694"
-             "#map=17/48.858093/2.294694",
+             "#map=17/48.858093/2.294694\n"
+             "https://maps.apple.com/?ll=48.858093,2.294694&q=5%20Avenue%20Anatole%20France",
              ());
   TEST_EQUAL(Count(r.m_html, "5 Avenue Anatole France"), 1, (r.m_html));
 }
@@ -121,7 +128,7 @@ UNIT_TEST(Share_Build_UnknownPlace)
   Result const r = Build(place, TestStrings());
   TEST_EQUAL(r.m_text,
              "Champ de Mars\n48.858093, 2.294694\nhttps://www.openstreetmap.org/?mlat=48.858093&mlon=2.294694"
-             "#map=17/48.858093/2.294694",
+             "#map=17/48.858093/2.294694\nhttps://maps.apple.com/?ll=48.858093,2.294694&q=48.858093,2.294694",
              ());
   TEST_EQUAL(Count(r.m_html, "48.858093, 2.294694"), 1, (r.m_html));
 }
@@ -138,7 +145,7 @@ UNIT_TEST(Share_Build_BareMapPoint)
   Result const r = Build(place, TestStrings());
   TEST_EQUAL(r.m_text,
              "48.858093, 2.294694\nhttps://www.openstreetmap.org/?mlat=48.858093&mlon=2.294694"
-             "#map=17/48.858093/2.294694",
+             "#map=17/48.858093/2.294694\nhttps://maps.apple.com/?ll=48.858093,2.294694&q=48.858093,2.294694",
              ());
   TEST(r.m_subjectBasis.empty(), (r.m_subjectBasis));
   TEST(!r.m_html.starts_with("<br>"), (r.m_html));
@@ -168,5 +175,20 @@ UNIT_TEST(Share_Build_HtmlEscaping)
 
   Result const r = Build(place, TestStrings());
   TEST(r.m_html.find("<b>Ben &amp; Jerry's &lt;ice&gt;</b>") != std::string::npos, (r.m_html));
+  // The name is a query value: its & must not start a new parameter of the Apple Maps link.
+  TEST(r.m_text.find("https://maps.apple.com/?ll=1.000000,2.000000&q=Ben%20%26%20Jerry%27s%20%3Cice%3E") !=
+           std::string::npos,
+       (r.m_text));
+}
+// Non-ASCII names are UTF-8: every byte is encoded as two hex digits.
+UNIT_TEST(Share_Build_AppleMapsNonAsciiName)
+{
+  Place place;
+  place.m_name = "Кафе";
+  place.m_ll = {50.45, 30.52};
+  place.m_zoom = 15;
+
+  Result const r = Build(place, TestStrings());
+  TEST(r.m_text.ends_with("\nhttps://maps.apple.com/?ll=50.450000,30.520000&q=%D0%9A%D0%B0%D1%84%D0%B5"), (r.m_text));
 }
 }  // namespace share_tests

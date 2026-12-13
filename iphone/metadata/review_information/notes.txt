@@ -4,6 +4,8 @@ Hardware: the navigation without GPS needs the NonGPS sensor box, a small device
 
 Without the box the app works as regular offline maps with search and turn-by-turn navigation, and in the manual mode the user places the position mark on the map by hand. All of this can be reviewed without the box. The "Buy the box" row in the menu and on the box sheet opens the product page on our website. A video of the app driving with the box on an iPhone is not ready yet; we will send it if you need it for the review.
 
+Apple Maps: tap any place on the map, or a search result, to open its place page. "Open in Another App" there lists Apple Maps first and opens the place in it. Shared places and "Share My Location" in the menu carry an Apple Maps link next to the OpenStreetMap one.
+
 Permissions:
 - Bluetooth: to connect to the sensor box.
 - Location: to show the position on the map, for navigation, and to detect when GPS is spoofed. Background location keeps navigation and the optional track recording running while the screen is off.
