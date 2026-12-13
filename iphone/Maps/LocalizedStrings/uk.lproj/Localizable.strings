@@ -178,7 +178,7 @@
 "unknown_current_position" = "Ваше місце розташування не визначено";
 
 /* Text shown before a shared "my position" link, and the email subject when sharing the current location. */
-"share_my_position" = "Я тут на мапі Organic Maps";
+"share_my_position" = "Я тут на мапі NonGPS Maps";
 
 /* Email subject when sharing a place. %1$@ is the place name or address. */
 "share_place_subject" = "%1$@ в NonGPS Maps";
@@ -186,11 +186,11 @@
 /* Email subject when sharing a place that has no name or address. */
 "share_place_subject_default" = "Місце в NonGPS Maps";
 
-/* Shared email link text; opens the shared place in Organic Maps or in a web browser. */
-"share_open_in_om_or_browser" = "Відкрити в Organic Maps або браузері";
+/* Shared email link text; opens the shared place in a web browser. */
+"share_open_in_om_or_browser" = "Відкрити в браузері";
 
-/* Shared email link text; leads to the Organic Maps download page. */
-"share_get_om" = "Завантажити Organic Maps";
+/* Shared email link text; leads to the NonGPS Maps download page. */
+"share_get_om" = "Завантажити NonGPS Maps";
 
 /* Title for the "Open in Another App" button on the PlacePage; also shared email link text: opens the shared place in another (geo:) maps app. */
 "open_in_app" = "Відкрити в іншому застосунку";

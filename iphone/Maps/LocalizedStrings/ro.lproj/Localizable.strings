@@ -178,7 +178,7 @@
 "unknown_current_position" = "Poziția ta nu a fost stabilită încă";
 
 /* Text shown before a shared "my position" link, and the email subject when sharing the current location. */
-"share_my_position" = "Sunt aici pe Organic Maps";
+"share_my_position" = "Sunt aici pe NonGPS Maps";
 
 /* Email subject when sharing a place. %1$@ is the place name or address. */
 "share_place_subject" = "%1$@ pe NonGPS Maps";
@@ -186,11 +186,11 @@
 /* Email subject when sharing a place that has no name or address. */
 "share_place_subject_default" = "Un loc pe NonGPS Maps";
 
-/* Shared email link text; opens the shared place in Organic Maps or in a web browser. */
-"share_open_in_om_or_browser" = "Deschide în Organic Maps sau într-un browser";
+/* Shared email link text; opens the shared place in a web browser. */
+"share_open_in_om_or_browser" = "Deschide într-un browser";
 
-/* Shared email link text; leads to the Organic Maps download page. */
-"share_get_om" = "Obține Organic Maps";
+/* Shared email link text; leads to the NonGPS Maps download page. */
+"share_get_om" = "Obține NonGPS Maps";
 
 /* Title for the "Open in Another App" button on the PlacePage; also shared email link text: opens the shared place in another (geo:) maps app. */
 "open_in_app" = "Deschidere în altă aplicație";
