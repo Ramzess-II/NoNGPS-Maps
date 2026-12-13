@@ -59,7 +59,6 @@ void InitLocalizedStrings()
   f.AddString("open_in_app", L(@"open_in_app").UTF8String);
   f.AddString("postal_code", L(@"postal_code").UTF8String);
   f.AddString("share_my_position", L(@"share_my_position").UTF8String);
-  f.AddString("share_open_in_om_or_browser", L(@"share_open_in_om_or_browser").UTF8String);
   f.AddString("share_get_om", L(@"share_get_om").UTF8String);
 }
 }  // namespace

@@ -126,7 +126,7 @@ QToolBar * createActionToolBar(QWidget * parent, qt::DrawWidget * drawWidget, pl
       auto & f = drawWidget->GetFramework();
       if (!f.HasPlacePageInfo())
         return std::nullopt;
-      return f.GetShareData(f.GetCurrentPlacePageInfo());
+      return f.GetShareData(f.GetCurrentPlacePageInfo(), share::LinkProvider::OpenStreetMap);
     };
 
     QMenu * shareMenu = new QMenu(shareButton);

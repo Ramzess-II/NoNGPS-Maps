@@ -697,11 +697,11 @@ public:
 
   /// Builds the text shared for a place page object (a place, a bookmark or an unknown map point).
   /// The address is reverse-geocoded when the place page has none.
-  share::Result GetShareData(place_page::Info const & info) const;
+  share::Result GetShareData(place_page::Info const & info, share::LinkProvider provider) const;
   /// Builds the text shared for the current user position at |ll| (reverse-geocodes the address).
-  share::Result GetShareDataForMyPosition(ms::LatLon const & ll) const;
+  share::Result GetShareDataForMyPosition(ms::LatLon const & ll, share::LinkProvider provider) const;
   /// Builds the text shared for a bookmark by id (used when sharing straight from the bookmarks list).
-  share::Result GetShareDataForBookmark(kml::MarkId id) const;
+  share::Result GetShareDataForBookmark(kml::MarkId id, share::LinkProvider provider) const;
 
   /// Delegates to SelectionProcessor::GetFeatureAtPoint.
   FeatureID GetFeatureAtPoint(m2::PointD const & mercator) const;

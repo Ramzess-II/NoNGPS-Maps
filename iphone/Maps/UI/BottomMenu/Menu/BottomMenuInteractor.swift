@@ -125,8 +125,10 @@ extension BottomMenuInteractor: BottomMenuInteractorProtocol {
       return
     }
     guard let viewController = viewController else { return }
-    let vc = ActivityViewController.share(forMyPosition: coordinates)
-    vc.present(inParentViewController: viewController, anchorView: cell.anchorView)
+    ShareLinkPicker.pick(from: viewController) { provider in
+      let vc = ActivityViewController.share(forMyPosition: coordinates, provider: provider)
+      vc.present(inParentViewController: viewController, anchorView: cell.anchorView)
+    }
   }
 
   func toggleTrackRecording() {

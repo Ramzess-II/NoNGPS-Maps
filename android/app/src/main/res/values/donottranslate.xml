@@ -7,6 +7,10 @@
 
   <!--  Prefs -->
   <string name="pref_munits" translatable="false">MeasurementUnits</string>
+  <string name="pref_share_link_provider_key" translatable="false">ShareLinkProviderPref</string>
+  <string name="share_link_apple_maps" translatable="false">Apple Maps</string>
+  <string name="share_link_google_maps" translatable="false">Google Maps</string>
+  <string name="share_link_osm" translatable="false">OpenStreetMap</string>
   <string name="pref_storage" translatable="false">Storage</string>
   <string name="pref_play_services" translatable="false">PlayServicesEnabled</string>
   <string name="pref_enable_logging" translatable="false">EnableLogging</string>

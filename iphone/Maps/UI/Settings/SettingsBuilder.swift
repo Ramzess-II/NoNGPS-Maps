@@ -1,6 +1,7 @@
 enum SettingsScreen {
   case profile
   case units
+  case shareLinkProvider
   case mobileInternet
   case powerManagement
   case bookmarksTextPlacement
@@ -44,6 +45,8 @@ final class SettingsBuilder: NSObject {
         .instantiateViewController(withIdentifier: StoryboardId.authorizationProfile)
     case .units:
       return buildUnits()
+    case .shareLinkProvider:
+      return buildShareLinkProvider()
     case .mobileInternet:
       return buildMobileInternet()
     case .powerManagement:
@@ -83,6 +86,15 @@ final class SettingsBuilder: NSObject {
     let viewController = UnitsSettingsViewController()
     let presenter = UnitsSettingsPresenter(viewController: viewController)
     let interactor = UnitsSettingsInteractor()
+    interactor.presenter = presenter
+    viewController.configure(interactor: interactor)
+    return viewController
+  }
+
+  static func buildShareLinkProvider() -> UIViewController {
+    let viewController = ShareLinkSettingsViewController()
+    let presenter = ShareLinkSettingsPresenter(viewController: viewController)
+    let interactor = ShareLinkSettingsInteractor()
     interactor.presenter = presenter
     viewController.configure(interactor: interactor)
     return viewController

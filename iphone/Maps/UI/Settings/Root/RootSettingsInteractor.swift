@@ -115,6 +115,7 @@ final class RootSettingsInteractor {
   private func loadState() -> RootSettingsState {
     RootSettingsState(osmUserName: settings.osmUserName() ?? "",
                       measurementUnits: settings.measurementUnits(),
+                      shareLinkProvider: CoreShareLinkStorage().choice,
                       buildings3DEnabled: settings.map3dBuildingsEnabled(),
                       buildings3DEditable: isBuildings3DEditable,
                       autoDownloadEnabled: settings.autoDownloadEnabled(),
@@ -169,6 +170,7 @@ final class RootSettingsInteractor {
       }
     case .profile,
          .units,
+         .shareLinkProvider,
          .mobileInternet,
          .powerManagement,
          .bookmarksTextPlacement,

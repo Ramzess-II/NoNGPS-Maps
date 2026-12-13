@@ -10,6 +10,7 @@ enum RootSettingsSection: String, CaseIterable, Hashable {
 enum RootSettings: String, Hashable {
   case profile
   case units
+  case shareLinkProvider
   case buildings3D
   case autoDownload
   case showDownloadedRegions
@@ -57,6 +58,7 @@ extension RootSettings {
     switch self {
     case .profile: return L("profile")
     case .units: return L("measurement_units")
+    case .shareLinkProvider: return L("pref_share_link_provider")
     case .buildings3D: return L("pref_map_3d_buildings_title")
     case .autoDownload: return L("autodownload")
     case .showDownloadedRegions: return L("show_downloaded_regions")
@@ -85,6 +87,7 @@ extension RootSettings {
     switch self {
     case .profile: return .profile
     case .units: return .units
+    case .shareLinkProvider: return .shareLinkProvider
     case .mobileInternet: return .mobileInternet
     case .powerManagement: return .powerManagement
     case .bookmarksTextPlacement: return .bookmarksTextPlacement
@@ -174,6 +177,7 @@ extension SettingsSectionViewModel where Section == RootSettingsSection, Item ==
 struct RootSettingsState {
   let osmUserName: String
   let measurementUnits: Units
+  let shareLinkProvider: ShareLinkProvider?
   let buildings3DEnabled: Bool
   let buildings3DEditable: Bool
   let autoDownloadEnabled: Bool

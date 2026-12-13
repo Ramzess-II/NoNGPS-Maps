@@ -1017,20 +1017,28 @@ static jobject ShareResultToJava(JNIEnv * env, share::Result const & r)
                         static_cast<jboolean>(r.m_isMyPosition));
 }
 
-JNIEXPORT jobject Java_app_organicmaps_sdk_Framework_nativeGetShareData(JNIEnv * env, jclass)
+// |provider| is the ordinal of share::LinkProvider.
+static share::LinkProvider ToLinkProvider(jint provider)
 {
-  return ShareResultToJava(env, frm()->GetShareData(frm()->GetCurrentPlacePageInfo()));
+  CHECK(provider >= 0 && provider <= static_cast<jint>(share::LinkProvider::OpenStreetMap), (provider));
+  return static_cast<share::LinkProvider>(provider);
+}
+
+JNIEXPORT jobject Java_app_organicmaps_sdk_Framework_nativeGetShareData(JNIEnv * env, jclass, jint provider)
+{
+  return ShareResultToJava(env, frm()->GetShareData(frm()->GetCurrentPlacePageInfo(), ToLinkProvider(provider)));
 }
 
 JNIEXPORT jobject Java_app_organicmaps_sdk_Framework_nativeGetShareDataForMyPosition(JNIEnv * env, jclass, jdouble lat,
-                                                                                     jdouble lon)
+                                                                                     jdouble lon, jint provider)
 {
-  return ShareResultToJava(env, frm()->GetShareDataForMyPosition({lat, lon}));
+  return ShareResultToJava(env, frm()->GetShareDataForMyPosition({lat, lon}, ToLinkProvider(provider)));
 }
 
-JNIEXPORT jobject Java_app_organicmaps_sdk_Framework_nativeGetShareDataForBookmark(JNIEnv * env, jclass, jlong id)
+JNIEXPORT jobject Java_app_organicmaps_sdk_Framework_nativeGetShareDataForBookmark(JNIEnv * env, jclass, jlong id,
+                                                                                   jint provider)
 {
-  return ShareResultToJava(env, frm()->GetShareDataForBookmark(static_cast<kml::MarkId>(id)));
+  return ShareResultToJava(env, frm()->GetShareDataForBookmark(static_cast<kml::MarkId>(id), ToLinkProvider(provider)));
 }
 
 JNIEXPORT jobject Java_app_organicmaps_sdk_Framework_nativeGetDistanceAndAzimuth(JNIEnv * env, jclass, jdouble merX,

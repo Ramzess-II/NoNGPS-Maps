@@ -458,7 +458,6 @@ Framework::Framework(FrameworkParams const & params, bool loadMaps)
   m_stringsBundle.SetDefaultString("postal_code", "Postal Code");
   // Placeholder-free labels used by GetShareData; platforms override with localized values.
   m_stringsBundle.SetDefaultString("share_my_position", "I am here on NonGPS Maps");
-  m_stringsBundle.SetDefaultString("share_open_in_om_or_browser", "Open in a browser");
   m_stringsBundle.SetDefaultString("share_get_om", "Get NonGPS Maps");
 
   m_featuresFetcher.InitClassificator();
@@ -845,13 +844,12 @@ namespace
 share::Strings GetShareStrings(StringsBundle const & bundle)
 {
   return {.m_myPosition = bundle.GetString("share_my_position"),
-          .m_openInOmOrBrowser = bundle.GetString("share_open_in_om_or_browser"),
           .m_openInMapsApp = bundle.GetString("open_in_app"),
           .m_getApp = bundle.GetString("share_get_om")};
 }
 }  // namespace
 
-share::Result Framework::GetShareData(place_page::Info const & info) const
+share::Result Framework::GetShareData(place_page::Info const & info, share::LinkProvider provider) const
 {
   share::Place place;
   place.m_isMyPosition = info.IsMyPosition();
@@ -881,27 +879,27 @@ share::Result Framework::GetShareData(place_page::Info const & info) const
 
   share::FillMetadata(place, info);
 
-  return share::Build(place, GetShareStrings(m_stringsBundle));
+  return share::Build(place, GetShareStrings(m_stringsBundle), provider);
 }
 
-share::Result Framework::GetShareDataForMyPosition(ms::LatLon const & ll) const
+share::Result Framework::GetShareDataForMyPosition(ms::LatLon const & ll, share::LinkProvider provider) const
 {
   share::Place place;
   place.m_isMyPosition = true;
   place.m_ll = ll;
   place.m_zoom = GetDrawScale();
   place.m_address = GetAddressAtPoint(mercator::FromLatLon(ll)).FormatAddress();
-  return share::Build(place, GetShareStrings(m_stringsBundle));
+  return share::Build(place, GetShareStrings(m_stringsBundle), provider);
 }
 
-share::Result Framework::GetShareDataForBookmark(kml::MarkId id) const
+share::Result Framework::GetShareDataForBookmark(kml::MarkId id, share::LinkProvider provider) const
 {
   auto const * bmk = m_bmManager->GetBookmark(id);
   CHECK(bmk, ("Invalid bookmark id", id));
 
   place_page::Info info;
   FillBookmarkInfo(*bmk, info);
-  return GetShareData(info);
+  return GetShareData(info, provider);
 }
 
 std::vector<Track::TrackSelectionInfo> Framework::FindRelationTracksInTapPosition(

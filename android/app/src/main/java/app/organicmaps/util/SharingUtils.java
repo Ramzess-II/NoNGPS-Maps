@@ -110,20 +110,27 @@ public class SharingUtils
   // This utility class has only static methods
   private SharingUtils() {}
 
+  // Each of these asks which map the link opens, unless the user remembered a choice.
   public static void shareLocation(@NonNull Context context, @NonNull Location loc)
   {
-    shareText(context, Framework.nativeGetShareDataForMyPosition(loc.getLatitude(), loc.getLongitude()));
+    ShareLinkChoice.ask(context,
+                        provider
+                        -> shareText(context, Framework.nativeGetShareDataForMyPosition(
+                                                  loc.getLatitude(), loc.getLongitude(), provider.ordinal())));
   }
 
   public static void shareCurrentPlace(@NonNull Context context)
   {
     // The place page is open, so the core has the info (with metadata) to build the shared text.
-    shareText(context, Framework.nativeGetShareData());
+    ShareLinkChoice.ask(context, provider -> shareText(context, Framework.nativeGetShareData(provider.ordinal())));
   }
 
   public static void shareBookmark(@NonNull Context context, @NonNull BookmarkInfo bookmark)
   {
-    shareText(context, Framework.nativeGetShareDataForBookmark(bookmark.getBookmarkId()));
+    ShareLinkChoice.ask(
+        context,
+        provider
+        -> shareText(context, Framework.nativeGetShareDataForBookmark(bookmark.getBookmarkId(), provider.ordinal())));
   }
 
   // Builds the email subject: place name or address, else a "current location" / generic fallback.

@@ -5395,7 +5395,7 @@ zh-Hant = 地圖下載進行中。
 
 [share]
 comment = Share button text which opens menu with more buttons, like Message, EMail, Facebook etc.
-tags = android-app,qt
+tags = android-app,apple-maps,qt
 en = Share
 af = Deel
 ar = مشاركة
@@ -5449,6 +5449,30 @@ uk = Поділитись
 vi = Chia sẻ
 zh-Hans = 分享
 zh-Hant = 分享
+
+[share_link_picker_title]
+comment = Title of the sheet shown before sharing a place: the user picks the map app that the shared link opens
+tags = android-app,apple-maps
+en = Share a link to
+uk = Поділитися посиланням на
+
+[share_link_remember]
+comment = Switch of the sheet where the user picks the map of a shared link: later shares skip the sheet
+tags = android-app,apple-maps
+en = Remember my choice
+uk = Запам'ятати мій вибір
+
+[pref_share_link_provider]
+comment = Settings row: the map that the link in a shared place opens
+tags = android-app,apple-maps
+en = Map links in shared places
+uk = Посилання на мапу в поширених місцях
+
+[share_link_ask]
+comment = Settings value: the app asks which map to link every time the user shares a place
+tags = android-app,apple-maps
+en = Ask every time
+uk = Запитувати щоразу
 
 [share_my_position]
 comment = Text shown before a shared "my position" link, and the email subject when sharing the current location.
@@ -5627,66 +5651,6 @@ uk = Місце в NonGPS Maps
 vi = Một địa điểm trên NonGPS Maps
 zh-Hans = NonGPS Maps 上的地点
 zh-Hant = NonGPS Maps 上的地點
-
-[share_open_in_om_or_browser]
-comment = Shared email link text; opens the shared place in a web browser.
-tags = android-sdk,apple-maps,qt
-en = Open in a browser
-af = Maak oop in 'n blaaier
-ar = افتح في المتصفح
-ast = Abrir nun restolador
-az = Brauzerdə aç
-be = Адкрыць у браўзеры
-bg = Отваряне в браузър
-bn = ব্রাউজারে খুলুন
-ca = Obre en un navegador
-cs = Otevřít v prohlížeči
-cy = Agor mewn porwr
-da = Åbn i en browser
-de = Im Browser öffnen
-el = Άνοιγμα σε πρόγραμμα περιήγησης
-es = Abrir en un navegador
-et = Ava brauseris
-eu = Ireki arakatzailean
-fa = در مرورگر باز کنید
-fi = Avaa selaimessa
-fr = Ouvrir dans un navigateur
-gl = Abrir nun navegador
-he = פתיחה בדפדפן
-hi = ब्राउज़र में खोलें
-hr = Otvori u pregledniku
-hu = Megnyitás böngészőben
-hy = Բացել դիտարկիչում
-id = Buka di browser
-is = Opna í vafra
-it = Apri in un browser
-ja = ブラウザーで開く
-ko = 브라우저에서 열기
-lo = ເປີດໃນບຣາວເຊີ
-lt = Atidaryti naršyklėje
-lv = Atvērt pārlūkā
-mr = ब्राउझरमध्ये उघडा
-mt = Iftaħ fil-browser
-nb = Åpne i en nettleser
-nl = Openen in een browser
-pa = ਬ੍ਰਾਊਜ਼ਰ ਵਿੱਚ ਖੋਲ੍ਹੋ
-pl = Otwórz w przeglądarce
-pt = Abrir num navegador
-pt-BR = Abrir em um navegador
-ro = Deschide într-un browser
-ru = Открыть в браузере
-sk = Otvoriť v prehliadači
-sl = Odpri v brskalniku
-sq = Hape në shfletues
-sr = Отвори у прегледачу
-sv = Öppna i en webbläsare
-sw = Fungua kwenye kivinjari
-th = เปิดในเบราว์เซอร์
-tr = Tarayıcıda aç
-uk = Відкрити в браузері
-vi = Mở trong trình duyệt
-zh-Hans = 在浏览器中打开
-zh-Hant = 在瀏覽器中開啟
 
 [share_get_om]
 comment = Shared email link text; leads to the NonGPS Maps download page.
