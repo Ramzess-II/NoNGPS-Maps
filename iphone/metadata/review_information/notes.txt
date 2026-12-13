@@ -4,7 +4,7 @@ Hardware: the navigation without GPS needs the NonGPS sensor box, a small device
 
 Without the box the app works as regular offline maps with search and turn-by-turn navigation, and in the manual mode the user places the position mark on the map by hand. All of this can be reviewed without the box. The "Buy the box" row in the menu and on the box sheet opens the product page on our website. A video of the app driving with the box on an iPhone is not ready yet; we will send it if you need it for the review.
 
-Apple Maps: tap any place on the map, or a search result, to open its place page. "Open in Another App" there lists Apple Maps first and opens the place in it. Shared places and "Share My Location" in the menu carry an Apple Maps link next to the OpenStreetMap one.
+Apple Maps: tap any place on the map, or a search result, to open its place page. "Open in Another App" there lists Apple Maps first and opens the place in it. Sharing a place, a bookmark or Menu → Share My Location asks "Share a link to" with Apple Maps preselected, and the message then carries a maps.apple.com link that opens in Apple Maps. "Remember my choice" skips the question; Settings → "Map links in shared places" changes or resets it.
 
 Permissions:
 - Bluetooth: to connect to the sensor box.
