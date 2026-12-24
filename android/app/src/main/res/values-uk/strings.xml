@@ -1065,6 +1065,8 @@
     <string name="nogps_box_calibrated">відкалібровано</string>
     <!-- State of the sensors of the box, shown after "Sensors:" -->
     <string name="nogps_box_calibration_failed">не вийшло, авто рухалося</string>
+    <!-- State of the sensors of the box, shown after "Sensors:": the box couldn't measure or hasn't answered, the car may have stood still -->
+    <string name="nogps_box_calibration_failed_box">не вийшло, блок не зміг виміряти</string>
     <!-- State of the sensors of the box, shown after "Sensors:": the Bluetooth link to the box was lost during the calibration -->
     <string name="nogps_box_calibration_link_lost">перервано, блок поза зв\'язком</string>
     <!-- State of the sensors of the box, shown after "Sensors:": the box has been powered on since its calibration -->
@@ -1328,6 +1330,8 @@
     <string name="nogps_calibration_steps">Зупиніть авто на рівній поверхні. Поки калібрування триває, ніхто не сідає й не виходить і не торкається блока.</string>
     <!-- Result on the Calibration page of the sensor box -->
     <string name="nogps_calibration_failed_moving">Не відкалібровано: авто рухалося. Хай воно стоїть нерухомо, і відкалібруйте знову.</string>
+    <!-- Result on the Calibration page of the sensor box -->
+    <string name="nogps_calibration_failed_box">Не відкалібровано: блок не зміг виміряти. Відкалібруйте знову. Якщо знову не вийде, вийміть блок і вставте назад.</string>
     <!-- Result on the Calibration page of the sensor box -->
     <string name="nogps_calibration_failed_mount">Блок зсунувся в кріпленні. Закріпіть його надійно і відкалібруйте знову.</string>
     <!-- Result on the Calibration page of the sensor box -->

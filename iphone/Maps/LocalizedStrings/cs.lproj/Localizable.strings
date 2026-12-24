@@ -1409,6 +1409,9 @@
 /* State of the sensors of the box, shown after "Sensors:" */
 "nogps_box_calibration_failed" = "failed, the car moved";
 
+/* State of the sensors of the box, shown after "Sensors:": the box couldn't measure or hasn't answered, the car may have stood still */
+"nogps_box_calibration_failed_box" = "failed, the box couldn't measure";
+
 /* State of the sensors of the box, shown after "Sensors:": the Bluetooth link to the box was lost during the calibration */
 "nogps_box_calibration_link_lost" = "stopped, the box is out of reach";
 
@@ -1775,6 +1778,9 @@
 
 /* Result on the Calibration page of the sensor box */
 "nogps_calibration_failed_moving" = "Not calibrated: the car moved. Keep it still and calibrate again.";
+
+/* Result on the Calibration page of the sensor box */
+"nogps_calibration_failed_box" = "Not calibrated: the box couldn't measure. Calibrate again. If it fails again, unplug the box and plug it back in.";
 
 /* Result on the Calibration page of the sensor box */
 "nogps_calibration_failed_mount" = "The box has moved in its mount. Fix it firmly and calibrate again.";
