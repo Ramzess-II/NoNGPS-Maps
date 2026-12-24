@@ -7061,6 +7061,55 @@ UNIT_TEST(NoGps_Engine_InertialContinuesWhenGpsIsLost)
   TestAlmostEqualAbs(North(env.Last().m_position), 0, 1);
 }
 
+UNIT_TEST(NoGps_Engine_CarStaysWhereDrivenWhenBoxStops)
+{
+  // GPS is lost while driving, or the user turns the manual mode on: nobody marks the car.
+  for (bool byUser : {false, true})
+  {
+    Env env(true /* inertial */);
+    for (int i = 0; i < 5; ++i)
+    {
+      env.Drive(1000, 36, 0);
+      env.m_engine.OnFix(GpsAt(env.m_clock, 10 * i, 0, 90.0, 10.0));
+    }
+    if (byUser)
+      env.m_engine.SetManualMode(true);
+    env.Drive(Engine::kGpsLostMs + 2000, 36, 0);
+    TEST_EQUAL(env.m_engine.GetStatus().m_source, PositionSource::Inertial, (byUser));
+    double const east = East(env.Last().m_position);
+
+    // The box is silent: the car stays where it has been driven to.
+    env.m_clock.Advance(Engine::kManualRepeatIntervalMs + Engine::kInertialActiveMs);
+    TEST_EQUAL(env.m_engine.GetStatus().m_source, PositionSource::Manual, (byUser));
+    TEST_EQUAL(env.Last().m_provider, Provider::Manual, (byUser));
+    TestAlmostEqualAbs(East(env.Last().m_position), east, 1);
+    TestAlmostEqualAbs(*env.Last().m_bearingDeg, 90, 1);
+
+    // It goes on from there when the box is back.
+    env.Drive(2000, 36, 0);
+    TEST_EQUAL(env.m_engine.GetStatus().m_source, PositionSource::Inertial, (byUser));
+    TEST_GREATER(East(env.Last().m_position), east, (byUser));
+  }
+}
+
+UNIT_TEST(NoGps_Engine_GpsComesBackAfterBoxStops)
+{
+  Env env(true /* inertial */);
+  for (int i = 0; i < 5; ++i)
+  {
+    env.Drive(1000, 36, 0);
+    env.m_engine.OnFix(GpsAt(env.m_clock, 10 * i, 0, 90.0, 10.0));
+  }
+  env.Drive(Engine::kGpsLostMs + 2000, 36, 0);
+  TEST(env.m_engine.IsManualMode(), ());
+  // The box is silent for a minute and the car drives on: GPS far from the mark is taken, the car could get there.
+  double const east = East(env.Last().m_position);
+  env.m_clock.Advance(60'000);
+  env.DriveGps(20, east + 600, 10);
+  TEST(!env.m_engine.IsManualMode(), ());
+  TEST_EQUAL(env.m_engine.GetStatus().m_source, PositionSource::Gps, ());
+}
+
 // The time of GPS is ahead of the clock of the phone, and a GPS position comes a bit after it is taken.
 int64_t constexpr kGpsClockAheadMs = 3000;
 int64_t constexpr kGpsDelayMs = 100;

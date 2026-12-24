@@ -1943,12 +1943,19 @@ void Engine::OnInertialLocation(Fix const & inertial)
     location.m_position = *car;
   // The mark follows the car: when the inertial navigation stops, e.g. the adapter is disconnected, the car
   // stays where it has been driven to, not at the old mark behind.
-  if (m_manualLocation)
+  if (!m_manualLocation)
   {
-    m_manualLocation->m_position = location.m_position;
-    if (location.m_bearingDeg)
-      m_manualLocation->m_bearingDeg = location.m_bearingDeg;
+    // Nobody has marked the car, e.g. GPS is lost while driving: the place is a guess, not one set by the user.
+    m_manualLocation = location;
+    m_manualLocation->m_provider = Provider::Manual;
+    m_manualLocation->m_accuracyM = kManualAccuracyM;
+    m_manualLocation->m_speedMps.reset();
+    m_manualSetTimeMs = m_clock.NowMs();
+    ApplyManualLocation();
   }
+  m_manualLocation->m_position = location.m_position;
+  if (location.m_bearingDeg)
+    m_manualLocation->m_bearingDeg = location.m_bearingDeg;
   m_savedLocation = location;
   if (m_lastPositionSource != PositionSource::Inertial)
     RebuildRouteIfOffRoute(location);
