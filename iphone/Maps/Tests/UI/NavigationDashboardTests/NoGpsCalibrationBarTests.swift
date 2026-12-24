@@ -17,6 +17,9 @@ final class NoGpsCalibrationBarTests: XCTestCase {
     status.fakeTries = 2
     XCTAssertEqual(NoGpsCalibrationBarView.state(status), .moved)
     XCTAssertEqual(NoGpsCalibrationBarView.State.moved.text, L("nogps_calibrate_bar_moved"))
+    // The box couldn't measure: the car has not moved.
+    status.fakeCalibration = .failed
+    XCTAssertEqual(NoGpsCalibrationBarView.state(status), .waiting)
   }
 
   /// The newest value is at the right edge: 0 is at the bottom, the limit 45% from the top.

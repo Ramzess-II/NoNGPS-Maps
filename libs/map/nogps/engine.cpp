@@ -1644,13 +1644,13 @@ void Engine::CheckCalibrateWhenStill()
     else if (state != CalibrationState::Calibrating)
     {
       m_calibrationSent = false;
-      if (state != CalibrationState::FailedMoving)
+      if (state != CalibrationState::FailedMoving && state != CalibrationState::Failed)
       {
         LOG(LINFO, ("The calibration of the box has ended:", state));
         CancelCalibrateWhenStill();
         return;
       }
-      LOG(LINFO, ("The car has moved during the calibration, wait for it to stand"));
+      LOG(LINFO, ("The calibration of the box has failed, wait for the car to stand:", state));
       m_calibrateWaitMs = now;
       ++m_calibrationFailures;
     }

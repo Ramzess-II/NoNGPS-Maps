@@ -67,6 +67,8 @@ enum class CalibrationState
   MountMoved,
   // The link to the sensor box was lost during the calibration, it is not connected again yet.
   LinkLost,
+  // The sensor box couldn't measure or hasn't answered: the car may have stood still.
+  Failed,
 };
 
 std::string DebugPrint(SourceState state);

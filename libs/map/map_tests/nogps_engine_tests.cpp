@@ -3468,6 +3468,21 @@ UNIT_TEST(NoGps_Engine_AutoCalibrationStartsAgainAfterFailedMoving)
   TEST_EQUAL(box.Calibrations(), 2, ());
 }
 
+UNIT_TEST(NoGps_Engine_CalibrationWhenStillStartsAgainAfterBoxFailed)
+{
+  Env env(true /* inertial */);
+  CalibrateWhenStillBox box(env);
+  env.m_engine.CalibrateWhenStill();
+  box.Wait(1000, true, 40);
+  TEST_EQUAL(box.Calibrations(), 1, ());
+  // The box couldn't measure, the car stands still: it is not told as a moved one, and the box tries again.
+  box.Reply("ERR,IMU");
+  TEST_EQUAL(env.m_engine.GetStatus().m_calibration, CalibrationState::Failed, ());
+  box.Wait(1000, true, 40);
+  TEST(env.m_engine.GetStatus().m_calibrationArmed, ());
+  TEST_EQUAL(box.Calibrations(), 2, ());
+}
+
 UNIT_TEST(NoGps_Engine_AutoCalibrationGivesUpAtOneStop)
 {
   Env env(true /* inertial */);

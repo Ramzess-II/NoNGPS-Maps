@@ -425,10 +425,24 @@ UNIT_TEST(NoGps_Esp32Source_CalibratesAndTimesOut)
   source.OnBleBytes(BoxLine("NGA,2,ERR,MOVING"));
   TEST_EQUAL(source.GetCalibrationState(), CalibrationState::FailedMoving, ());
 
-  // The box doesn't answer.
+  // The box doesn't answer: the car has not moved.
   source.Calibrate();
+  TEST_EQUAL(source.GetCalibrationState(), CalibrationState::Calibrating, ());
   clock.Advance(Esp32Source::kCalibrationTimeoutMs + 1);
-  TEST_EQUAL(source.GetCalibrationState(), CalibrationState::FailedMoving, ());
+  TEST_EQUAL(source.GetCalibrationState(), CalibrationState::Failed, ());
+
+  // Neither has it when the box can't measure.
+  int id = 3;
+  for (std::string const error : {"IMU", "ACCEL_SCALE", "BUSY"})
+  {
+    source.Calibrate();
+    source.OnBleBytes(BoxLine("NGA," + std::to_string(++id) + ",ERR," + error));
+    TEST_EQUAL(source.GetCalibrationState(), CalibrationState::Failed, (error));
+  }
+  source.Calibrate();
+  source.OnBleBytes(BoxDataLine(2, 20000, 0, 0, kCalibratedFlags));
+  source.OnBleBytes(BoxLine("NGA," + std::to_string(++id) + ",OK"));
+  TEST_EQUAL(source.GetCalibrationState(), CalibrationState::Done, ());
 }
 
 UNIT_TEST(NoGps_Esp32Source_KeepsShakeOfThreeSeconds)

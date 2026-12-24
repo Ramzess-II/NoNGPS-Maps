@@ -134,6 +134,7 @@ public final class BoxTexts
       case FAILED_MOVING -> context.getString(R.string.nogps_box_calibration_failed);
       case MOUNT_MOVED -> context.getString(R.string.nogps_gyro_mount_moved);
       case LINK_LOST -> context.getString(R.string.nogps_box_calibration_link_lost);
+      case FAILED -> context.getString(R.string.nogps_box_calibration_failed_box);
     };
   }
 

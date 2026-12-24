@@ -1239,9 +1239,15 @@ void Esp32Source::OnReply(esp32::Reply const & reply)
   }
   LOG(LINFO, ("Calibration: ok =", reply.m_ok, "error =", reply.m_error));
   m_calibrationId = 0;
-  m_calibrationFailed = !reply.m_ok;
   if (reply.m_ok)
+  {
+    m_calibrationFailure.reset();
     m_calibratedMs = m_clock.NowMs();
+  }
+  else
+  {
+    m_calibrationFailure = reply.m_error == "MOVING" ? CalibrationState::FailedMoving : CalibrationState::Failed;
+  }
 }
 
 std::optional<Esp32Source::PowerOn> Esp32Source::GetPowerOn() const
@@ -1328,7 +1334,7 @@ CalibrationState Esp32Source::GetCalibrationState()
   {
     LOG(LWARNING, ("No reply to the calibration"));
     m_calibrationId = 0;
-    m_calibrationFailed = true;
+    m_calibrationFailure = CalibrationState::Failed;
   }
   if (m_calibrationId != 0)
     return CalibrationState::Calibrating;
@@ -1338,8 +1344,8 @@ CalibrationState Esp32Source::GetCalibrationState()
       return CalibrationState::LinkLost;
     m_calibrationLinkLostMs.reset();
   }
-  if (m_calibrationFailed)
-    return CalibrationState::FailedMoving;
+  if (m_calibrationFailure)
+    return *m_calibrationFailure;
   if (IsConnected() && (m_flags & esp32::kFlagMountMoved))
     return CalibrationState::MountMoved;
   return IsCalibrated() ? CalibrationState::Done : CalibrationState::None;
@@ -1354,7 +1360,7 @@ void Esp32Source::Calibrate()
   m_calibrationId = m_nextCommandId++;
   m_calibrationStartMs = m_clock.NowMs();
   m_calibrationProgress = 0;
-  m_calibrationFailed = false;
+  m_calibrationFailure.reset();
   m_calibrationLinkLostMs.reset();
   LOG(LINFO, ("Calibration, id =", m_calibrationId));
   Send("CAL_UP", m_calibrationId);

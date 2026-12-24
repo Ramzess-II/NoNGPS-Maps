@@ -34,6 +34,7 @@ std::string DebugPrint(CalibrationState state)
   case CalibrationState::FailedMoving: return "FAILED_MOVING";
   case CalibrationState::MountMoved: return "MOUNT_MOVED";
   case CalibrationState::LinkLost: return "LINK_LOST";
+  case CalibrationState::Failed: return "FAILED";
   }
   UNREACHABLE();
 }

@@ -354,7 +354,8 @@ private:
   int m_calibrationId = 0;
   int64_t m_calibrationStartMs = 0;
   int m_calibrationProgress = 0;
-  bool m_calibrationFailed = false;
+  // How the last calibration has failed, empty if it hasn't.
+  std::optional<CalibrationState> m_calibrationFailure;
   // When the link was lost during the calibration: no answer to it comes, the flags of the box in its first data after
   // that tell the result.
   std::optional<int64_t> m_calibrationLinkLostMs;

@@ -158,6 +158,8 @@ public final class NoGps
     MOUNT_MOVED,
     // The link to the sensor box was lost during the calibration, it is not connected again yet.
     LINK_LOST,
+    // The sensor box couldn't measure or hasn't answered: the car may have stood still.
+    FAILED,
   }
 
   /**

@@ -1574,7 +1574,7 @@ public class BoxBottomSheet extends BottomSheetDialogFragment
     final int stateColor = switch (calibration)
     {
       case DONE -> status.boxCalibrationAdvised ? 0 : R.color.nogps_status_gps;
-      case FAILED_MOVING, MOUNT_MOVED, LINK_LOST -> R.color.nogps_status_none;
+      case FAILED_MOVING, MOUNT_MOVED, LINK_LOST, FAILED -> R.color.nogps_status_none;
       default -> 0;
     };
     if (stateColor != 0)
@@ -1590,6 +1590,7 @@ public class BoxBottomSheet extends BottomSheetDialogFragment
       case FAILED_MOVING -> R.string.nogps_calibration_failed_moving;
       case MOUNT_MOVED -> R.string.nogps_calibration_failed_mount;
       case LINK_LOST -> R.string.nogps_calibration_failed_link;
+      case FAILED -> R.string.nogps_calibration_failed_box;
       default -> 0;
     };
     mCalibrationResult.setVisibility(result != 0 ? View.VISIBLE : View.GONE);

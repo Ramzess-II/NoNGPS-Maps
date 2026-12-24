@@ -597,6 +597,7 @@ final class NoGpsBoxPage: MWMTableViewController {
     case .failedMoving: text = L("nogps_box_calibration_failed")
     case .mountMoved: text = L("nogps_gyro_mount_moved")
     case .linkLost: text = L("nogps_box_calibration_link_lost")
+    case .failed: text = L("nogps_box_calibration_failed_box")
     @unknown default: text = L("nogps_unknown")
     }
     return NoGpsBoxPage.sentenceCase(text)
@@ -776,6 +777,7 @@ final class NoGpsCalibrationPage: MWMTableViewController {
     case .failedMoving: L("nogps_calibration_failed_moving")
     case .mountMoved: L("nogps_calibration_failed_mount")
     case .linkLost: L("nogps_calibration_failed_link")
+    case .failed: L("nogps_calibration_failed_box")
     default: nil
     }
   }
@@ -810,7 +812,7 @@ final class NoGpsCalibrationPage: MWMTableViewController {
       content.textProperties.font = .preferredFont(forTextStyle: .headline)
       switch status.calibration {
       case .done where !status.boxCalibrationAdvised: content.textProperties.color = .systemGreen
-      case .failedMoving, .mountMoved, .linkLost: content.textProperties.color = .systemRed
+      case .failedMoving, .mountMoved, .linkLost, .failed: content.textProperties.color = .systemRed
       default: break
       }
     case .progress:
