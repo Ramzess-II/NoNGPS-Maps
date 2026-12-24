@@ -46082,6 +46082,13 @@ en = failed, the car moved
 ru = не вышло, машина двигалась
 uk = не вийшло, авто рухалося
 
+[nogps_box_calibration_failed_box]
+comment = State of the sensors of the box, shown after "Sensors:": the box couldn't measure or hasn't answered, the car may have stood still
+tags = android-app,apple-maps
+en = failed, the box couldn't measure
+ru = не вышло, блок не смог измерить
+uk = не вийшло, блок не зміг виміряти
+
 [nogps_box_calibration_link_lost]
 comment = State of the sensors of the box, shown after "Sensors:": the Bluetooth link to the box was lost during the calibration
 tags = android-app,apple-maps
@@ -47063,6 +47070,13 @@ tags = android-app,apple-maps
 en = Not calibrated: the car moved. Keep it still and calibrate again.
 ru = Не откалиброван: машина двигалась. Пусть она стоит неподвижно, и откалибруйте снова.
 uk = Не відкалібровано: авто рухалося. Хай воно стоїть нерухомо, і відкалібруйте знову.
+
+[nogps_calibration_failed_box]
+comment = Result on the Calibration page of the sensor box
+tags = android-app,apple-maps
+en = Not calibrated: the box couldn't measure. Calibrate again. If it fails again, unplug the box and plug it back in.
+ru = Не откалиброван: блок не смог измерить. Откалибруйте снова. Если опять не выйдет, выньте блок и вставьте обратно.
+uk = Не відкалібровано: блок не зміг виміряти. Відкалібруйте знову. Якщо знову не вийде, вийміть блок і вставте назад.
 
 [nogps_calibration_failed_mount]
 comment = Result on the Calibration page of the sensor box
