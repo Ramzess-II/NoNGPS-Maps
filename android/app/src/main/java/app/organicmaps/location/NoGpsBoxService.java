@@ -23,6 +23,7 @@ import app.organicmaps.R;
 import app.organicmaps.nogps.StatusNotification;
 import app.organicmaps.routing.NavigationService;
 import app.organicmaps.sdk.location.NoGps;
+import app.organicmaps.sdk.util.ForegroundServiceStarter;
 import app.organicmaps.sdk.util.log.Logger;
 
 /**
@@ -39,6 +40,7 @@ public class NoGpsBoxService extends Service
   // The box loses the car for a few seconds now and then while it drives, e.g. when the adapter reconnects.
   private static final long NO_CAR_DATA_STOP_MS = 60_000;
 
+  private static final ForegroundServiceStarter sStarter = new ForegroundServiceStarter(NoGpsBoxService.class);
   private static boolean sRunning;
 
   private final Handler mHandler = new Handler(Looper.getMainLooper());
@@ -56,7 +58,7 @@ public class NoGpsBoxService extends Service
       return false;
     try
     {
-      ContextCompat.startForegroundService(context, new Intent(context, NoGpsBoxService.class));
+      sStarter.start(context);
       return true;
     }
     catch (IllegalStateException e)
@@ -87,7 +89,7 @@ public class NoGpsBoxService extends Service
 
   public static void stop(@NonNull Context context)
   {
-    context.stopService(new Intent(context, NoGpsBoxService.class));
+    sStarter.stop(context);
   }
 
   public static void createNotificationChannel(@NonNull Context context)
@@ -111,13 +113,7 @@ public class NoGpsBoxService extends Service
   @Override
   public int onStartCommand(@Nullable Intent intent, int flags, int startId)
   {
-    if (!MwmApplication.from(this).getOrganicMaps().arePlatformAndCoreInitialized())
-    {
-      // Android re-delivers a start command that was in flight when the process died.
-      Logger.w(TAG, "Application is not initialized");
-      stopSelf();
-      return START_NOT_STICKY;
-    }
+    // Before any check: Android crashes the app if the service stops without it.
     try
     {
       ServiceCompat.startForeground(
@@ -128,8 +124,23 @@ public class NoGpsBoxService extends Service
     {
       // Android 14+ requires the Bluetooth permission for a service of a connected device.
       Logger.w(TAG, "The service can't run in the foreground", e);
+      sStarter.onStarted();
       stopSelf();
-      MwmApplication.from(this).onCarNotFollowedInBackground();
+      if (MwmApplication.from(this).getOrganicMaps().arePlatformAndCoreInitialized())
+        MwmApplication.from(this).onCarNotFollowedInBackground();
+      return START_NOT_STICKY;
+    }
+    if (!sStarter.onStarted())
+    {
+      Logger.i(TAG, "Stopped while starting");
+      stopSelf();
+      return START_NOT_STICKY;
+    }
+    if (!MwmApplication.from(this).getOrganicMaps().arePlatformAndCoreInitialized())
+    {
+      // Android re-delivers a start command that was in flight when the process died.
+      Logger.w(TAG, "Application is not initialized");
+      stopSelf();
       return START_NOT_STICKY;
     }
     sRunning = true;
@@ -170,7 +181,7 @@ public class NoGpsBoxService extends Service
     else if (now - mCarDataMs >= NO_CAR_DATA_STOP_MS)
     {
       Logger.i(TAG, "No car data for " + (now - mCarDataMs) / 1000 + " s: the car is parked");
-      stopSelf();
+      stop(this);
       MwmApplication.from(this).onCarNotFollowedInBackground();
       return;
     }

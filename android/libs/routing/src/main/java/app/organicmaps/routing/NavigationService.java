@@ -39,6 +39,7 @@ import app.organicmaps.sdk.sound.MediaPlayerWrapper;
 import app.organicmaps.sdk.sound.TtsPlayer;
 import app.organicmaps.sdk.util.Assert;
 import app.organicmaps.sdk.util.Config;
+import app.organicmaps.sdk.util.ForegroundServiceStarter;
 import app.organicmaps.sdk.util.Graphics;
 import app.organicmaps.sdk.util.log.Logger;
 
@@ -75,6 +76,7 @@ public class NavigationService extends Service implements LocationListener
   private static Runnable sStoppedListener;
   @Nullable
   private static NotificationCompat.Action sStopAction;
+  private static final ForegroundServiceStarter sStarter = new ForegroundServiceStarter(NavigationService.class);
   private static boolean sRunning;
 
   @SuppressWarnings("NotNullFieldNotInitialized")
@@ -135,7 +137,7 @@ public class NavigationService extends Service implements LocationListener
   public static void startForegroundService(@NonNull Context context)
   {
     Logger.i(TAG);
-    ContextCompat.startForegroundService(context, new Intent(context, NavigationService.class));
+    sStarter.start(context);
   }
 
   /**
@@ -146,7 +148,7 @@ public class NavigationService extends Service implements LocationListener
   public static void stopService(@NonNull Context context)
   {
     Logger.i(TAG);
-    context.stopService(new Intent(context, NavigationService.class));
+    sStarter.stop(context);
   }
 
   /**
@@ -259,6 +261,13 @@ public class NavigationService extends Service implements LocationListener
     if (action != null && action.equals(STOP_NAVIGATION))
     {
       RoutingController.get().cancel();
+      stopService(this);
+      return START_NOT_STICKY;
+    }
+
+    // Before any check: Android crashes the app if the service stops without it.
+    if (!startForeground())
+    {
       stopSelf();
       return START_NOT_STICKY;
     }
@@ -285,22 +294,6 @@ public class NavigationService extends Service implements LocationListener
       return START_NOT_STICKY; // The service will be stopped by stopSelf().
     }
 
-    Logger.i(TAG, "Starting Navigation Foreground service");
-
-    try
-    {
-      ServiceCompat.startForeground(
-          this, NavigationService.NOTIFICATION_ID, getNotificationBuilder(this).build(),
-          ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION | ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
-    }
-    catch (SecurityException e)
-    {
-      // It is unknown why, but on Android 14+ devices starting services fails despite permission checks above.
-      Logger.e(TAG, "Failed to start foreground service, stopping the service", e);
-      stopSelf();
-      return START_NOT_STICKY;
-    }
-
     sRunning = true;
     final LocationHelper locationHelper = sOrganicMaps.getLocationHelper();
 
@@ -313,6 +306,28 @@ public class NavigationService extends Service implements LocationListener
 
     // Please make this service START_STICKY after fixing the issues at the beginning of the function.
     return START_NOT_STICKY;
+  }
+
+  /**
+   * @return false if the service must stop: the system refused it, or a stop came while it was starting.
+   */
+  private boolean startForeground()
+  {
+    Logger.i(TAG, "Starting Navigation Foreground service");
+    try
+    {
+      ServiceCompat.startForeground(
+          this, NavigationService.NOTIFICATION_ID, getNotificationBuilder(this).build(),
+          ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION | ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+    }
+    catch (IllegalStateException | SecurityException e)
+    {
+      // Android 14+ checks location access here, Android 12+ refuses a start from the background.
+      Logger.e(TAG, "Failed to start foreground service, stopping the service", e);
+      sStarter.onStarted();
+      return false;
+    }
+    return sStarter.onStarted();
   }
 
   @Nullable
@@ -344,7 +359,7 @@ public class NavigationService extends Service implements LocationListener
     {
       // The other phone ends the route on its own.
       routingController.cancelQuietly();
-      stopSelf();
+      stopService(this);
       return;
     }
 

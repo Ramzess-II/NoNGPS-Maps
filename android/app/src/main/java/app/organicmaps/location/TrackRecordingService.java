@@ -34,6 +34,7 @@ import app.organicmaps.sdk.location.LocationHelper;
 import app.organicmaps.sdk.location.LocationListener;
 import app.organicmaps.sdk.location.LocationUtils;
 import app.organicmaps.sdk.location.TrackRecorder;
+import app.organicmaps.sdk.util.ForegroundServiceStarter;
 import app.organicmaps.sdk.util.log.Logger;
 import app.organicmaps.widget.TrackRecordingWidget;
 
@@ -48,6 +49,7 @@ public class TrackRecordingService
   private static final MutableLiveData<Boolean> sIsRecording = new MutableLiveData<>();
   // The core has a single statistics listener, so the service owns it.
   private static final MutableLiveData<TrackStatistics> sStatistics = new MutableLiveData<>();
+  private static final ForegroundServiceStarter sStarter = new ForegroundServiceStarter(TrackRecordingService.class);
   private NotificationCompat.Builder mNotificationBuilder;
   private static final String TAG = TrackRecordingService.class.getSimpleName();
   private boolean mWarningNotification = false;
@@ -86,7 +88,7 @@ public class TrackRecordingService
     app.resumeSystemLocationFromBox();
     app.getLocationHelper().onUserAsksForLocation();
     app.getLocationHelper().restartWithNewMode();
-    ContextCompat.startForegroundService(context, new Intent(context, TrackRecordingService.class));
+    sStarter.start(context);
   }
 
   public static void createNotificationChannel(@NonNull Context context)
@@ -155,7 +157,7 @@ public class TrackRecordingService
   public static void stopService(@NonNull Context context)
   {
     Logger.i(TAG);
-    context.stopService(new Intent(context, TrackRecordingService.class));
+    sStarter.stop(context);
   }
 
   @Override
@@ -195,6 +197,14 @@ public class TrackRecordingService
   @Override
   public int onStartCommand(@NonNull Intent intent, int flags, int startId)
   {
+    final boolean stopAction = STOP_TRACK_RECORDING.equals(intent.getAction());
+    // Before any check: Android crashes the app if the service stops without it.
+    if (!stopAction && !startForeground())
+    {
+      stopSelf(); // onDestroy() stops the recording.
+      return START_NOT_STICKY;
+    }
+
     if (!MwmApplication.from(this).getOrganicMaps().arePlatformAndCoreInitialized())
     {
       Logger.w(TAG, "Application is not initialized");
@@ -218,34 +228,14 @@ public class TrackRecordingService
       return START_NOT_STICKY;
     }
 
-    final String action = intent.getAction();
-    if (action != null && STOP_TRACK_RECORDING.equals(action))
+    if (stopAction)
     {
       Logger.d(TAG, "Stop action received");
       // The notification action always promises a save, unlike the in-app button which is hidden
       // when there is nothing to save.
       if (!TrackRecorder.saveAndStop())
         Toast.makeText(this, R.string.track_recording_toast_nothing_to_save, Toast.LENGTH_SHORT).show();
-      stopSelf();
-      return START_NOT_STICKY;
-    }
-
-    Logger.i(TAG, "Starting Track Recording Foreground service");
-    try
-    {
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
-        ServiceCompat.startForeground(this, TrackRecordingService.TRACK_REC_NOTIFICATION_ID,
-                                      getNotificationBuilder(this).build(),
-                                      ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
-      else
-        ServiceCompat.startForeground(this, TrackRecordingService.TRACK_REC_NOTIFICATION_ID,
-                                      getNotificationBuilder(this).build(), 0);
-    }
-    catch (IllegalStateException | SecurityException e)
-    {
-      // Android 14+ checks location access here.
-      Logger.e(TAG, "The system refused the location foreground service", e);
-      stopSelf(); // onDestroy() stops the recording.
+      stopService(this);
       return START_NOT_STICKY;
     }
 
@@ -261,6 +251,28 @@ public class TrackRecordingService
     locationHelper.restartWithNewMode();
 
     return START_NOT_STICKY;
+  }
+
+  /**
+   * @return false if the service must stop: the system refused it, or a stop came while it was starting.
+   */
+  private boolean startForeground()
+  {
+    Logger.i(TAG, "Starting Track Recording Foreground service");
+    try
+    {
+      ServiceCompat.startForeground(
+          this, TRACK_REC_NOTIFICATION_ID, getNotificationBuilder(this).build(),
+          Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ? ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION : 0);
+    }
+    catch (IllegalStateException | SecurityException e)
+    {
+      // Android 14+ checks location access here.
+      Logger.e(TAG, "The system refused the location foreground service", e);
+      sStarter.onStarted();
+      return false;
+    }
+    return sStarter.onStarted();
   }
 
   public NotificationCompat.Builder getWarningBuilder(Context context)
